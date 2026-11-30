@@ -68,7 +68,8 @@ import {
   Zap,
   Infinity as LucideInfinity,
   ShieldCheck,
-  Loader2
+  Loader2,
+  ExternalLink
 } from "lucide-react";
 
 const ICON_MAP = {
@@ -141,6 +142,7 @@ const ICON_MAP = {
   infinity: LucideInfinity,
   "shield-check": ShieldCheck,
   "loader-2": Loader2,
+  "external-link": ExternalLink,
 };
 
 interface IconProps extends LucideProps {

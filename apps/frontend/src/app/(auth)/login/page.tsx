@@ -27,8 +27,6 @@ export default function LoginPage() {
     }
   }, [isAuthenticated, router]);
 
-  if (isAuthenticated) return null;
-
   const {
     register,
     handleSubmit,
@@ -36,6 +34,8 @@ export default function LoginPage() {
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   });
+
+  if (isAuthenticated) return null;
 
   const onSubmit = async (data: LoginInput) => {
     try {

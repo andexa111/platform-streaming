@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { registerSchema, RegisterInput } from "@lalakon/shared";
 import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
 
 import { Icon } from "@/components/ui/Icon";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,6 @@ export default function RegisterPage() {
     }
   }, [isAuthenticated, router]);
 
-  if (isAuthenticated) return null;
-
   const {
     register,
     handleSubmit,
@@ -37,6 +36,8 @@ export default function RegisterPage() {
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
   });
+
+  if (isAuthenticated) return null;
 
   const onSubmit = async (data: RegisterInput) => {
     try {
