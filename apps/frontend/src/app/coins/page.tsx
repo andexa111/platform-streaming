@@ -12,6 +12,10 @@ import { useAuthStore } from "@/lib/auth-store";
 import { api } from "@/lib/api";
 
 const CLIENT_KEY = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || "Mid-client-zl4NzNDbY417dkML";
+const IS_PRODUCTION = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === "true";
+const SNAP_SCRIPT_URL = IS_PRODUCTION
+  ? "https://app.midtrans.com/snap/snap.js"
+  : "https://app.sandbox.midtrans.com/snap/snap.js";
 
 const PLANS = [
   {
@@ -254,7 +258,7 @@ function TopUpPageContent() {
     <>
       {/* Midtrans Snap Script */}
       <Script
-        src="https://app.sandbox.midtrans.com/snap/snap.js"
+        src={SNAP_SCRIPT_URL}
         data-client-key={CLIENT_KEY}
         strategy="lazyOnload"
       />
