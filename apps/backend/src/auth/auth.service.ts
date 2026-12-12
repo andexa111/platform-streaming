@@ -144,6 +144,99 @@ export class AuthService {
     };
   }
 
+  // ==================== PORTAL AUTH (KONTRIBUTOR / PESERTA) ====================
+
+  async registerPortal(dto: RegisterDto, portalType: 'kontributor' | 'peserta') {
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
+
+    if (existingUser) {
+      throw new ConflictException('Email sudah terdaftar');
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.password, 10);
+    const assignedRole = portalType === 'kontributor' ? 'kontributor' : 'peserta_umum';
+
+    const user = await this.prisma.user.create({
+      data: {
+        name: dto.name,
+        email: dto.email,
+        password: hashedPassword,
+        role: assignedRole as any,
+      },
+    });
+
+    this.logger.log(`Portal user registered (${assignedRole}): ${user.email}`);
+
+    return {
+      message: 'Pendaftaran berhasil! Silakan login untuk melanjutkan.',
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: 'waiting_payment',
+        submissionQuota: assignedRole === 'kontributor' ? 2 : 1,
+        usedQuota: 0,
+        createdAt: user.createdAt.toISOString(),
+      },
+    };
+  }
+
+  async loginPortal(dto: LoginDto, portalType: 'kontributor' | 'peserta') {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
+
+    if (!user || !user.password) {
+      throw new UnauthorizedException('Email atau password salah');
+    }
+
+    const isPasswordValid = await bcrypt.compare(dto.password, user.password);
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Email atau password salah');
+    }
+
+    const roleStr = String(user.role);
+    const isAllowed =
+      portalType === 'kontributor'
+        ? roleStr === 'kontributor'
+        : roleStr === 'peserta_umum' || roleStr === 'peserta_pelajar';
+
+    if (!isAllowed) {
+      throw new ForbiddenException(
+        portalType === 'kontributor'
+          ? 'Akun ini tidak terdaftar sebagai Kontributor.'
+          : 'Akun ini tidak terdaftar sebagai Peserta FFAB.',
+      );
+    }
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+    };
+    const accessToken = this.jwtService.sign(payload);
+
+    this.logger.log(`Portal user logged in (${roleStr}): ${user.email}`);
+
+    return {
+      message: 'Login berhasil!',
+      access_token: accessToken,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: roleStr,
+        status: 'waiting_payment',
+        submissionQuota: roleStr === 'kontributor' ? 2 : 1,
+        usedQuota: 0,
+        createdAt: user.createdAt.toISOString(),
+      },
+    };
+  }
+
   // ==================== GET PROFILE ====================
 
   async getProfile(userId: number) {

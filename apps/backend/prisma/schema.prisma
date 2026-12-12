@@ -17,6 +17,10 @@ enum Role {
   subscriber
   admin
   superadmin
+  kontributor
+  peserta_umum
+  peserta_pelajar
+  kurator
 }
 
 enum SubStatus {
