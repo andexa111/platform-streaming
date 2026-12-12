@@ -9,6 +9,7 @@ import { api, getMediaUrl } from "@/lib/api";
 import { Video } from "@/types/video";
 import { Ads } from "@/components/home/Ads";
 import { BannerAdsRow } from "@/components/home/BannerAdsRow";
+import { FestivalCtaCard } from "@/components/home/FestivalCtaCard";
 
 export default function MemberHomePage() {
   const [sections, setSections] = useState<any[]>([]);
@@ -109,6 +110,9 @@ export default function MemberHomePage() {
           <p className="text-muted-foreground font-semibold">Belum ada film yang ditambahkan.</p>
         </div>
       )}
+
+      {/* Festival FFAB CTA (gerbang masuk Kontributor & Peserta) */}
+      <FestivalCtaCard />
 
       {/* Content Sections */}
       <div className="space-y-4 md:space-y-8 pb-20">

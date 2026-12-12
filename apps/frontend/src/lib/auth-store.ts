@@ -8,7 +8,7 @@ export interface User {
   email: string;
   coins?: number;
   avatar_url?: string | null;
-  role: 'guest' | 'user' | 'subscriber' | 'admin' | 'superadmin';
+  role: 'guest' | 'user' | 'subscriber' | 'admin' | 'superadmin' | 'kontributor' | 'peserta_umum' | 'peserta_pelajar' | 'kurator';
   email_verified_at: string | null;
   ip?: string;
 }

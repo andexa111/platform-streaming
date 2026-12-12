@@ -297,6 +297,44 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                           </Link>
                         )}
 
+                        {user?.role === "kontributor" ? (
+                          <Link
+                            href="/kontributor/dashboard"
+                            className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-brand hover:bg-brand/10 rounded-xl transition-all"
+                            onClick={() => setIsProfileOpen(false)}
+                          >
+                            <Icon name="dashboard" className="w-4 h-4" />
+                            Dashboard Kontributor
+                          </Link>
+                        ) : user?.role === "peserta_umum" || user?.role === "peserta_pelajar" ? (
+                          <Link
+                            href="/peserta/dashboard"
+                            className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-brand hover:bg-brand/10 rounded-xl transition-all"
+                            onClick={() => setIsProfileOpen(false)}
+                          >
+                            <Icon name="dashboard" className="w-4 h-4" />
+                            Dashboard Peserta
+                          </Link>
+                        ) : user?.role === "kurator" ? (
+                          <Link
+                            href="/kurator/dashboard"
+                            className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-brand hover:bg-brand/10 rounded-xl transition-all"
+                            onClick={() => setIsProfileOpen(false)}
+                          >
+                            <Icon name="dashboard" className="w-4 h-4" />
+                            Dashboard Kurator
+                          </Link>
+                        ) : (
+                          <Link
+                            href="/deskripsi"
+                            className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-black dark:text-neutral-300 hover:text-brand hover:bg-muted/50 rounded-xl transition-all"
+                            onClick={() => setIsProfileOpen(false)}
+                          >
+                            <Icon name="sparkles" className="w-4 h-4" />
+                            Portal Kontributor &amp; Peserta
+                          </Link>
+                        )}
+
                         <Link
                           href="/my-films"
                           className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-black dark:text-neutral-300 hover:text-brand hover:bg-muted/50 rounded-xl transition-all"

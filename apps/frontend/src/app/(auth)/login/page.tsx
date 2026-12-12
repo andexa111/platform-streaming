@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, LoginInput } from "@lalakon/shared";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 
 import { Icon } from "@/components/ui/Icon";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,33 @@ export default function LoginPage() {
       const response = await api.post("/auth/login", data);
 
       // Save token to store and cookie
-      setAuth(response.data.user, response.data.access_token);
+      const loggedUser = response.data.user;
+      const accessToken = response.data.access_token;
+      setAuth(loggedUser, accessToken);
+
+      const role = loggedUser?.role;
+      if (role === "kontributor" || role === "peserta_umum" || role === "peserta_pelajar" || role === "kurator") {
+        usePortalAuthStore.getState().setPortalAuth(
+          {
+            id: loggedUser.id,
+            name: loggedUser.name,
+            email: loggedUser.email,
+            role,
+            status: "waiting_payment",
+            submissionQuota: role === "kontributor" ? 2 : 1,
+            usedQuota: 0,
+          },
+          accessToken
+        );
+        const dest =
+          role === "kontributor"
+            ? "/kontributor/dashboard"
+            : role === "kurator"
+            ? "/kurator/dashboard"
+            : "/peserta/dashboard";
+        window.location.replace(dest);
+        return;
+      }
 
       // Redirect using window.location.replace for clean navigation without history entries
       window.location.replace("/home");
