@@ -9,8 +9,6 @@ import { SearchOverlay } from "./SearchOverlay";
 import { useAuthStore } from "@/lib/auth-store";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
-import { useCoinStore } from "@/lib/coin-store";
 
 interface NavbarProps {
   variant?: "public" | "member";
@@ -62,7 +60,6 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
   const pathname = usePathname();
   const [isMounted, setIsMounted] = useState(false);
   const { user, logout, isAuthenticated } = useAuthStore();
-  const coins = useCoinStore((state) => state.coins);
 
   useEffect(() => {
     setIsMounted(true);
@@ -188,21 +185,6 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                   <ThemeToggle />
                 </div>
 
-                {/* Coin Balance Indicator: tablet + desktop in navbar */}
-                <div className="hidden md:flex items-center gap-1 bg-muted/50 border border-border/50 rounded-full pl-2 pr-1 py-1 hover:bg-muted/80 transition-all">
-                  <div className="relative w-10 h-10 flex-shrink-0 scale-150">
-                    <Image src="/coin 1.png" alt="Koin" fill className="object-contain drop-shadow-md" sizes="40px" />
-                  </div>
-                  <span className="text-sm font-black text-foreground mx-1.5 tabular-nums">{user?.coins ?? coins}</span>
-                  <Link
-                    href="/topup"
-                    className="w-6 h-6 rounded-full bg-brand flex items-center justify-center text-white hover:bg-brand/80 transition-colors flex-shrink-0"
-                    title="Top Up Koin"
-                  >
-                    <Icon name="plus" className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-
                 {/* Search Trigger */}
                 <button
                   onClick={() => setIsSearchOpen(true)}
@@ -257,24 +239,6 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                         )}
                       </div>
                       */}
-
-                      {/* Coin Balance in Popup (Mobile only, below md) */}
-                      <div className="md:hidden flex items-center justify-between px-3 py-2 bg-muted/30 rounded-xl">
-                        <div className="flex items-center gap-2">
-                          <div className="relative w-10 h-10 flex-shrink-0 scale-150">
-                            <Image src="/coin 1.png" alt="Koin" fill className="object-contain drop-shadow-md" sizes="40px" />
-                          </div>
-                          <span className="text-sm font-black text-foreground tabular-nums">{coins} Koin</span>
-                        </div>
-                        <Link
-                          href="/topup"
-                          onClick={() => setIsProfileOpen(false)}
-                          className="w-7 h-7 rounded-full bg-brand flex items-center justify-center text-white hover:bg-brand/80 transition-colors"
-                          title="Top Up Koin"
-                        >
-                          <Icon name="plus" className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
 
                       {/* Theme Toggle in Popup (Mobile + Tablet, below lg) */}
                       <div className="lg:hidden flex items-center justify-between px-3 py-2 bg-muted/30 rounded-xl">
