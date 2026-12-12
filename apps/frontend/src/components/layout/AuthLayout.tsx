@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { ArrowLeft } from "lucide-react";
 
 interface AuthLayoutProps {
   mode: "login" | "register";
@@ -41,12 +42,12 @@ export default function AuthLayout({ mode, children }: AuthLayoutProps) {
             {/* Headline */}
             <div className={`space-y-4 ${!isLogin ? "text-right" : "text-left"}`}>
               <h1 className="text-4xl xl:text-5xl font-bold text-foreground tracking-tight leading-tight">
-                {isLogin ? "Login Sinea" : "Register Sinea"}
+                {isLogin ? "Masuk Sinea" : "Daftar Sinea"}
               </h1>
               <p className="text-muted-foreground text-lg leading-relaxed mt-4">
-                A new streaming space for 
+                Storyteller of Vision
                 <br />
-                your visual storytellers
+                untuk karya sineas independen Indonesia
               </p>
             </div>
 
@@ -54,7 +55,7 @@ export default function AuthLayout({ mode, children }: AuthLayoutProps) {
             <div className={`flex items-center gap-8 mt-12 ${!isLogin ? "justify-end" : "justify-start"}`}>
               <span className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Icon name="play" className="w-4 h-4 text-brand" />
-                Streaming Platform Exclusive
+                Platform Streaming Eksklusif
               </span>
               {/* <span className="flex items-center gap-2 text-sm text-muted-foreground">
                 <div className="w-1.5 h-1.5 rounded-full bg-brand" />
@@ -70,6 +71,15 @@ export default function AuthLayout({ mode, children }: AuthLayoutProps) {
         className={`relative w-full lg:w-1/2 flex items-center justify-center sm:p-12 lg:py-5 ${!isLogin ? "order-first" : ""}`}
       >
         <div className="w-full">
+          <div className="w-full max-w-[440px] mx-auto mb-4 px-4 sm:px-0 pt-6 sm:pt-0">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke Beranda</span>
+            </Link>
+          </div>
           <div key={mode} className="animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both">
             {children}
           </div>

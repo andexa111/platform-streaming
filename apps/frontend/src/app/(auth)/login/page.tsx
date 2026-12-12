@@ -74,7 +74,7 @@ export default function LoginPage() {
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-widest ml-1">Alamat Email</label>
             <Input
               type="email"
-              placeholder="name@example.com"
+              placeholder="nama@contoh.com"
               className="bg-muted/50 border-border text-foreground focus:bg-muted/70 placeholder:text-muted-foreground/50 h-12"
               {...register("email")}
             />

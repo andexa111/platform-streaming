@@ -19,6 +19,7 @@ export default function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [agreedTerms, setAgreedTerms] = useState(false);
 
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -40,6 +41,10 @@ export default function RegisterPage() {
   if (isAuthenticated) return null;
 
   const onSubmit = async (data: RegisterInput) => {
+    if (!agreedTerms) {
+      setError("Anda wajib menyetujui Terms & Conditions dan Privacy Policy.");
+      return;
+    }
     try {
       setError(null);
       setSuccess(null);
@@ -115,6 +120,43 @@ export default function RegisterPage() {
               </button>
             </div>
             {errors.confirmPassword && <p className="text-[10px] text-red-500 ml-1">{errors.confirmPassword.message}</p>}
+          </div>
+
+          <div className="pt-1">
+            <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground leading-relaxed">
+              <input
+                type="checkbox"
+                checked={agreedTerms}
+                onChange={(e) => {
+                  setAgreedTerms(e.target.checked);
+                  if (e.target.checked && error?.includes("Terms")) {
+                    setError(null);
+                  }
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-brand shrink-0"
+              />
+              <span>
+                Saya menyetujui{" "}
+                <Link
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-brand hover:underline"
+                >
+                  Terms &amp; Conditions
+                </Link>{" "}
+                dan{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-brand hover:underline"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </span>
+            </label>
           </div>
 
           <Button

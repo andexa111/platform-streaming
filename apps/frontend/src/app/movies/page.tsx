@@ -307,6 +307,33 @@ function CatalogContent() {
 
       {/* Grid Content Section */}
       <section className="pb-24 px-6 max-w-7xl mx-auto space-y-10 pt-10">
+        {mounted && !isAuthenticated && (
+          <div className="rounded-2xl border border-brand/30 bg-brand/5 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">
+                Login untuk menonton
+              </h2>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Menonton film karya sineas Indonesia di Sinea.id gratis tanpa biaya langganan. Daftar dan login untuk mengakses seluruh tayangan.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                href="/login"
+                className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Login untuk Menonton
+              </Link>
+              <Link
+                href="/register"
+                className="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Daftar Gratis
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Navigation & Filter Row */}
         <div className="space-y-6 border-b border-border pb-6">
           {/* Search Bar */}
@@ -417,11 +444,34 @@ function CatalogContent() {
         </div>
 
         {filteredMovies.length === 0 && (
-          <div className="py-32 text-center space-y-4">
+          <div className="py-24 text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mx-auto border border-border">
-              <Icon name="search" className="w-8 h-8 text-muted-foreground" />
+              <Icon name={mounted && !isAuthenticated ? "lock" : "search"} className="w-8 h-8 text-muted-foreground" />
             </div>
-            <p className="text-muted-foreground font-medium">Film tidak ditemukan.</p>
+            {mounted && !isAuthenticated ? (
+              <div className="space-y-3">
+                <p className="text-lg font-bold text-foreground">Login untuk menonton</p>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                  Silakan masuk atau buat akun terlebih dahulu untuk menonton film karya sineas independen secara gratis.
+                </p>
+                <div className="pt-1 flex items-center justify-center gap-3">
+                  <Link
+                    href="/login"
+                    className="px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold transition-colors"
+                  >
+                    Masuk Sekarang
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="px-5 py-2.5 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-sm font-semibold transition-colors"
+                  >
+                    Daftar
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <p className="text-muted-foreground font-medium">Film tidak ditemukan.</p>
+            )}
           </div>
         )}
       </section>

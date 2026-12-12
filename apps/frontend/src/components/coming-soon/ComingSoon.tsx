@@ -198,7 +198,7 @@ export default function ComingSoon({ onComplete }: { onComplete?: () => void }) 
           <div className="flex items-center justify-center gap-4">
             <div className="h-px w-16 bg-gradient-to-r from-transparent via-brand/30 to-transparent" />
             <p className="text-xs md:text-sm font-extralight tracking-[0.4em] uppercase text-neutral-500">
-              Coming Soon
+              Segera Hadir
             </p>
             <div className="h-px w-16 bg-gradient-to-r from-transparent via-brand/30 to-transparent" />
           </div>
@@ -272,7 +272,7 @@ export default function ComingSoon({ onComplete }: { onComplete?: () => void }) 
       {/* Footer */}
       <footer className="relative z-10 py-6 text-center">
         <p className="text-[10px] text-neutral-700">
-          &copy; {new Date().getFullYear()} Sinea. All rights reserved.
+          &copy; {new Date().getFullYear()} Sinea. Hak cipta dilindungi.
         </p>
       </footer>
     </main>

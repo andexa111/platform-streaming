@@ -13,8 +13,9 @@ const oswald = Oswald({
 });
 
 export const metadata: Metadata = {
-  title: "SINEA - Your visual storytellers",
-  description: "SINEA - Your visual storytellers",
+  title: "Sinea.id | Storyteller of Vision",
+  description:
+    "Tonton Film karya sineas independen di Sinea.id. Pembuat film dapat menayangkan karya lewat Festival atau program Kontributor.",
   verification: {
     google: "9PNUu_XT_IS4piYE6OPjOBfzLtswvNUsvls71pKwnYg",
   },
@@ -31,18 +32,10 @@ export default function RootLayout({
         <link href="https://api.fontshare.com/v2/css?f[]=sentient@200,300,400,500,700&display=swap" rel="stylesheet" />
       </head>
       <body className="font-body bg-background text-foreground transition-colors duration-300" suppressHydrationWarning>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          <AuthStateProvider>
-            {children}
-          </AuthStateProvider>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+          <AuthStateProvider>{children}</AuthStateProvider>
         </ThemeProvider>
       </body>
     </html>
   );
 }
-

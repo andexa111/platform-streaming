@@ -14,6 +14,10 @@ const config: Config = {
           DEFAULT: "#024D94",
           dark: "#013d75",
         },
+        peserta: {
+          DEFAULT: "var(--peserta)",
+          dark: "var(--peserta-dark)",
+        },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

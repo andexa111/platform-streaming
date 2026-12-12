@@ -60,7 +60,7 @@ export function SearchOverlay({ isOpen, onClose, query, setQuery }: SearchOverla
           const mapped = dbFilms.map((film: any): Video => ({
             id: film.id,
             title: film.title,
-            genre: film.genres && film.genres.length > 0 ? film.genres[0].name : "Other",
+            genre: film.genres && film.genres.length > 0 ? film.genres[0].name : "Lainnya",
             rating: "4.8",
             quality: "4K UHD",
             thumbnail: film.poster_url ? getMediaUrl(film.poster_url) : "",

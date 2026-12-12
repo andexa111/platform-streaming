@@ -29,6 +29,9 @@
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
+    /* Warna tema ekosistem Peserta FFAB (ganti di sini jika warna sudah ditentukan) */
+    --peserta: #024D94;
+    --peserta-dark: #013d75;
   }
 
   .dark {
@@ -84,6 +87,18 @@
 
   collorku {
     color: #024d94;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }
 

@@ -11,6 +11,7 @@ import { Video } from "@/types/video";
 import { GENRES } from "@/constants/video-data";
 import { Ads } from "@/components/home/Ads";
 import { BannerAdsRow } from "@/components/home/BannerAdsRow";
+import { FestivalCtaCard } from "@/components/home/FestivalCtaCard";
 
 export default function PublicPage() {
   const [sections, setSections] = useState<any[]>([]);
@@ -30,7 +31,7 @@ export default function PublicPage() {
             (film: any): Video => ({
               id: film.id,
               title: film.title,
-              genre: film.genres && film.genres.length > 0 ? film.genres[0].name : "Other",
+              genre: film.genres && film.genres.length > 0 ? film.genres[0].name : "Lainnya",
               rating: "4.8",
               quality: "4K UHD",
               thumbnail: film.poster_url ? getMediaUrl(film.poster_url) : "",
@@ -120,11 +121,14 @@ export default function PublicPage() {
         </div>
       ) : null}
 
+      {/* Festival FFAB CTA (gerbang masuk Kontributor & Peserta) */}
+      <FestivalCtaCard />
+
       {loading ? (
         <div className="py-20 flex justify-center">
           <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : (
+      ) : sections.length > 0 ? (
         <div className="space-y-4 md:space-y-8 pb-20">
           {sections.map((sec, index) => (
             <React.Fragment key={sec.sectionNum}>
@@ -139,7 +143,7 @@ export default function PublicPage() {
             </React.Fragment>
           ))}
         </div>
-      )}
+      ) : null}
 
       {/* Ads Section */}
       <Ads />

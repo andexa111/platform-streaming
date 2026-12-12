@@ -29,7 +29,7 @@ const TIER_CONFIG = {
     icon: "chess-pawn" as const,
   },
   BASIC: {
-    label: "Basic Member",
+    label: "Anggota Basic",
     color: "text-[#E6AA68]",
     border: "border-[#CD7F32]/50",
     bg: "bg-[#CD7F32]/20",
@@ -38,7 +38,7 @@ const TIER_CONFIG = {
     icon: "chess-rook" as const,
   },
   STANDAR: {
-    label: "Standar Member",
+    label: "Anggota Standar",
     color: "text-white",
     border: "border-[#C0C0C0]/50",
     bg: "bg-[#C0C0C0]/20",
@@ -47,7 +47,7 @@ const TIER_CONFIG = {
     icon: "chess-knight" as const,
   },
   PREMIUM: {
-    label: "Premium Member",
+    label: "Anggota Premium",
     color: "text-white",
     border: "border-[#FFD700]/50",
     bg: "bg-[#FFD700]/25",
@@ -174,10 +174,10 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                 </div>
                 <div className="hidden md:flex items-center gap-4 border-l border-border pl-4">
                   <Link href="/login" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-                    Login
+                    Masuk
                   </Link>
                   <Link href="/register" className="text-sm font-medium bg-brand text-white px-5 py-2.5 rounded-full hover:bg-brand-dark transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(2,77,148,0.2)]">
-                    Sign Up
+                    Daftar
                   </Link>
                 </div>
               </div>
@@ -207,7 +207,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                 <button
                   onClick={() => setIsSearchOpen(true)}
                   className="w-10 h-10 rounded-full bg-muted/50 border border-border/50 flex items-center justify-center hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-all hover:scale-105 active:scale-95"
-                  aria-label="Search"
+                  aria-label="Cari"
                 >
                   <Icon name="search" className="w-5 h-5" />
                 </button>
@@ -317,7 +317,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
 
                         <button onClick={handleLogout} className="flex items-center gap-3 w-full px-3 py-2.5 text-sm font-bold text-red-500 hover:text-red-400 hover:bg-red-500/5 rounded-xl transition-all">
                           <Icon name="logout" className="w-4 h-4" />
-                          Log Out
+                          Keluar
                         </button>
                       </div>
                     </div>
@@ -333,7 +333,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
           <div className="md:hidden bg-brand border-b border-white/10 py-3 px-2 flex flex-col gap-1 absolute top-20 left-0 w-full shadow-2xl z-40 animate-in slide-in-from-top-2 duration-300">
             {links.map((link) => {
               const isActive = pathname === link.href;
-              const iconName = link.name === "Home" ? "compass" : link.name === "Movies & Shows" ? "film" : link.name === "My List" ? "star" : "play";
+              const iconName = link.name === "Home" || link.name === "Beranda" ? "compass" : link.name === "Movies & Shows" || link.name === "Film & Tayangan" ? "film" : link.name === "My List" ? "star" : "play";
 
               return (
                 <Link
@@ -351,14 +351,14 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
             {variant === "public" ? (
               <div className="flex flex-col gap-2 mt-2 px-2">
                 <Link href="/login" className="flex items-center justify-center gap-2 py-3 text-sm font-bold text-white border border-white/20 hover:bg-white/10 rounded-xl transition-all" onClick={() => setIsMobileMenuOpen(false)}>
-                  Login
+                  Masuk
                 </Link>
                 <Link
                   href="/register"
                   className="flex items-center justify-center gap-2 py-3 text-sm font-bold text-brand bg-white hover:bg-white/90 rounded-xl transition-all shadow-lg shadow-black/10"
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
-                  Sign Up
+                  Daftar
                 </Link>
               </div>
             ) : null}

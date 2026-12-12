@@ -61,3 +61,6 @@ apps/backend/test-update.js
 # DevOps Learning Folder
 devops-learn/
 
+# AI Agents
+.agents/
+

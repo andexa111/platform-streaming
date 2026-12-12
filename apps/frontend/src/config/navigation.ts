@@ -1,7 +1,7 @@
 export const NAV_LINKS = {
   public: [
-    { name: "Home", href: "/", icon: "" },
-    { name: "Movies & Shows", href: "/movies", icon: "" },
+    { name: "Beranda", href: "/", icon: "" },
+    { name: "Film & Tayangan", href: "/movies", icon: "" },
     { name: "Kategori", href: "/categories", icon: "" },
   ],
   member: [

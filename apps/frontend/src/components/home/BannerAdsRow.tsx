@@ -36,9 +36,9 @@ export function BannerAdsRow() {
       {banners.map((banner) => {
         const BannerContent = (
           <div className="w-full relative rounded-2xl md:rounded-[2rem] overflow-hidden border border-border bg-card shadow-lg aspect-[21/9] sm:aspect-[7/2] md:aspect-[8/2] max-h-[140px] md:max-h-[180px] group transition-all duration-300 hover:border-brand/40">
-            {/* Overlay Tag "AD" */}
+            {/* Overlay Tag "IKLAN" */}
             <div className="absolute top-2 left-2 z-20 bg-black/60 backdrop-blur-sm px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-widest text-white/80 border border-white/10 pointer-events-none select-none">
-              IKLAN / AD
+              IKLAN
             </div>
             
             <img
