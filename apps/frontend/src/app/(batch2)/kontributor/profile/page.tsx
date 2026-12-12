@@ -1,20 +1,16 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Award,
-  BadgeCheck,
   Check,
-  FileUp,
   Film,
-  IdCard,
   LockOpen,
   Pencil,
   PlusCircle,
   X,
 } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
-import { TambahSlotModal } from "@/components/kontributor/TambahSlotModal";
+import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 
 interface ProfileData {
   name: string;
@@ -34,11 +30,9 @@ export default function KontributorProfilePage() {
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
 
-  const [docFileName, setDocFileName] = useState("ktp_dimas_pratama.jpg");
-  const [docFileSize, setDocFileSize] = useState("1,4 MB");
-  const docInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [slotModalOpen, setSlotModalOpen] = useState(false);
+  const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
+  const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 2);
+  const usedQuota = user?.usedQuota ?? 1;
 
   const initials = profile.name
     .split(" ")
@@ -60,14 +54,6 @@ export default function KontributorProfilePage() {
       city: draft.city.trim() || profile.city,
     });
     setIsEditing(false);
-  };
-
-  const handleDocChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace(".", ",");
-    setDocFileName(file.name);
-    setDocFileSize(`${sizeMb} MB`);
   };
 
   return (
@@ -248,77 +234,29 @@ export default function KontributorProfilePage() {
           )}
         </section>
 
-        {/* Card 2: Dokumen */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-foreground">Dokumen</h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 text-xs font-semibold">
-              <BadgeCheck className="w-3.5 h-3.5" />
-              Terverifikasi
-            </span>
-          </div>
-
-          <input
-            ref={docInputRef}
-            type="file"
-            accept="image/*,.pdf"
-            onChange={handleDocChange}
-            className="hidden"
-          />
-
-          <div className="bg-muted/50 border border-border/60 rounded-xl p-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-sky-50 text-brand dark:bg-sky-950/40 dark:text-sky-300 flex items-center justify-center shrink-0">
-                <IdCard className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">
-                  KTP Kontributor
-                </p>
-                <p className="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
-                  {docFileName} • {docFileSize}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => docInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-brand hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors shrink-0"
-            >
-              <FileUp className="w-4 h-4" />
-              Perbarui
-            </button>
-          </div>
-
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            Dokumen identitas digunakan untuk verifikasi kepemilikan hak cipta
-            dan penerbitan sertifikat resmi Kontributor Sinea.
-          </p>
-        </section>
-
-        {/* Card 3: Paket Kontributor */}
+        {/* Card 2: Kuota Kontributor */}
         <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
           <div className="flex items-center justify-between gap-4">
             <h2 className="text-lg font-bold text-foreground">
-              Paket Kontributor
+              Kuota Kontributor
             </h2>
             <button
               type="button"
-              onClick={() => setSlotModalOpen(true)}
+              onClick={() => setKuotaModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-semibold shadow-sm transition-colors"
             >
-              <PlusCircle className="w-4 h-4" />
-              Tambah Slot
+              <PlusCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Tambah Kuota</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
               <p className="text-xs font-medium text-muted-foreground">
-                Slot Dibeli
+                Kuota Akun
               </p>
               <p className="text-xl font-bold text-foreground mt-1 tabular-nums">
-                2 Slot
+                {totalQuota} Film
               </p>
             </div>
             <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
@@ -326,7 +264,7 @@ export default function KontributorProfilePage() {
                 Terpakai
               </p>
               <p className="text-xl font-bold text-brand mt-1 tabular-nums">
-                1 Slot
+                {usedQuota} Film
               </p>
             </div>
             <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
@@ -345,37 +283,26 @@ export default function KontributorProfilePage() {
                 Penggunaan Kuota
               </span>
               <span className="font-semibold text-brand tabular-nums">
-                1 dari 2 slot
+                {usedQuota} dari {totalQuota} film
               </span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden">
-              <div className="h-full w-1/2 rounded-full bg-brand" />
+              <div
+                className="h-full rounded-full bg-brand transition-all"
+                style={{ width: `${Math.min(100, Math.round((usedQuota / Math.max(1, totalQuota)) * 100))}%` }}
+              />
             </div>
-          </div>
-        </section>
-
-        {/* Card 4: Sertifikat (Empty State) */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-foreground">Sertifikat</h2>
-          </div>
-
-          <div className="bg-muted/45 border border-border/60 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-3 flex-1">
-            <div className="w-12 h-12 rounded-full bg-card border border-border text-muted-foreground flex items-center justify-center shadow-sm">
-              <Award className="w-6 h-6" />
-            </div>
-            <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
-              Sertifikat tersedia setelah film Anda tayang
-            </p>
           </div>
         </section>
       </div>
 
-      {/* Modal Tambah Slot */}
-      <TambahSlotModal
-        isOpen={slotModalOpen}
-        onClose={() => setSlotModalOpen(false)}
-        currentTotalSlots={2}
+      {/* Modal Tambah Kuota */}
+      <TambahKuotaModal
+        isOpen={kuotaModalOpen}
+        onClose={() => setKuotaModalOpen(false)}
+        portal="kontributor"
+        currentQuota={totalQuota}
+        onSuccessAddQuota={(added) => setTotalQuota((prev) => prev + added)}
       />
     </div>
   );

@@ -32,7 +32,7 @@ export const SINEA_COMPANY = {
 } as const;
 
 export const TOR_STORAGE_KEY = "sinea_kurator_tor_url";
-export const DEFAULT_TOR_PDF_URL = "/docs/tor-peserta.pdf";
+export const DEFAULT_TOR_PDF_URL = "/docs/ToR.pdf";
 
 /**
  * Mengambil URL dokumen PDF ToR aktif.

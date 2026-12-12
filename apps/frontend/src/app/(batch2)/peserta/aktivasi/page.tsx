@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, Clock, Copy, Download, FileText, GraduationCap, Hourglass, Info, PartyPopper, RefreshCw, Send, ShieldCheck, UploadCloud, User } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, Clock, CreditCard, Download, FileText, GraduationCap, Hourglass, Info, PartyPopper, RefreshCw, Send, ShieldCheck, UploadCloud, User, X, XCircle } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
+import { formatNowWib, usePortalTransactionStore } from "@/lib/portal-transactions";
 import { cn } from "@/lib/utils";
 import { LegalDocModal, type LegalDocKey } from "@/components/legal/LegalDocModal";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
@@ -11,12 +12,13 @@ import { TorPdfModal } from "@/components/legal/TorPdfModal";
 type JalurPeserta = "umum" | "pelajar";
 type FormPreviewState = "default" | "filled" | "error" | "uploading";
 type VerifikasiSubState = "form" | "waiting" | "rejected" | "verified";
-type PaymentStatusState = "waiting" | "verifying" | "success";
+type PaymentStatusState = "pending" | "paid" | "failed" | "expired";
 
-const REKENING_NO = "1370 0192 8475 2";
+const INVOICE_NO = "INV-SINEA-2026-091";
 
 export default function PesertaAktivasiPage() {
-  const { updatePortalUser } = usePortalAuthStore();
+  const { user, updatePortalUser } = usePortalAuthStore();
+  const { upsertTransaction } = usePortalTransactionStore();
 
   // Default langsung di Step 2 (Verifikasi Data - Umum) sesuai alur awal setelah daftar
   const [step, setStep] = useState<1 | 2 | 3>(2);
@@ -40,22 +42,31 @@ export default function PesertaAktivasiPage() {
     agreement?: string;
   }>({});
   const [agreeVerifikasi, setAgreeVerifikasi] = useState(false);
+  const [readDocs, setReadDocs] = useState({
+    terms: false,
+    privacy: false,
+    tor: false,
+  });
+  const readCount = Number(readDocs.terms) + Number(readDocs.privacy) + Number(readDocs.tor);
+  const allDocsRead = readDocs.terms && readDocs.privacy && readDocs.tor;
 
-  // Payment step state
-  const [paymentMethod, setPaymentMethod] = useState<"bank" | "qris">("bank");
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatusState>("waiting");
-  const [copied, setCopied] = useState(false);
-  const [proofFileName, setProofFileName] = useState("");
-  const [proofFileSize, setProofFileSize] = useState("");
+  // Payment step state (Midtrans)
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatusState>("pending");
+  const [readPaymentDocs, setReadPaymentDocs] = useState({
+    payment: false,
+    refund: false,
+  });
+  const paymentReadCount = Number(readPaymentDocs.payment) + Number(readPaymentDocs.refund);
+  const allPaymentDocsRead = readPaymentDocs.payment && readPaymentDocs.refund;
   const [agreedToPayment, setAgreedToPayment] = useState(false);
-  const [paymentAgreementError, setPaymentAgreementError] = useState("");
+  const [midtransModalOpen, setMidtransModalOpen] = useState(false);
+  const [paymentResultModal, setPaymentResultModal] = useState<"paid" | "failed" | null>(null);
 
   // Shared legal & ToR modals
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
   const [torModalOpen, setTorModalOpen] = useState(false);
 
   const docInputRef = useRef<HTMLInputElement | null>(null);
-  const proofInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -64,6 +75,19 @@ export default function PesertaAktivasiPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!midtransModalOpen && !paymentResultModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMidtransModalOpen(false);
+        setPaymentResultModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [midtransModalOpen, paymentResultModal]);
+
+  const priceAmount = jalur === "pelajar" ? 100000 : 200000;
   const priceLabel = jalur === "pelajar" ? "Rp100.000" : "Rp200.000";
   const jalurTitle = jalur === "pelajar" ? "Peserta Pelajar" : "Peserta Umum";
 
@@ -175,8 +199,8 @@ export default function PesertaAktivasiPage() {
     if (!docName) {
       errors.doc = jalur === "umum" ? "Foto KTP wajib diunggah." : "Surat Keterangan Sekolah wajib diunggah.";
     }
-    if (!agreeVerifikasi) {
-      errors.agreement = "Anda wajib menyetujui Terms & Conditions, Privacy Policy, dan ToR sebelum mengirim.";
+    if (!allDocsRead || !agreeVerifikasi) {
+      errors.agreement = "Anda wajib membaca dan menyetujui Terms & Conditions, Privacy Policy, dan ToR sebelum mengirim.";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -189,33 +213,84 @@ export default function PesertaAktivasiPage() {
     updatePortalUser({ status: "locked" });
   };
 
-  const handleCopyRekening = async () => {
-    try {
-      await navigator.clipboard.writeText(REKENING_NO.replace(/\s+/g, ""));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
+  const handlePayWithMidtrans = () => {
+    if (!allPaymentDocsRead || !agreedToPayment) return;
+    upsertTransaction({
+      id: `tx-${INVOICE_NO}`,
+      invoiceNo: INVOICE_NO,
+      portal: "peserta",
+      type: "aktivasi",
+      title: `Aktivasi Akun - ${jalurTitle}`,
+      quotaAdded: 1,
+      amount: priceAmount,
+      status: "pending",
+      paymentMethod: "Midtrans (VA / QRIS / E-Wallet)",
+      createdAt: formatNowWib(),
+    });
+    setMidtransModalOpen(true);
+  };
+
+  const handleSimulateMidtransResult = (status: PaymentStatusState) => {
+    setPaymentStatus(status);
+    setMidtransModalOpen(false);
+    upsertTransaction({
+      id: `tx-${INVOICE_NO}`,
+      invoiceNo: INVOICE_NO,
+      portal: "peserta",
+      type: "aktivasi",
+      title: `Aktivasi Akun - ${jalurTitle}`,
+      quotaAdded: 1,
+      amount: priceAmount,
+      status,
+      paymentMethod: "Midtrans (VA / QRIS / E-Wallet)",
+      createdAt: formatNowWib(),
+      paidAt: status === "paid" ? formatNowWib() : undefined,
+    });
+    if (status === "paid") {
+      updatePortalUser({ status: "unlocked" });
+      setPaymentResultModal("paid");
+    } else if (status === "failed") {
+      setPaymentResultModal("failed");
+    } else if (status === "pending") {
+      updatePortalUser({ status: "waiting_payment" });
+      setPaymentResultModal(null);
+    } else {
+      setPaymentResultModal(null);
     }
   };
 
-  const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const sizeText = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    setProofFileName(file.name);
-    setProofFileSize(sizeText);
-  };
-
-  const handleSendPaymentProof = () => {
-    if (!agreedToPayment) {
-      setPaymentAgreementError("Anda wajib menyetujui Payment Policy dan Refund Policy sebelum mengirim bukti pembayaran.");
-      return;
-    }
-    setPaymentAgreementError("");
-    setPaymentStatus("verifying");
-    updatePortalUser({ status: "waiting_payment" });
-  };
+  if (user?.status === "unlocked" && !paymentResultModal) {
+    return (
+      <div className="max-w-xl mx-auto py-10">
+        <section className="bg-card border border-border rounded-3xl p-8 shadow-sm flex flex-col items-center text-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#ECFDF5] dark:bg-[#064E3B]/50 text-[#047857] dark:text-[#A7F3D0] flex items-center justify-center">
+            <BadgeCheck className="w-7 h-7" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-foreground">Akun Anda Sudah Aktif</h1>
+            <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
+              Aktivasi akun Peserta sudah selesai. Anda tidak perlu melakukan verifikasi atau pembayaran awal lagi. Untuk menambah kuota film atau melihat invoice, buka Dashboard atau Riwayat Transaksi.
+            </p>
+          </div>
+          <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
+            <Link
+              href="/peserta/transaksi"
+              className="inline-flex items-center justify-center px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+            >
+              Riwayat Transaksi
+            </Link>
+            <Link
+              href="/peserta/dashboard"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors"
+            >
+              <span>Buka Dashboard</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -558,63 +633,109 @@ export default function PesertaAktivasiPage() {
                 </div>
               </div>
 
-              {/* Safeguard Agreement: Terms & Conditions, Privacy Policy, dan ToR (PDF) */}
-              <div className="rounded-xl border border-border bg-muted/35 p-4 space-y-2.5">
-                <label htmlFor="peserta-agree-verifikasi" className="flex items-start gap-3 cursor-pointer">
-                  <input
-                    id="peserta-agree-verifikasi"
-                    type="checkbox"
-                    checked={agreeVerifikasi}
-                    onChange={(e) => {
-                      setAgreeVerifikasi(e.target.checked);
-                      if (e.target.checked) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          agreement: undefined,
-                        }));
-                      }
-                    }}
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-peserta shrink-0"
-                  />
-                  <span className="text-xs sm:text-sm text-foreground leading-relaxed">
-                    Saya telah membaca dan menyetujui{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActiveLegalDoc("terms");
-                      }}
-                      className="font-semibold text-peserta hover:underline"
-                    >
-                      Terms &amp; Conditions
-                    </button>
-                    ,{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActiveLegalDoc("privacy");
-                      }}
-                      className="font-semibold text-peserta hover:underline"
-                    >
-                      Privacy Policy
-                    </button>
-                    , serta{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setTorModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1 font-semibold text-peserta hover:underline"
-                    >
-                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Terms of Reference</span>
-                    </button>
-                    .
+              {/* Safeguard Agreement: Wajib Baca 3 Dokumen (Terms, Privacy, ToR PDF) */}
+              <div className="rounded-2xl border border-border bg-muted/30 p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-foreground">Dokumen Wajib</h3>
+                  <span
+                    className={cn(
+                      "px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums",
+                      allDocsRead ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                    )}
+                  >
+                    {readCount}/3 dibaca
                   </span>
-                </label>
-                {fieldErrors.agreement && <p className="text-xs font-medium text-rose-600 dark:text-rose-400 pl-7">{fieldErrors.agreement}</p>}
+                </div>
+
+                <div className="space-y-2">
+                  {[
+                    {
+                      key: "terms" as const,
+                      label: "Terms & Conditions",
+                      read: readDocs.terms,
+                      buttonLabel: readDocs.terms ? "Lihat" : "Baca",
+                      onOpen: () => setActiveLegalDoc("terms"),
+                    },
+                    {
+                      key: "privacy" as const,
+                      label: "Privacy Policy",
+                      read: readDocs.privacy,
+                      buttonLabel: readDocs.privacy ? "Lihat" : "Baca",
+                      onOpen: () => setActiveLegalDoc("privacy"),
+                    },
+                    {
+                      key: "tor" as const,
+                      label: "Terms of Reference (PDF)",
+                      read: readDocs.tor,
+                      buttonLabel: readDocs.tor ? "Lihat" : "Baca",
+                      onOpen: () => setTorModalOpen(true),
+                    },
+                  ].map((doc) => (
+                    <div
+                      key={doc.key}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors",
+                        doc.read ? "border-emerald-500/30 bg-emerald-500/5" : "border-border bg-card",
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={cn(
+                            "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
+                            doc.read ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {doc.read ? <Check className="w-4 h-4" aria-hidden="true" /> : <FileText className="w-4 h-4" aria-hidden="true" />}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-xs sm:text-sm font-semibold text-foreground">{doc.label}</span>
+                          {doc.read && (
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              Dibaca
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={doc.onOpen}
+                        className={cn(
+                          "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0",
+                          doc.read ? "border border-border bg-background hover:bg-muted text-foreground" : "bg-peserta hover:bg-peserta-dark text-white",
+                        )}
+                      >
+                        {doc.buttonLabel}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-2 border-t border-border/70 space-y-1.5">
+                  <label htmlFor="peserta-agree-verifikasi" className={cn("flex items-start gap-3", allDocsRead ? "cursor-pointer" : "cursor-not-allowed opacity-60")}>
+                    <input
+                      id="peserta-agree-verifikasi"
+                      type="checkbox"
+                      disabled={!allDocsRead}
+                      checked={agreeVerifikasi}
+                      onChange={(e) => {
+                        setAgreeVerifikasi(e.target.checked);
+                        if (e.target.checked) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            agreement: undefined,
+                          }));
+                        }
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-border accent-peserta shrink-0 disabled:cursor-not-allowed"
+                    />
+                    <span className="text-xs sm:text-sm text-foreground leading-relaxed">
+                      Saya menyetujui <strong>Terms &amp; Conditions</strong>, <strong>Privacy Policy</strong>, dan <strong>ToR</strong>.
+                    </span>
+                  </label>
+                  {!allDocsRead && <p className="text-[11px] text-muted-foreground pl-7">Baca ketiga dokumen di atas terlebih dahulu.</p>}
+                  {fieldErrors.agreement && <p className="text-xs font-medium text-rose-600 dark:text-rose-400 pl-7">{fieldErrors.agreement}</p>}
+                </div>
               </div>
 
               {/* Actions */}
@@ -628,8 +749,13 @@ export default function PesertaAktivasiPage() {
                   <span>Kembali</span>
                 </button>
 
-                <button type="submit" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
-                  <span>Kirim untuk Verifikasi</span>
+                <button
+                  type="submit"
+                  disabled={!allDocsRead || !agreeVerifikasi}
+                  title={!allDocsRead ? "Baca 3 dokumen wajib dulu" : !agreeVerifikasi ? "Centang persetujuan dulu" : undefined}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <span>Kirim Verifikasi</span>
                   <Send className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
@@ -694,236 +820,422 @@ export default function PesertaAktivasiPage() {
         </>
       )}
 
-      {/* STEP 3: PEMBAYARAN PESERTA */}
+      {/* STEP 3: PEMBAYARAN PESERTA (MIDTRANS) */}
       {step === 3 && (
         <div className="flex flex-col gap-6">
-          {/* Summary Card */}
-          <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <p className="text-base sm:text-lg font-bold text-foreground">
-                Biaya Pendaftaran {jalurTitle}, 1 film, {priceLabel}
-              </p>
-              <div className="flex items-center gap-1.5 text-muted-foreground text-xs sm:text-sm">
-                <Info className="w-4 h-4 text-peserta shrink-0" aria-hidden="true" />
-                <span>Biaya dibayar per film dan tidak dapat dikembalikan</span>
-              </div>
+          {/* Status Switcher Simulasi Midtrans (Pending / Paid / Failed / Expired) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-card border border-border/70 text-xs">
+            <span className="text-muted-foreground font-medium">Simulasi Status Midtrans:</span>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Simulasi Status Pembayaran Midtrans">
+              {(
+                [
+                  { id: "pending", label: "Pending" },
+                  { id: "paid", label: "Paid" },
+                  { id: "failed", label: "Failed" },
+                  { id: "expired", label: "Expired" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSimulateMidtransResult(opt.id)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg font-semibold transition-colors",
+                    paymentStatus === opt.id ? "bg-peserta text-white" : "bg-muted text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-            <span className="text-2xl font-bold text-peserta tabular-nums shrink-0">{priceLabel}</span>
-          </section>
+          </div>
 
-          {/* Two-Column Payment Instructions & Upload Proof */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-            {/* Left: Payment Instructions */}
-            <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-5 h-full">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-foreground">Instruksi Pembayaran</h2>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("bank")}
-                    className={cn("px-3 py-1.5 rounded-full text-xs font-semibold transition-colors", paymentMethod === "bank" ? "bg-peserta text-white" : "bg-muted text-muted-foreground hover:text-foreground")}
-                  >
-                    Transfer Bank
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("qris")}
-                    className={cn("px-3 py-1.5 rounded-full text-xs font-semibold transition-colors", paymentMethod === "qris" ? "bg-peserta text-white" : "bg-muted text-muted-foreground hover:text-foreground")}
-                  >
-                    QRIS
-                  </button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left: Ringkasan Tagihan & Status Midtrans */}
+            <section className="lg:col-span-5 bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Ringkasan Tagihan</span>
+                  <h2 className="text-lg font-bold text-foreground mt-0.5">{jalurTitle}</h2>
+                </div>
+                <span className="font-mono text-xs text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">{INVOICE_NO}</span>
+              </div>
+
+              <div className="rounded-xl border border-border/80 bg-muted/30 p-4 space-y-2.5 text-xs sm:text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Kategori</span>
+                  <span className="font-semibold text-foreground">{jalurTitle}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Kuota Film</span>
+                  <span className="font-semibold text-foreground">1 Film</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Batas Pembayaran</span>
+                  <span className="font-semibold text-foreground">72 Jam</span>
+                </div>
+                <div className="border-t border-border pt-2.5 mt-1 flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground">Total Tagihan</span>
+                  <span className="text-xl font-bold text-peserta tabular-nums">{priceLabel}</span>
                 </div>
               </div>
 
-              {paymentMethod === "bank" ? (
-                <div className="flex flex-col gap-4">
-                  <div className="bg-muted/50 border border-border/60 rounded-xl p-4 flex flex-col gap-2">
-                    <p className="text-xs font-medium text-muted-foreground">Bank Mandiri • a.n. SINEA Festival Film</p>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-lg sm:text-xl font-bold text-foreground tabular-nums">{REKENING_NO}</span>
-                      <button type="button" onClick={handleCopyRekening} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-peserta hover:bg-sky-100 text-xs font-semibold transition-colors">
-                        {copied ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-                        <span>{copied ? "Tersalin" : "Salin"}</span>
-                      </button>
-                    </div>
-                  </div>
-                  <ol className="flex flex-col gap-1.5 text-xs sm:text-sm text-muted-foreground list-decimal list-inside leading-relaxed">
-                    <li>Transfer sesuai nominal tepat hingga tiga digit terakhir.</li>
-                    <li>Simpan tangkapan layar atau struk bukti transfer.</li>
-                    <li>Unggah bukti pembayaran pada panel di sebelah kanan.</li>
-                  </ol>
+              {/* Status Badge */}
+              <div
+                className={cn(
+                  "rounded-xl p-3.5 flex items-start gap-2.5 text-xs sm:text-sm",
+                  paymentStatus === "pending"
+                    ? "bg-[#E6F0FA] text-brand dark:bg-brand/20 dark:text-[#9AC0FF]"
+                    : paymentStatus === "paid"
+                      ? "bg-[#ECFDF5] text-[#065F46] dark:bg-[#064E3B]/40 dark:text-[#A7F3D0]"
+                      : paymentStatus === "failed"
+                        ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+                        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+                )}
+              >
+                {paymentStatus === "pending" ? (
+                  <Clock className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : paymentStatus === "paid" ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : paymentStatus === "failed" ? (
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <div>
+                  <p className="font-bold">
+                    {paymentStatus === "pending"
+                      ? "Pending - Menunggu Pembayaran"
+                      : paymentStatus === "paid"
+                        ? "Paid - Pembayaran Terkonfirmasi"
+                        : paymentStatus === "failed"
+                          ? "Failed - Pembayaran Gagal"
+                          : "Expired - Tagihan Kedaluwarsa"}
+                  </p>
+                  <p className="text-xs opacity-90 mt-0.5">
+                    {paymentStatus === "pending"
+                      ? "Selesaikan pembayaran melalui Midtrans sebelum batas waktu 72 jam."
+                      : paymentStatus === "paid"
+                        ? "Konfirmasi Midtrans diterima. Akun peserta Anda sudah aktif."
+                        : paymentStatus === "failed"
+                          ? "Transaksi tidak dapat diproses. Silakan coba bayar kembali."
+                          : "Batas waktu 72 jam telah berakhir. Buat tagihan ulang untuk membayar."}
+                  </p>
                 </div>
-              ) : (
-                <div className="flex flex-col items-center text-center gap-3 bg-muted/45 border border-border/60 rounded-xl p-5">
-                  <div className="w-36 h-36 bg-white rounded-xl p-3 shadow-sm flex items-center justify-center">
-                    <svg width="112" height="112" viewBox="0 0 112 112" fill="none" role="img" aria-label="Kode QRIS Pembayaran SINEA">
-                      <rect x="4" y="4" width="32" height="32" rx="4" stroke="#0B1C30" strokeWidth="6" />
-                      <rect x="14" y="14" width="12" height="12" fill="#0B1C30" />
-                      <rect x="76" y="4" width="32" height="32" rx="4" stroke="#0B1C30" strokeWidth="6" />
-                      <rect x="86" y="14" width="12" height="12" fill="#0B1C30" />
-                      <rect x="4" y="76" width="32" height="32" rx="4" stroke="#0B1C30" strokeWidth="6" />
-                      <rect x="14" y="86" width="12" height="12" fill="#0B1C30" />
-                      <rect x="46" y="10" width="10" height="10" fill="#0B1C30" />
-                      <rect x="46" y="28" width="10" height="10" fill="#0B1C30" />
-                      <rect x="46" y="46" width="20" height="20" rx="3" fill="#024D94" />
-                      <rect x="12" y="48" width="12" height="12" fill="#0B1C30" />
-                      <rect x="76" y="48" width="12" height="12" fill="#0B1C30" />
-                      <rect x="76" y="76" width="14" height="14" fill="#0B1C30" />
-                      <rect x="94" y="94" width="14" height="14" fill="#0B1C30" />
-                      <rect x="48" y="80" width="12" height="12" fill="#0B1C30" />
-                    </svg>
-                  </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground">Pindai kode QRIS di atas melalui aplikasi e-wallet atau mobile banking Anda.</p>
-                </div>
-              )}
+              </div>
+
+              <div className="flex items-start gap-2 text-xs text-muted-foreground leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-peserta shrink-0 mt-0.5" aria-hidden="true" />
+                <span>Pembayaran diproses aman oleh Midtrans (VA Bank, QRIS, E-Wallet, Kartu). Status terverifikasi otomatis tanpa unggah bukti manual.</span>
+              </div>
             </section>
 
-            {/* Right: Upload Proof & Status Area */}
-            <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col justify-between gap-5 h-full">
-              <div className="flex flex-col gap-4">
-                <h2 className="text-lg font-bold text-foreground">Unggah Bukti Pembayaran</h2>
-
-                <input ref={proofInputRef} type="file" accept="image/*,.pdf" onChange={handleProofUpload} className="hidden" />
-
-                <button
-                  type="button"
-                  onClick={() => proofInputRef.current?.click()}
-                  className="border-2 border-dashed border-border hover:border-peserta/50 rounded-xl p-6 bg-muted/25 hover:bg-sky-50/40 dark:hover:bg-sky-950/20 flex flex-col items-center text-center gap-2 transition-colors"
-                >
-                  <div className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-950/40 text-peserta flex items-center justify-center">
-                    <UploadCloud className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <p className="text-sm font-semibold text-foreground">{proofFileName ? `${proofFileName} (${proofFileSize})` : "Pilih atau seret bukti transfer"}</p>
-                  <p className="text-xs text-muted-foreground">JPG, PNG, atau PDF maksimal 5 MB</p>
-                </button>
-
-                {/* 3-State Status Area */}
-                <div className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-muted-foreground">Status Pembayaran</span>
-                    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Simulasi Status Pembayaran">
-                      {(
-                        [
-                          { id: "waiting", label: "Menunggu Pembayaran" },
-                          { id: "verifying", label: "Verifikasi" },
-                          { id: "success", label: "Berhasil" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => {
-                            setPaymentStatus(opt.id);
-                            if (opt.id === "success") {
-                              updatePortalUser({ status: "unlocked" });
-                            }
-                          }}
-                          className={cn("px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors", paymentStatus === opt.id ? "bg-peserta text-white" : "bg-muted text-muted-foreground hover:text-foreground")}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div
-                    className={cn(
-                      "rounded-xl p-3.5 flex items-center gap-2.5 text-sm font-semibold",
-                      paymentStatus === "waiting"
-                        ? "bg-[#FFF4E5] text-[#7C3F00] dark:bg-[#4A2800]/50 dark:text-[#FFD8A8]"
-                        : paymentStatus === "verifying"
-                          ? "bg-[#F3EEFF] text-[#4C1D95] dark:bg-[#2E1065]/45 dark:text-[#DDD6FE]"
-                          : "bg-[#ECFDF5] text-[#065F46] dark:bg-[#064E3B]/40 dark:text-[#A7F3D0]",
-                    )}
-                  >
-                    {paymentStatus === "waiting" ? (
-                      <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    ) : paymentStatus === "verifying" ? (
-                      <Hourglass className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{paymentStatus === "waiting" ? "Menunggu Pembayaran" : paymentStatus === "verifying" ? "Menunggu Verifikasi Pembayaran" : "Berhasil"}</span>
-                  </div>
+            {/* Right: Wajib Baca Payment & Refund Policy + Tombol Bayar Midtrans */}
+            <section className="lg:col-span-7 bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-foreground">Pembayaran via Midtrans</h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">Baca Payment Policy dan Refund Policy sebelum melanjutkan pembayaran.</p>
                 </div>
+                <span
+                  className={cn(
+                    "px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums shrink-0",
+                    allPaymentDocsRead ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                  )}
+                >
+                  {paymentReadCount}/2 dibaca
+                </span>
               </div>
 
-              <div className="rounded-xl border border-border bg-muted/35 p-3.5 space-y-2">
-                <label htmlFor="peserta-agree-payment" className="flex items-start gap-2.5 cursor-pointer">
+              {/* 2-Doc Read Checklist */}
+              <div className="space-y-2">
+                {[
+                  {
+                    key: "payment" as const,
+                    label: "Payment Policy",
+                    read: readPaymentDocs.payment,
+                    onOpen: () => setActiveLegalDoc("payment"),
+                  },
+                  {
+                    key: "refund" as const,
+                    label: "Refund Policy",
+                    read: readPaymentDocs.refund,
+                    onOpen: () => setActiveLegalDoc("refund"),
+                  },
+                ].map((doc) => (
+                  <div
+                    key={doc.key}
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors",
+                      doc.read ? "border-emerald-500/30 bg-emerald-500/5" : "border-border bg-muted/20",
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={cn(
+                          "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
+                          doc.read ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {doc.read ? <Check className="w-4 h-4" aria-hidden="true" /> : <FileText className="w-4 h-4" aria-hidden="true" />}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-xs sm:text-sm font-semibold text-foreground">{doc.label}</span>
+                        {doc.read && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Dibaca</span>}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={doc.onOpen}
+                      className={cn(
+                        "px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0",
+                        doc.read ? "border border-border bg-background hover:bg-muted text-foreground" : "bg-peserta hover:bg-peserta-dark text-white",
+                      )}
+                    >
+                      {doc.read ? "Lihat" : "Baca"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Checkbox Persetujuan Akhir */}
+              <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-1.5">
+                <label htmlFor="peserta-agree-payment" className={cn("flex items-start gap-2.5", allPaymentDocsRead ? "cursor-pointer" : "cursor-not-allowed opacity-60")}>
                   <input
                     id="peserta-agree-payment"
                     type="checkbox"
+                    disabled={!allPaymentDocsRead}
                     checked={agreedToPayment}
-                    onChange={(e) => {
-                      setAgreedToPayment(e.target.checked);
-                      if (e.target.checked) setPaymentAgreementError("");
-                    }}
-                    className="mt-0.5 h-4 w-4 rounded border-border accent-peserta shrink-0"
+                    onChange={(e) => setAgreedToPayment(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-peserta shrink-0 disabled:cursor-not-allowed"
                   />
-                  <span className="text-xs text-foreground leading-relaxed">
-                    Saya menyetujui{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActiveLegalDoc("payment");
-                      }}
-                      className="font-semibold text-peserta hover:underline"
-                    >
-                      Payment Policy
-                    </button>{" "}
-                    dan{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setActiveLegalDoc("refund");
-                      }}
-                      className="font-semibold text-peserta hover:underline"
-                    >
-                      Refund Policy
-                    </button>
-                    .
+                  <span className="text-xs sm:text-sm text-foreground leading-relaxed">
+                    Saya menyetujui <strong>Payment Policy</strong> dan <strong>Refund Policy</strong>.
                   </span>
                 </label>
-                {paymentAgreementError && <p className="text-xs font-medium text-rose-600 dark:text-rose-400 pl-6">{paymentAgreementError}</p>}
+                {!allPaymentDocsRead && <p className="text-[11px] text-muted-foreground pl-6">Baca kedua dokumen di atas terlebih dahulu.</p>}
               </div>
 
-              <button
-                type="button"
-                onClick={handleSendPaymentProof}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors"
-              >
-                <UploadCloud className="w-4 h-4" aria-hidden="true" />
-                <span>Kirim Bukti Pembayaran</span>
-              </button>
+              {/* Action Button sesuai Status Midtrans */}
+              {paymentStatus === "paid" ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                    <span>Unduh Invoice</span>
+                  </button>
+                  <Link
+                    href="/peserta/dashboard"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors"
+                  >
+                    <span>Buka Dashboard</span>
+                    <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : paymentStatus === "expired" ? (
+                <button
+                  type="button"
+                  onClick={() => setPaymentStatus("pending")}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors"
+                >
+                  <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                  <span>Buat Tagihan Ulang</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!allPaymentDocsRead || !agreedToPayment}
+                  onClick={handlePayWithMidtrans}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <CreditCard className="w-4 h-4" aria-hidden="true" />
+                  <span>{paymentStatus === "failed" ? "Coba Lagi" : "Bayar Sekarang"}</span>
+                </button>
+              )}
             </section>
           </div>
-
-          {/* Celebratory Success Card */}
-          {paymentStatus === "success" && (
-            <section className="bg-[#ECFDF5] dark:bg-[#064E3B]/40 border border-[#10B981]/30 rounded-2xl p-6 sm:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-full bg-[#047857] text-white flex items-center justify-center shrink-0">
-                  <PartyPopper className="w-7 h-7" aria-hidden="true" />
-                </div>
-                <div>
-                  <h2 className="text-lg sm:text-xl font-bold text-[#065F46] dark:text-[#A7F3D0]">Akun Anda aktif</h2>
-                  <p className="text-xs sm:text-sm text-[#065F46]/90 dark:text-[#A7F3D0]/90 mt-0.5">Pembayaran terkonfirmasi. Anda kini dapat mengelola film dan mengirim submission.</p>
-                </div>
-              </div>
-
-              <Link href="/peserta/dashboard" className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-sm font-semibold shadow-sm transition-colors shrink-0">
-                <span>Buka Dashboard</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </section>
-          )}
         </div>
       )}
 
-      <LegalDocModal docType={activeLegalDoc} onClose={() => setActiveLegalDoc(null)} />
-      <TorPdfModal open={torModalOpen} onClose={() => setTorModalOpen(false)} />
+      {/* Modal Hasil Pembayaran Midtrans (Paid & Failed) */}
+      {paymentResultModal && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="payment-result-modal-title"
+          onClick={() => setPaymentResultModal(null)}
+        >
+          <div
+            className="w-full max-w-md bg-background border border-border rounded-3xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center gap-4 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setPaymentResultModal(null)}
+              aria-label="Tutup modal hasil pembayaran"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+
+            {paymentResultModal === "paid" ? (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-[#ECFDF5] dark:bg-[#064E3B]/50 text-[#047857] dark:text-[#A7F3D0] flex items-center justify-center">
+                  <PartyPopper className="w-7 h-7" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 id="payment-result-modal-title" className="text-lg sm:text-xl font-bold text-foreground">
+                    Pembayaran Berhasil
+                  </h3>
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
+                    Pembayaran <strong className="text-foreground">{priceLabel}</strong> ({INVOICE_NO}) telah terkonfirmasi Midtrans. Akun peserta Anda sekarang aktif.
+                  </p>
+                </div>
+                <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Unduh Invoice</span>
+                  </button>
+                  <Link
+                    href="/peserta/dashboard"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#047857] hover:bg-[#065F46] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors"
+                  >
+                    <span>Buka Dashboard</span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  </Link>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <XCircle className="w-7 h-7" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 id="payment-result-modal-title" className="text-lg sm:text-xl font-bold text-foreground">
+                    Pembayaran Gagal
+                  </h3>
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
+                    Transaksi tidak dapat diproses oleh Midtrans. Saldo Anda tidak terpotong, silakan coba bayar kembali.
+                  </p>
+                </div>
+                <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentResultModal(null)}
+                    className="inline-flex items-center justify-center px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentResultModal(null);
+                      setMidtransModalOpen(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Coba Lagi</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Simulasi Popup Midtrans Snap (untuk testing sebelum integrasi snapToken backend) */}
+      {midtransModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="midtrans-snap-title"
+          onClick={() => setMidtransModalOpen(false)}
+        >
+          <div className="w-full max-w-md bg-background border border-border rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-peserta text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-white/80 font-semibold">Midtrans Snap (Simulasi)</p>
+                <h3 id="midtrans-snap-title" className="text-base font-bold">
+                  {priceLabel} · {jalurTitle}
+                </h3>
+              </div>
+              <button type="button" onClick={() => setMidtransModalOpen(false)} aria-label="Tutup popup Midtrans" className="p-1.5 rounded-lg hover:bg-white/15 transition-colors">
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="rounded-xl bg-muted/50 border border-border p-3.5 text-xs space-y-1 text-muted-foreground">
+                <p>
+                  <strong className="text-foreground">Invoice:</strong> {INVOICE_NO}
+                </p>
+                <p>
+                  <strong className="text-foreground">Metode:</strong> Virtual Account (BCA, BNI, BRI, Mandiri, Permata), QRIS, GoPay, OVO, DANA, ShopeePay, Kartu.
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground">Pilih hasil transaksi untuk simulasi callback Midtrans:</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleSimulateMidtransResult("paid")}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Berhasil (Paid)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSimulateMidtransResult("pending")}
+                  className="px-4 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs font-semibold transition-colors"
+                >
+                  Pending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSimulateMidtransResult("failed")}
+                  className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Gagal (Failed)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSimulateMidtransResult("expired")}
+                  className="px-4 py-2.5 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Expired
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <LegalDocModal
+        docType={activeLegalDoc}
+        onClose={() => setActiveLegalDoc(null)}
+        requireScrollToBottom={activeLegalDoc === "terms" || activeLegalDoc === "privacy" || activeLegalDoc === "payment" || activeLegalDoc === "refund"}
+        onConfirmRead={
+          activeLegalDoc === "terms"
+            ? () => setReadDocs((prev) => ({ ...prev, terms: true }))
+            : activeLegalDoc === "privacy"
+              ? () => setReadDocs((prev) => ({ ...prev, privacy: true }))
+              : activeLegalDoc === "payment"
+                ? () => setReadPaymentDocs((prev) => ({ ...prev, payment: true }))
+                : activeLegalDoc === "refund"
+                  ? () => setReadPaymentDocs((prev) => ({ ...prev, refund: true }))
+                  : undefined
+        }
+      />
+      <TorPdfModal open={torModalOpen} onClose={() => setTorModalOpen(false)} onConfirmRead={() => setReadDocs((prev) => ({ ...prev, tor: true }))} />
     </div>
   );
 }

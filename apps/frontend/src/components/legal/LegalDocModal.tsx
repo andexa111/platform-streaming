@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { FileText, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, FileText, X } from "lucide-react";
 import {
   PAYMENT_FEES_TABLE,
   PAYMENT_INTRO,
@@ -23,6 +23,8 @@ export type LegalDocKey = "terms" | "privacy" | "payment" | "refund";
 interface LegalDocModalProps {
   docType: LegalDocKey | null;
   onClose: () => void;
+  onConfirmRead?: () => void;
+  requireScrollToBottom?: boolean;
 }
 
 const DOC_CONFIG: Record<
@@ -61,19 +63,50 @@ const DOC_CONFIG: Record<
   },
 };
 
-export function LegalDocModal({ docType, onClose }: LegalDocModalProps) {
+export function LegalDocModal({
+  docType,
+  onClose,
+  onConfirmRead,
+  requireScrollToBottom = false,
+}: LegalDocModalProps) {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [reachedBottom, setReachedBottom] = useState(false);
+
   useEffect(() => {
     if (!docType) return;
+    setReachedBottom(!requireScrollToBottom);
+
+    const checkInitialScroll = () => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      if (el.scrollHeight <= el.clientHeight + 24) {
+        setReachedBottom(true);
+      }
+    };
+    const timer = setTimeout(checkInitialScroll, 50);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [docType, onClose]);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [docType, onClose, requireScrollToBottom]);
 
   if (!docType) return null;
 
   const doc = DOC_CONFIG[docType];
+
+  const handleScroll = () => {
+    if (!requireScrollToBottom || reachedBottom) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
+      setReachedBottom(true);
+    }
+  };
 
   return (
     <div
@@ -110,7 +143,11 @@ export function LegalDocModal({ docType, onClose }: LegalDocModalProps) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5 text-sm">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto px-5 py-5 space-y-5 text-sm"
+        >
           <p className="text-foreground/90 leading-relaxed">{doc.intro}</p>
 
           {doc.sections.map((section, idx) => {
@@ -180,14 +217,47 @@ export function LegalDocModal({ docType, onClose }: LegalDocModalProps) {
           })}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors"
-          >
-            Tutup
-          </button>
+        <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex flex-wrap items-center justify-between gap-3">
+          {onConfirmRead ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {reachedBottom
+                  ? "Dokumen selesai dibaca."
+                  : "Scroll ke bawah untuk melanjutkan."}
+              </p>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  disabled={!reachedBottom}
+                  onClick={() => {
+                    onConfirmRead();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>Selesai</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="ml-auto">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

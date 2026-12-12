@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Home, Video, FileUp, History, LogOut } from "lucide-react";
@@ -29,6 +29,12 @@ export function PesertaSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const { logoutPortal } = usePortalAuthStore();
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const activeIdx = NAV_ITEMS.findIndex(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
+  const indicatorIdx = hoveredIdx !== null ? hoveredIdx : activeIdx;
 
   const handleLogout = () => {
     onCloseMobile?.();
@@ -131,60 +137,57 @@ export function PesertaSidebar({
             </Link>
           </div>
 
-          {/* Navigation */}
-          <nav aria-label="Menu Peserta" className="flex flex-col gap-1.5">
-            {NAV_ITEMS.map((item) => {
+          {/* Navigation with liquid sliding indicator */}
+          <nav
+            aria-label="Menu Peserta"
+            onMouseLeave={() => setHoveredIdx(null)}
+            className="relative flex flex-col gap-1.5"
+          >
+            {/* Single Liquid Pill Indicator (meluncur seperti air menetes mengikuti hover & active) */}
+            {indicatorIdx >= 0 && (
+              <span
+                aria-hidden="true"
+                style={{ transform: `translateY(${indicatorIdx * 54}px)` }}
+                className="pointer-events-none absolute top-0 left-0 right-0 h-12 rounded-l-full bg-[#F2F6FC] dark:bg-background shadow-sm transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] will-change-transform"
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  className="absolute -top-5 right-0 w-5 h-5 text-[#F2F6FC] dark:text-background"
+                  fill="currentColor"
+                >
+                  <path d="M0 20 L20 20 L20 0 A20 20 0 0 1 0 20 Z" />
+                </svg>
+                <svg
+                  viewBox="0 0 20 20"
+                  className="absolute -bottom-5 right-0 w-5 h-5 text-[#F2F6FC] dark:text-background scale-y-[-1]"
+                  fill="currentColor"
+                >
+                  <path d="M0 20 L20 20 L20 0 A20 20 0 0 1 0 20 Z" />
+                </svg>
+              </span>
+            )}
+
+            {NAV_ITEMS.map((item, idx) => {
               const Icon = item.icon;
-              const isActive =
-                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const isActive = idx === activeIdx;
+              const isHighlighted = idx === indicatorIdx;
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  onMouseEnter={() => setHoveredIdx(idx)}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
                   className={cn(
-                    "group relative flex items-center gap-2.5 pl-4 pr-5 py-3 text-[13px] font-semibold transition-colors duration-200",
-                    isActive ? "text-peserta" : "text-white/90 hover:text-white"
+                    "group relative flex items-center gap-2.5 h-12 pl-4 pr-5 text-[13px] font-semibold transition-colors duration-300",
+                    isHighlighted ? "text-peserta" : "text-white/90 hover:text-peserta"
                   )}
                 >
-                  {/* Hover background untuk item non-aktif */}
-                  {!isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-0 right-5 rounded-xl bg-peserta-dark opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                    />
-                  )}
-
-                  {/* Active pill + lengkungan atas & bawah */}
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "pointer-events-none absolute inset-0 rounded-l-full bg-[#F2F6FC] dark:bg-background shadow-sm transition-opacity duration-200 ease-out",
-                      isActive ? "opacity-100" : "opacity-0"
-                    )}
-                  >
-                    <svg
-                      viewBox="0 0 20 20"
-                      className="absolute -top-5 right-0 w-5 h-5 text-[#F2F6FC] dark:text-background"
-                      fill="currentColor"
-                    >
-                      <path d="M0 20 L20 20 L20 0 A20 20 0 0 1 0 20 Z" />
-                    </svg>
-                    <svg
-                      viewBox="0 0 20 20"
-                      className="absolute -bottom-5 right-0 w-5 h-5 text-[#F2F6FC] dark:text-background scale-y-[-1]"
-                      fill="currentColor"
-                    >
-                      <path d="M0 20 L20 20 L20 0 A20 20 0 0 1 0 20 Z" />
-                    </svg>
-                  </span>
-
                   <Icon
                     className={cn(
-                      "relative z-10 w-5 h-5 shrink-0 transition-colors duration-200",
-                      isActive ? "text-peserta" : "text-current"
+                      "relative z-10 w-5 h-5 shrink-0 transition-colors duration-300",
+                      isHighlighted ? "text-peserta" : "text-current"
                     )}
                   />
                   <span

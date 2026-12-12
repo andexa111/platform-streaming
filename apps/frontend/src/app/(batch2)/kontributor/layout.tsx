@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { usePathname } from "next/navigation";
 import { KontributorSidebar } from "@/components/kontributor/KontributorSidebar";
 import { KontributorHeader } from "@/components/kontributor/KontributorHeader";
+import { PortalLockGate } from "@/components/portal/PortalLockGate";
 
 export default function KontributorLayout({
   children,
@@ -34,7 +35,9 @@ export default function KontributorLayout({
           mobileMenuOpen={mobileMenuOpen}
           onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         />
-        {children}
+        <PortalLockGate portal="kontributor" sidebarCollapsed={sidebarCollapsed}>
+          {children}
+        </PortalLockGate>
       </main>
     </div>
   );

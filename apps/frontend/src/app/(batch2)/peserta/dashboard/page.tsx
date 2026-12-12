@@ -6,8 +6,10 @@ import { LockOpen, Lock, Clock, Ticket, Film, ClipboardCheck, ArrowRight, HelpCi
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import type { PortalAccountStatus } from "@/types/portal";
 import { cn } from "@/lib/utils";
+import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
+import { TablePagination } from "@/components/portal/TablePagination";
 
-type SubmissionRowStatus = "Accepted" | "Diverifikasi" | "Ditolak";
+type SubmissionRowStatus = "Diterima" | "Submitted";
 
 interface SubmissionRow {
   id: string;
@@ -19,55 +21,57 @@ interface SubmissionRow {
 
 const MOCK_SUBMISSIONS: SubmissionRow[] = [
   {
-    id: "1",
-    title: "Senja di Pelabuhan Sunda",
+    id: "psub-1",
+    title: "Layar di Ujung Senja",
     date: "14 Okt 2026",
-    status: "Accepted",
+    status: "Diterima",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "2",
+    id: "psub-2",
     title: "Langkah Kecil di Pelabuhan",
     date: "09 Okt 2026",
-    status: "Diverifikasi",
+    status: "Submitted",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "3",
+    id: "psub-3",
     title: "Senandung Kota Tua",
     date: "02 Okt 2026",
-    status: "Diverifikasi",
+    status: "Diterima",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "4",
+    id: "psub-4",
     title: "Kabut Pagi di Lereng Merapi",
     date: "25 Sep 2026",
-    status: "Ditolak",
-    actionLabel: "Perbaiki",
+    status: "Diterima",
+    actionLabel: "Lihat Detail",
   },
 ];
 
 const STATUS_BADGE_MAP: Record<SubmissionRowStatus, { dot: string; pill: string }> = {
-  Accepted: {
+  Diterima: {
     dot: "bg-[#00A572]",
     pill: "bg-[#BEFFDB] text-[#005236] dark:bg-[#005236]/40 dark:text-[#BEFFDB]",
   },
-  Diverifikasi: {
+  Submitted: {
     dot: "bg-peserta",
     pill: "bg-[#ECF1FF] text-peserta dark:bg-peserta/25 dark:text-[#9AC0FF]",
-  },
-  Ditolak: {
-    dot: "bg-[#E02F51]",
-    pill: "bg-[#FFECEC] text-[#92002A] dark:bg-[#92002A]/40 dark:text-[#FFB2B7]",
   },
 };
 
 export default function PesertaDashboardPage() {
-  const { user } = usePortalAuthStore();
-  const [previewStatus, setPreviewStatus] = useState<PortalAccountStatus>("unlocked");
+  const { user, previewStatus } = usePortalAuthStore();
+  const [showTambahKuota, setShowTambahKuota] = useState(false);
+  const [extraQuota, setExtraQuota] = useState(0);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 5;
+  const paginatedSubmissions = MOCK_SUBMISSIONS.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const accountStatus: PortalAccountStatus = user?.status ?? previewStatus;
+  const totalQuota = (user?.submissionQuota || 1) + extraQuota;
+  const usedQuota = user?.usedQuota ?? 1;
 
   const statusCardMeta = {
     unlocked: {
@@ -78,15 +82,15 @@ export default function PesertaDashboardPage() {
       Icon: LockOpen,
     },
     locked: {
-      gradient: "from-[#46009E] to-[#5A00C6]",
-      shadow: "shadow-[0_14px_28px_-8px_rgba(70,0,158,0.34)]",
+      gradient: "from-brand to-brand-dark",
+      shadow: "shadow-[0_14px_28px_-8px_rgba(2,77,148,0.38)]",
       label: "Menunggu Verifikasi",
       sub: "Sedang diperiksa panitia",
       Icon: Clock,
     },
     waiting_payment: {
-      gradient: "from-[#904D00] to-[#6E3900]",
-      shadow: "shadow-[0_14px_28px_-8px_rgba(144,77,0,0.35)]",
+      gradient: "from-slate-600 to-slate-700",
+      shadow: "shadow-[0_14px_28px_-8px_rgba(71,85,105,0.35)]",
       label: "Locked",
       sub: "Belum melakukan aktivasi",
       Icon: Lock,
@@ -97,72 +101,6 @@ export default function PesertaDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Preview switcher sementara (hanya muncul jika belum ada user login dari backend) */}
-      {!user && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-card/70 border border-border/60 text-xs">
-          <span className="text-muted-foreground font-medium">Preview Status Akun:</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "waiting_payment", label: "Locked" },
-                { id: "locked", label: "Menunggu Verifikasi" },
-                { id: "unlocked", label: "Unlocked" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPreviewStatus(opt.id)}
-                className={cn("px-2.5 py-1 rounded-lg font-semibold transition-colors", previewStatus === opt.id ? "bg-peserta text-white" : "bg-muted text-muted-foreground hover:text-foreground")}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Area Dashboard (tetap dirender penuh; saat Locked / Menunggu Verifikasi diberi blur + overlay gembok) */}
-      <div className="relative">
-        {accountStatus !== "unlocked" && (
-          <div role="region" aria-label="Dashboard Terkunci" className="fixed inset-0 z-30 pointer-events-none flex items-center justify-center p-4 pt-20 lg:pl-64">
-            <div className="pointer-events-auto w-full max-w-md bg-card/95 backdrop-blur-md border border-border rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-12px_rgba(11,28,48,0.28)] flex flex-col items-center text-center gap-4">
-              <div
-                className={cn(
-                  "w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm",
-                  accountStatus === "waiting_payment" ? "bg-[#FFF4E5] text-[#B45309] dark:bg-[#4A2800]/60 dark:text-[#FFD8A8]" : "bg-[#F3EEFF] text-[#5B21B6] dark:bg-[#2E1065]/60 dark:text-[#DDD6FE]",
-                )}
-              >
-                {accountStatus === "waiting_payment" ? <Lock className="w-7 h-7" aria-hidden="true" /> : <Clock className="w-7 h-7" aria-hidden="true" />}
-              </div>
-
-              <span
-                className={cn(
-                  "inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold",
-                  accountStatus === "waiting_payment" ? "bg-[#FFF4E5] text-[#7C3F00] dark:bg-[#4A2800]/60 dark:text-[#FFD8A8]" : "bg-[#F3EEFF] text-[#4C1D95] dark:bg-[#2E1065]/60 dark:text-[#DDD6FE]",
-                )}
-              >
-                {accountStatus === "waiting_payment" ? "Locked" : "Menunggu Verifikasi"}
-              </span>
-
-              <div>
-                <h2 className="text-lg sm:text-xl font-bold text-foreground">{accountStatus === "waiting_payment" ? "Dashboard Masih Terkunci" : "Menunggu Verifikasi Panitia"}</h2>
-                <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  {accountStatus === "waiting_payment"
-                    ? "Silakan daftar dan selesaikan verifikasi data serta pembayaran untuk membuka akses dashboard peserta."
-                    : "Dokumen dan bukti pembayaran Anda sedang diperiksa panitia. Dashboard akan terbuka otomatis setelah disetujui."}
-                </p>
-              </div>
-
-              <Link href="/peserta/aktivasi" className="mt-1 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors">
-                <span>{accountStatus === "waiting_payment" ? "Daftar" : "Cek Dokumen"}</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-        )}
-
-        <div aria-hidden={accountStatus !== "unlocked"} className={cn("flex flex-col gap-6 transition-all duration-200", accountStatus !== "unlocked" && "blur-[5px] opacity-75 pointer-events-none select-none")}>
           {/* Section Heading */}
           <div className="flex items-center justify-between gap-3">
             <h1 className="text-xl font-semibold text-foreground tracking-tight">Ringkasan Peserta</h1>
@@ -186,15 +124,26 @@ export default function PesertaDashboardPage() {
               </svg>
             </article>
 
-            {/* Card 2: Kuota Film Festival (1 Film per Akun) */}
+            {/* Card 2: Kuota Film */}
             <article className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-peserta to-peserta-dark text-white shadow-[0_14px_28px_-8px_rgba(2,77,148,0.38)] flex flex-col justify-between min-h-[140px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium uppercase tracking-wider text-white/90">Kuota Film Festival</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-white/90">Kuota Film</span>
                 <Ticket className="w-5 h-5 text-white/85" aria-hidden="true" />
               </div>
-              <div className="mt-2 relative z-10">
-                <p className="text-4xl font-bold text-white tabular-nums leading-none">{user ? `${user.usedQuota}/${user.submissionQuota || 1}` : "1/1"}</p>
-                <p className="text-[11px] font-semibold text-white/90 mt-1">Maksimal 1 film per akun peserta</p>
+              <div className="flex flex-wrap items-end justify-between gap-2 mt-2 relative z-10">
+                <div>
+                  <p className="text-4xl font-bold text-white tabular-nums leading-none">{`${usedQuota}/${totalQuota}`}</p>
+                  <p className="text-[11px] font-semibold text-white/90 mt-1">
+                    {`${Math.max(0, totalQuota - usedQuota)} kuota tersisa`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowTambahKuota(true)}
+                  className="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[11px] font-semibold border border-white/25 transition-colors"
+                >
+                  + Tambah Kuota
+                </button>
               </div>
               <svg className="absolute -bottom-2 -right-2 w-28 h-16 opacity-15 pointer-events-none" viewBox="0 0 120 60" fill="none" aria-hidden="true">
                 <path d="M5 42 C 30 48, 50 15, 75 30 C 95 42, 105 15, 118 18" stroke="white" strokeWidth="4" strokeLinecap="round" />
@@ -266,15 +215,12 @@ export default function PesertaDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
-                    {MOCK_SUBMISSIONS.map((row) => {
+                    {paginatedSubmissions.map((row) => {
                       const badge = STATUS_BADGE_MAP[row.status];
                       return (
                         <tr key={row.id} className="hover:bg-muted/30 transition-colors">
                           <td className="py-3.5 pr-4">
-                            <div className="flex items-center gap-2.5">
-                              <span className={cn("w-2 h-2 rounded-full shrink-0", badge.dot)} aria-hidden="true" />
-                              <span className="text-sm font-semibold text-foreground">{row.title}</span>
-                            </div>
+                            <span className="text-sm font-semibold text-foreground">{row.title}</span>
                           </td>
                           <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">{row.date}</td>
                           <td className="py-3.5 pr-4">
@@ -290,6 +236,17 @@ export default function PesertaDashboardPage() {
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="mt-4 -mx-6 -mb-6 rounded-b-3xl overflow-hidden">
+                <TablePagination
+                  currentPage={page}
+                  totalItems={MOCK_SUBMISSIONS.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setPage}
+                  accent="peserta"
+                  itemLabel="submission"
+                />
               </div>
             </div>
 
@@ -354,8 +311,14 @@ export default function PesertaDashboardPage() {
               </article>
             </div>
           </section>
-        </div>
-      </div>
+
+      <TambahKuotaModal
+        isOpen={showTambahKuota}
+        onClose={() => setShowTambahKuota(false)}
+        portal="peserta"
+        currentQuota={totalQuota}
+        onSuccessAddQuota={(added) => setExtraQuota((prev) => prev + added)}
+      />
     </div>
   );
 }

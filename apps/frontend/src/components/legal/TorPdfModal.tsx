@@ -1,21 +1,23 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ExternalLink, FileText, Download, X } from "lucide-react";
-import { getTorPdfUrl } from "@/lib/legal-docs";
+import { Check, ExternalLink, FileText, Download, X } from "lucide-react";
+import { DEFAULT_TOR_PDF_URL, getTorPdfUrl } from "@/lib/legal-docs";
 
 interface TorPdfModalProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  onConfirmRead?: () => void;
 }
 
 export function TorPdfModal({
   open,
   onClose,
   title = "Terms of Reference (ToR) Sinea.id",
+  onConfirmRead,
 }: TorPdfModalProps) {
-  const [pdfUrl, setPdfUrl] = useState<string>("/docs/tor-peserta.pdf");
+  const [pdfUrl, setPdfUrl] = useState<string>(DEFAULT_TOR_PDF_URL);
 
   useEffect(() => {
     if (open) {
@@ -36,7 +38,7 @@ export function TorPdfModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tor-modal-title"
@@ -72,7 +74,7 @@ export function TorPdfModal({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Buka Tab Baru</span>
+              <span>Tab Baru</span>
             </a>
             <a
               href={pdfUrl}
@@ -80,7 +82,7 @@ export function TorPdfModal({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-dark text-white text-xs font-semibold transition-colors"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Unduh PDF</span>
+              <span>Unduh</span>
             </a>
             <button
               type="button"
@@ -100,6 +102,29 @@ export function TorPdfModal({
             className="w-full h-full rounded-xl border border-border bg-white"
           />
         </div>
+
+        {onConfirmRead && (
+          <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors"
+            >
+              Tutup
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onConfirmRead();
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              <Check className="w-4 h-4" aria-hidden="true" />
+              <span>Selesai</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

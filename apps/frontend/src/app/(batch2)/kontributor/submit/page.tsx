@@ -1,24 +1,21 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
-  CreditCard,
   Film,
-  Lock,
   Package,
   Plus,
   Send,
   Ticket,
   X,
 } from "lucide-react";
-import { TambahSlotModal } from "@/components/kontributor/TambahSlotModal";
+import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 import { FilmFormWizard } from "@/components/kontributor/FilmFormWizard";
 import type { MyFilmItem } from "../my-film/page";
 
-type SubmitPageViewMode = "available" | "full" | "locked";
+type SubmitPageViewMode = "available" | "full";
 type SubmitSourceTab = "myfilm" | "manual";
 
 interface SubmittedSlotFilm {
@@ -29,7 +26,7 @@ interface SubmittedSlotFilm {
   durationMinutes: number;
   genres: string[];
   submittedAt: string;
-  statusLabel: "Diverifikasi" | "Tayang" | "Sedang Dikurasi";
+  statusLabel: "Submitted" | "Revisi" | "Diterima";
 }
 
 const MY_FILMS_STORAGE_KEY = "sinea_kontributor_my_films_v1";
@@ -65,7 +62,7 @@ const INITIAL_SLOT_1: SubmittedSlotFilm = {
   durationMinutes: 24,
   genres: ["Dokumenter"],
   submittedAt: "09 Okt 2026",
-  statusLabel: "Diverifikasi",
+  statusLabel: "Submitted",
 };
 
 const SAMPLE_SLOT_2_FULL: SubmittedSlotFilm = {
@@ -76,16 +73,16 @@ const SAMPLE_SLOT_2_FULL: SubmittedSlotFilm = {
   durationMinutes: 18,
   genres: ["Drama", "Fiksi"],
   submittedAt: "14 Okt 2026",
-  statusLabel: "Tayang",
+  statusLabel: "Diterima",
 };
 
 function getSlotStatusBadgeClass(status: SubmittedSlotFilm["statusLabel"]): string {
   switch (status) {
-    case "Diverifikasi":
-      return "bg-sky-50 text-brand border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60";
-    case "Tayang":
+    case "Submitted":
+      return "bg-[#E6F0FA] text-brand border-sky-200 dark:bg-brand/25 dark:text-[#9AC0FF] dark:border-brand/40";
+    case "Diterima":
       return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
-    case "Sedang Dikurasi":
+    case "Revisi":
       return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60";
   }
 }
@@ -173,12 +170,12 @@ export default function KontributorSubmitPage() {
       durationMinutes: selectedFilm.durationMinutes,
       genres,
       submittedAt: "Baru saja",
-      statusLabel: "Sedang Dikurasi",
+      statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
     setViewMode("full");
     setFeedbackSuccess(
-      `Film "${selectedFilm.title}" berhasil diajukan ke Slot 2 dan sedang menunggu kurasi.`
+      `Film "${selectedFilm.title}" berhasil disubmit ke Slot 2 dan masuk antrean peninjauan.`
     );
   };
 
@@ -195,12 +192,12 @@ export default function KontributorSubmitPage() {
       durationMinutes: film.durationMinutes,
       genres,
       submittedAt: "Baru saja",
-      statusLabel: "Sedang Dikurasi",
+      statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
     setViewMode("full");
     setFeedbackSuccess(
-      `Film "${film.title}" berhasil diajukan ke Slot 2 dan sedang menunggu kurasi.`
+      `Film "${film.title}" berhasil disubmit ke Slot 2 dan masuk antrean peninjauan.`
     );
   };
 
@@ -213,17 +210,16 @@ export default function KontributorSubmitPage() {
             Submit Film
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Ajukan film Anda ke slot tayang resmi Sinea FFAB 2027.
+            Ajukan film Anda ke kuota tayang resmi Sinea.id.
           </p>
         </div>
 
-        {/* Interactive State Switcher for testing all 3 Stitch variants */}
+        {/* Interactive State Switcher */}
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border self-start sm:self-auto">
           {(
             [
-              { id: "available", label: "Slot Tersedia" },
-              { id: "full", label: "Slot Penuh" },
-              { id: "locked", label: "Akun Belum Aktif" },
+              { id: "available", label: "Kuota Tersedia" },
+              { id: "full", label: "Kuota Penuh" },
             ] as const
           ).map((item) => (
             <button
@@ -257,114 +253,9 @@ export default function KontributorSubmitPage() {
         </div>
       )}
 
-      {/* STATE 3: AKUN BELUM AKTIF */}
-      {viewMode === "locked" ? (
-        <div className="flex flex-col gap-6">
-          {/* Active Warning Banner */}
+      {/* Top "Kuota Film" Summary Card */}
           <section
-            aria-label="Akun Belum Aktif"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-5 py-4 text-amber-950 dark:text-amber-100 shadow-sm"
-          >
-            <div className="flex items-center gap-4 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold">
-                  Akun belum aktif, selesaikan pembayaran untuk mengirim film
-                </h2>
-                <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-200/85 mt-0.5">
-                  Fitur pengajuan film akan terbuka secara otomatis setelah
-                  pembayaran aktivasi Kontributor Sinea terverifikasi.
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/kontributor/aktivasi"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors shrink-0"
-            >
-              <CreditCard className="w-4 h-4" />
-              Bayar Rp500.000
-            </Link>
-          </section>
-
-          {/* Greyed-Out / Disabled Page Content */}
-          <div
-            className="opacity-60 grayscale pointer-events-none select-none flex flex-col gap-6"
-            aria-disabled="true"
-          >
-            <section className="rounded-2xl p-6 bg-muted border border-border flex flex-wrap items-center justify-between gap-4">
-              <div className="flex-1 min-w-[240px] flex flex-col gap-1.5">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Lock className="w-5 h-5" />
-                  <h2 className="text-lg font-bold">Slot Film (Terkunci)</h2>
-                </div>
-                <p className="text-sm text-muted-foreground tabular-nums">
-                  Slot terpakai 0 dari 0
-                </p>
-                <div className="w-full max-w-md h-2.5 rounded-full bg-background/70 overflow-hidden mt-1" />
-              </div>
-
-              <button
-                type="button"
-                disabled
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-background/80 text-muted-foreground text-sm font-semibold cursor-not-allowed shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                Tambah Slot
-              </button>
-            </section>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {[1, 2].map((slotNum) => (
-                <article
-                  key={slotNum}
-                  aria-label={`Slot ${slotNum} Terkunci`}
-                  className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4"
-                >
-                  <div className="flex items-center justify-between pb-3 border-b border-border">
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      Slot {slotNum} · Terkunci
-                    </span>
-                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-muted text-muted-foreground text-xs font-semibold">
-                      Belum Aktif
-                    </span>
-                  </div>
-
-                  <div className="min-h-[96px] flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-16 h-24 rounded-xl bg-muted border border-border flex items-center justify-center shrink-0 text-muted-foreground">
-                        <Lock className="w-6 h-6" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-bold text-muted-foreground">
-                          Slot Terkunci
-                        </h3>
-                        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                          Selesaikan aktivasi akun untuk membuka slot ini.
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-muted text-muted-foreground text-xs sm:text-sm font-semibold cursor-not-allowed shrink-0"
-                    >
-                      <Lock className="w-4 h-4" />
-                      Terkunci
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Top "Slot Film" Summary Card */}
-          <section
-            aria-label="Ringkasan Slot Film"
+            aria-label="Ringkasan Kuota Film"
             className="rounded-2xl p-6 bg-gradient-to-r from-brand to-brand-dark text-white shadow-[0_14px_28px_-8px_rgba(2,77,148,0.35)] flex flex-wrap items-center justify-between gap-6"
           >
             <div className="flex-1 min-w-[240px] flex flex-col gap-1.5">
@@ -514,7 +405,7 @@ export default function KontributorSubmitPage() {
                   <span className="text-xs font-bold uppercase tracking-wider text-brand">
                     Slot 2 · Tersedia
                   </span>
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-brand border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60">
+                  <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-muted text-muted-foreground border border-border">
                     Kosong
                   </span>
                 </div>
@@ -549,8 +440,6 @@ export default function KontributorSubmitPage() {
               </article>
             </div>
           )}
-        </>
-      )}
 
       {/* Modal Submit Film (Ambil dari My Film / Isi Manual) */}
       {submitModalOpen && (
@@ -755,11 +644,12 @@ export default function KontributorSubmitPage() {
         </div>
       )}
 
-      {/* Modal Tambah Slot */}
-      <TambahSlotModal
+      {/* Modal Tambah Kuota */}
+      <TambahKuotaModal
         isOpen={slotModalOpen}
         onClose={() => setSlotModalOpen(false)}
-        currentTotalSlots={2}
+        portal="kontributor"
+        currentQuota={2}
       />
     </div>
   );

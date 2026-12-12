@@ -16,11 +16,11 @@ import {
 } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { PortalAccountStatus } from "@/types/portal";
-import { AccountStatusBanner } from "@/components/kontributor/AccountStatusBanner";
-import { TambahSlotModal } from "@/components/kontributor/TambahSlotModal";
+import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
+import { TablePagination } from "@/components/portal/TablePagination";
 import { cn } from "@/lib/utils";
 
-type SubmissionRowStatus = "Tayang" | "Diverifikasi" | "Ditolak";
+type SubmissionRowStatus = "Diterima" | "Submitted" | "Revisi";
 
 interface SubmissionRow {
   id: string;
@@ -32,39 +32,32 @@ interface SubmissionRow {
 
 const MOCK_SUBMISSIONS: SubmissionRow[] = [
   {
-    id: "1",
+    id: "sub-1",
     title: "Layar di Ujung Senja",
     date: "14 Okt 2026",
-    status: "Tayang",
+    status: "Diterima",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "2",
+    id: "sub-2",
     title: "Langkah Kecil di Pelabuhan",
     date: "09 Okt 2026",
-    status: "Diverifikasi",
+    status: "Submitted",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "3",
-    title: "Suara dari Balik Panggung",
+    id: "sub-3",
+    title: "Senandung Kota Tua",
     date: "02 Okt 2026",
-    status: "Tayang",
+    status: "Diterima",
     actionLabel: "Lihat Detail",
   },
   {
-    id: "4",
+    id: "sub-4",
     title: "Kabut Pagi di Lereng Merapi",
     date: "25 Sep 2026",
-    status: "Ditolak",
+    status: "Revisi",
     actionLabel: "Perbaiki",
-  },
-  {
-    id: "5",
-    title: "Jejak Cahaya Nusantara",
-    date: "18 Sep 2026",
-    status: "Diverifikasi",
-    actionLabel: "Lihat Detail",
   },
 ];
 
@@ -72,27 +65,34 @@ const STATUS_BADGE_MAP: Record<
   SubmissionRowStatus,
   { dot: string; pill: string }
 > = {
-  Tayang: {
+  Diterima: {
     dot: "bg-[#00A572]",
     pill: "bg-[#BEFFDB] text-[#005236] dark:bg-[#005236]/40 dark:text-[#BEFFDB]",
   },
-  Diverifikasi: {
+  Submitted: {
     dot: "bg-brand",
     pill: "bg-[#ECF1FF] text-brand dark:bg-brand/25 dark:text-[#9AC0FF]",
   },
-  Ditolak: {
-    dot: "bg-[#E02F51]",
-    pill: "bg-[#FFECEC] text-[#92002A] dark:bg-[#92002A]/40 dark:text-[#FFB2B7]",
+  Revisi: {
+    dot: "bg-amber-500",
+    pill: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
   },
 };
 
 export default function KontributorDashboardPage() {
-  const { user } = usePortalAuthStore();
-  const [previewStatus, setPreviewStatus] =
-    useState<PortalAccountStatus>("unlocked");
-  const [showTambahSlot, setShowTambahSlot] = useState(false);
+  const { user, previewStatus } = usePortalAuthStore();
+  const [showTambahKuota, setShowTambahKuota] = useState(false);
+  const [extraQuota, setExtraQuota] = useState(0);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 5;
+  const paginatedSubmissions = MOCK_SUBMISSIONS.slice(
+    (page - 1) * PAGE_SIZE,
+    page * PAGE_SIZE
+  );
 
   const accountStatus: PortalAccountStatus = user?.status ?? previewStatus;
+  const totalQuota = (user?.submissionQuota ?? 2) + extraQuota;
+  const usedQuota = user?.usedQuota ?? 1;
 
   const statusCardMeta = {
     unlocked: {
@@ -103,18 +103,18 @@ export default function KontributorDashboardPage() {
       Icon: LockOpen,
     },
     locked: {
-      gradient: "from-[#46009E] to-[#5A00C6]",
-      shadow: "shadow-[0_14px_28px_-8px_rgba(70,0,158,0.34)]",
-      label: "Locked",
+      gradient: "from-brand to-brand-dark",
+      shadow: "shadow-[0_14px_28px_-8px_rgba(2,77,148,0.38)]",
+      label: "Menunggu Verifikasi",
       sub: "Menunggu verifikasi admin",
-      Icon: Lock,
+      Icon: Clock,
     },
     waiting_payment: {
-      gradient: "from-[#904D00] to-[#6E3900]",
-      shadow: "shadow-[0_14px_28px_-8px_rgba(144,77,0,0.35)]",
-      label: "Menunggu",
-      sub: "Selesaikan pembayaran",
-      Icon: Clock,
+      gradient: "from-slate-600 to-slate-700",
+      shadow: "shadow-[0_14px_28px_-8px_rgba(71,85,105,0.35)]",
+      label: "Locked",
+      sub: "Belum melakukan aktivasi",
+      Icon: Lock,
     },
   }[accountStatus];
 
@@ -122,41 +122,6 @@ export default function KontributorDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Preview switcher sementara (hanya muncul jika belum ada user login dari backend) */}
-      {!user && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-card/70 border border-border/60 text-xs">
-          <span className="text-muted-foreground font-medium">
-            Preview Status Akun:
-          </span>
-          <div className="flex items-center gap-1.5">
-            {(
-              [
-                { id: "waiting_payment", label: "Menunggu Pembayaran" },
-                { id: "locked", label: "Locked" },
-                { id: "unlocked", label: "Unlocked" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPreviewStatus(opt.id)}
-                className={cn(
-                  "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-                  previewStatus === opt.id
-                    ? "bg-brand text-white"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Banner Status Akun */}
-      <AccountStatusBanner status={accountStatus} />
-
       {/* Section Heading */}
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-foreground tracking-tight">
@@ -209,31 +174,29 @@ export default function KontributorDashboardPage() {
           </svg>
         </article>
 
-        {/* Card 2: Slot Terpakai */}
+        {/* Card 2: Kuota Film */}
         <article className="relative overflow-hidden rounded-2xl p-6 bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_14px_28px_-8px_rgba(2,77,148,0.38)] flex flex-col justify-between min-h-[140px]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wider text-white/90">
-              Slot Terpakai
+              Kuota Film
             </span>
             <Ticket className="w-5 h-5 text-white/85" />
           </div>
           <div className="flex flex-wrap items-end justify-between gap-2 mt-2 relative z-10">
             <div>
               <p className="text-4xl font-bold text-white tabular-nums leading-none">
-                {user ? `${user.usedQuota}/${user.submissionQuota}` : "1/2"}
+                {`${usedQuota}/${totalQuota}`}
               </p>
               <p className="text-[11px] font-semibold text-white/90 mt-1">
-                {user
-                  ? `${Math.max(0, user.submissionQuota - user.usedQuota)} slot tersisa`
-                  : "1 slot tersisa"}
+                {`${Math.max(0, totalQuota - usedQuota)} kuota tersisa`}
               </p>
             </div>
             <button
               type="button"
-              onClick={() => setShowTambahSlot(true)}
+              onClick={() => setShowTambahKuota(true)}
               className="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-[11px] font-semibold border border-white/25 transition-colors"
             >
-              + Tambah Slot
+              + Tambah Kuota
             </button>
           </div>
           <svg
@@ -355,7 +318,7 @@ export default function KontributorDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
-                {MOCK_SUBMISSIONS.map((row) => {
+                {paginatedSubmissions.map((row) => {
                   const badge = STATUS_BADGE_MAP[row.status];
                   return (
                     <tr
@@ -363,17 +326,9 @@ export default function KontributorDashboardPage() {
                       className="hover:bg-muted/30 transition-colors"
                     >
                       <td className="py-3.5 pr-4">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={cn(
-                              "w-2 h-2 rounded-full shrink-0",
-                              badge.dot
-                            )}
-                          />
-                          <span className="text-sm font-semibold text-foreground">
-                            {row.title}
-                          </span>
-                        </div>
+                        <span className="text-sm font-semibold text-foreground">
+                          {row.title}
+                        </span>
                       </td>
                       <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">
                         {row.date}
@@ -401,6 +356,17 @@ export default function KontributorDashboardPage() {
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="mt-4 -mx-6 -mb-6 rounded-b-3xl overflow-hidden">
+            <TablePagination
+              currentPage={page}
+              totalItems={MOCK_SUBMISSIONS.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setPage}
+              accent="brand"
+              itemLabel="submission"
+            />
           </div>
         </div>
 
@@ -537,10 +503,12 @@ export default function KontributorDashboardPage() {
         </div>
       </section>
 
-      <TambahSlotModal
-        isOpen={showTambahSlot}
-        onClose={() => setShowTambahSlot(false)}
-        currentTotalSlots={user?.submissionQuota ?? 2}
+      <TambahKuotaModal
+        isOpen={showTambahKuota}
+        onClose={() => setShowTambahKuota(false)}
+        portal="kontributor"
+        currentQuota={totalQuota}
+        onSuccessAddQuota={(added) => setExtraQuota((prev) => prev + added)}
       />
     </div>
   );

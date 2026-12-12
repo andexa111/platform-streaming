@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, User, LogOut, PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
+import { Bell, CheckCircle2, ChevronDown, ChevronUp, User, Receipt, LogOut, PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -43,7 +43,7 @@ export function KontributorHeader({
   const notifRef = useRef<HTMLDivElement>(null);
 
   const displayName = user?.name || "Dimas Pratama";
-  const displayEmail = user?.email || "kontributor@sinea.id";
+  const displayRole = "Kontributor";
   const initials = displayName
     .split(" ")
     .slice(0, 2)
@@ -122,6 +122,7 @@ export function KontributorHeader({
       <div className="flex items-center gap-3 ml-auto">
         <ThemeToggle />
 
+        {/* Fitur notifikasi belum dibutuhkan sementara
         <div ref={notifRef} className="relative">
           <button
             type="button"
@@ -168,6 +169,7 @@ export function KontributorHeader({
             </div>
           )}
         </div>
+        */}
 
         {/* Avatar Dropdown */}
         <div ref={dropdownRef} className="relative">
@@ -187,7 +189,7 @@ export function KontributorHeader({
             <div role="menu" aria-label="Menu Akun" className="absolute right-0 top-full mt-2 w-60 bg-card border border-border rounded-2xl p-2 shadow-[0_16px_36px_-8px_rgba(11,28,48,0.18)] flex flex-col gap-1 z-50">
               <div className="px-3 py-2.5 border-b border-border">
                 <p className="text-xs font-semibold text-foreground">{displayName}</p>
-                <p className="text-xs text-muted-foreground truncate">{displayEmail}</p>
+                <p className="text-xs text-muted-foreground truncate">{displayRole}</p>
               </div>
 
               <Link
@@ -197,7 +199,17 @@ export function KontributorHeader({
                 className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-brand/10 hover:text-brand transition-colors"
               >
                 <User className="w-4 h-4 text-brand" />
-                <span>Cek Profile</span>
+                <span>Profil Saya</span>
+              </Link>
+
+              <Link
+                href="/kontributor/transaksi"
+                role="menuitem"
+                onClick={() => setDropdownOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-brand/10 hover:text-brand transition-colors"
+              >
+                <Receipt className="w-4 h-4 text-brand" />
+                <span>Riwayat Transaksi</span>
               </Link>
 
               <button

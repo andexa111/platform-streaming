@@ -1,27 +1,28 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowLeft,
-  Award,
   Check,
   ClipboardCheck,
   ExternalLink,
   Film,
-  Headset,
+  Link2,
+  Lock,
   PlayCircle,
-  X,
 } from "lucide-react";
-import {
-  PESERTA_SUBMISSION_ITEMS,
-  type PesertaTimelineStepKey,
-} from "@/lib/peserta-submissions";
+import { PESERTA_SUBMISSION_ITEMS } from "@/lib/peserta-submissions";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
+import { cn } from "@/lib/utils";
 
-export default function PesertaHistoryDetailPage() {
+export default function PesertaSubmissionDetailPage() {
   const params = useParams<{ id: string }>();
+  const { user } = usePortalAuthStore();
+  const pesertaName = user?.name || "Dimas Pratama";
+  const pesertaWhatsapp = "+62 812-3456-7890";
+
   const submission = useMemo(
     () =>
       PESERTA_SUBMISSION_ITEMS.find((item) => item.id === params?.id) ||
@@ -29,14 +30,10 @@ export default function PesertaHistoryDetailPage() {
     [params?.id]
   );
 
-  const [selectedStep, setSelectedStep] = useState<PesertaTimelineStepKey>(
-    submission.defaultNoteKey
-  );
+  const isDiterima = submission.status === "diterima";
+  const isSubmitted = submission.status === "submitted";
 
-  const activeNote = submission.notes[selectedStep];
-  const isAccepted = submission.status === "accepted";
-  const isVerifikasi = submission.status === "diverifikasi";
-  const isDitolak = submission.status === "ditolak";
+  const driveUrl = "https://drive.google.com/drive/folders/1sineaPesertaFilmDemo";
 
   return (
     <div className="flex flex-col gap-6">
@@ -67,281 +64,309 @@ export default function PesertaHistoryDetailPage() {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
-              {submission.genre} • {submission.durationMinutes} menit •{" "}
-              {submission.submittedDate}
+              {submission.genre} • {submission.submittedDate}
             </p>
           </div>
         </div>
 
         <div className="shrink-0">
           <span
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border ${
-              isAccepted
+            className={cn(
+              "inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold border",
+              isDiterima
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
-                : isVerifikasi
-                ? "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/60"
-                : "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60"
-            }`}
+                : "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/20 dark:text-[#9AC0FF] dark:border-peserta/40"
+            )}
           >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isAccepted
-                  ? "bg-emerald-500"
-                  : isVerifikasi
-                  ? "bg-violet-500"
-                  : "bg-rose-500"
-              }`}
-              aria-hidden="true"
-            />
             {submission.statusLabel}
           </span>
         </div>
       </section>
 
-      {/* Horizontal 3-Step Timeline Card */}
+      {/* Non-Clickable 2-Step Horizontal Timeline: Submitted -> Diterima */}
       <section
         aria-label="Progres Submission"
         className="bg-card border border-border rounded-2xl p-6 shadow-sm"
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-0 items-start relative">
-          {/* Step 1: Submit */}
+        <div className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-0 items-start relative">
+          {/* Step 1: Submitted */}
           <div className="flex flex-col items-center text-center relative">
-            <div
-              className="hidden md:block absolute top-6 left-1/2 w-full h-1 bg-peserta z-0"
-              aria-hidden="true"
-            />
-            <button
-              type="button"
-              onClick={() => setSelectedStep("submit")}
-              className={`relative z-10 w-12 h-12 rounded-full bg-peserta text-white flex items-center justify-center shadow-sm hover:bg-peserta-dark transition-transform ${
-                selectedStep === "submit"
-                  ? "ring-4 ring-peserta/25 scale-105"
-                  : ""
-              }`}
-              aria-label="Lihat catatan tahap Submit"
-            >
-              <Check className="w-5 h-5" aria-hidden="true" />
-            </button>
-            <div className="mt-3 flex flex-col items-center gap-0.5">
-              <span className="text-sm font-bold text-foreground">Submit</span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {submission.steps.submit.date}
-              </span>
-              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-peserta dark:bg-sky-950/50 dark:text-sky-300 mt-1">
-                {submission.steps.submit.stateLabel}
-              </span>
-            </div>
-          </div>
-
-          {/* Step 2: Verifikasi */}
-          <div className="flex flex-col items-center text-center relative">
-            {isVerifikasi ? (
+            {isDiterima ? (
               <div
-                className="hidden md:block absolute top-6 left-1/2 w-full border-t-2 border-dashed border-border z-0"
+                className="hidden md:block absolute top-6 left-1/2 w-full h-1 bg-peserta z-0"
                 aria-hidden="true"
               />
             ) : (
               <div
-                className={`hidden md:block absolute top-6 left-1/2 w-full h-1 z-0 ${
-                  isDitolak ? "bg-rose-500" : "bg-peserta"
-                }`}
+                className="hidden md:block absolute top-6 left-1/2 w-full border-t-2 border-dashed border-border z-0"
                 aria-hidden="true"
               />
             )}
 
-            <button
-              type="button"
-              onClick={() => setSelectedStep("verifikasi")}
-              aria-current={isVerifikasi ? "step" : undefined}
-              className={`relative z-10 rounded-full bg-peserta text-white flex items-center justify-center shadow-sm hover:bg-peserta-dark transition-transform ${
-                isVerifikasi
+            <div
+              aria-current={isSubmitted ? "step" : undefined}
+              className={cn(
+                "relative z-10 rounded-full bg-peserta text-white flex items-center justify-center shadow-sm",
+                isSubmitted
                   ? "w-14 h-14 -mt-1 ring-4 ring-peserta/20 shadow-[0_0_0_8px_rgba(2,77,148,0.12)]"
                   : "w-12 h-12"
-              } ${selectedStep === "verifikasi" ? "scale-105" : ""}`}
-              aria-label="Lihat catatan tahap Verifikasi"
+              )}
             >
-              {isVerifikasi ? (
+              {isSubmitted ? (
                 <ClipboardCheck className="w-6 h-6" aria-hidden="true" />
               ) : (
                 <Check className="w-5 h-5" aria-hidden="true" />
               )}
-            </button>
+            </div>
             <div className="mt-3 flex flex-col items-center gap-0.5">
               <span
-                className={`text-sm font-bold ${
-                  isVerifikasi ? "text-peserta" : "text-foreground"
-                }`}
+                className={cn(
+                  "text-sm font-bold",
+                  isSubmitted ? "text-peserta" : "text-foreground"
+                )}
               >
-                Verifikasi
+                Submitted
               </span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {submission.steps.verifikasi.date}
+                {submission.steps.submitted.date}
               </span>
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-50 text-peserta dark:bg-sky-950/50 dark:text-sky-300 mt-1">
-                {submission.steps.verifikasi.stateLabel}
+                {isSubmitted ? "Ditinjau Panitia" : "Selesai"}
               </span>
             </div>
           </div>
 
-          {/* Step 3: Hasil Seleksi / Ditolak */}
+          {/* Step 2: Diterima */}
           <div className="flex flex-col items-center text-center relative">
-            <button
-              type="button"
-              onClick={() => setSelectedStep("hasil")}
-              aria-current={!isVerifikasi ? "step" : undefined}
-              className={`relative z-10 rounded-full flex items-center justify-center transition-transform ${
-                isAccepted
-                  ? "w-14 h-14 -mt-1 bg-peserta text-white ring-4 ring-peserta/20 shadow-[0_0_0_8px_rgba(2,77,148,0.12)] hover:bg-peserta-dark"
-                  : isDitolak
-                  ? "w-14 h-14 -mt-1 bg-rose-600 text-white ring-4 ring-rose-500/20 shadow-[0_0_0_8px_rgba(225,29,72,0.12)] hover:bg-rose-700"
-                  : "w-12 h-12 bg-muted text-muted-foreground hover:bg-muted/80"
-              } ${selectedStep === "hasil" ? "scale-105" : ""}`}
-              aria-label="Lihat catatan tahap akhir"
-            >
-              {isDitolak ? (
-                <X className="w-6 h-6" aria-hidden="true" />
-              ) : (
-                <PlayCircle className="w-6 h-6" aria-hidden="true" />
+            <div
+              aria-current={isDiterima ? "step" : undefined}
+              className={cn(
+                "relative z-10 rounded-full flex items-center justify-center",
+                isDiterima
+                  ? "w-14 h-14 -mt-1 bg-emerald-600 text-white ring-4 ring-emerald-500/20 shadow-[0_0_0_8px_rgba(16,185,129,0.12)]"
+                  : "w-12 h-12 bg-muted text-muted-foreground"
               )}
-            </button>
+            >
+              <PlayCircle className="w-6 h-6" aria-hidden="true" />
+            </div>
             <div className="mt-3 flex flex-col items-center gap-0.5">
               <span
-                className={`text-sm font-bold ${
-                  isAccepted
-                    ? "text-peserta"
-                    : isDitolak
-                    ? "text-rose-600 dark:text-rose-400"
+                className={cn(
+                  "text-sm font-bold",
+                  isDiterima
+                    ? "text-emerald-600 dark:text-emerald-400"
                     : "text-muted-foreground"
-                }`}
+                )}
               >
-                Hasil Seleksi
+                Diterima
               </span>
               <span className="text-xs text-muted-foreground tabular-nums">
-                {submission.steps.hasil.date}
+                {submission.steps.diterima.date}
               </span>
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full mt-1 ${
-                  isAccepted
+                className={cn(
+                  "text-[11px] font-semibold px-2.5 py-0.5 rounded-full mt-1",
+                  isDiterima
                     ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                    : isDitolak
-                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
                     : "bg-muted text-muted-foreground"
-                }`}
+                )}
               >
-                {submission.steps.hasil.stateLabel}
+                {isDiterima ? "Menunggu Tayang di Sinea" : "Menunggu"}
               </span>
             </div>
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground text-center mt-5">
-          Klik salah satu tahap di atas untuk melihat catatan admin pada tahap
-          tersebut.
-        </p>
       </section>
 
-      {/* Catatan Admin Card */}
-      <section
-        aria-live="polite"
-        className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                isDitolak && selectedStep === "hasil"
-                  ? "bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400"
-                  : "bg-sky-50 text-peserta dark:bg-sky-950/50 dark:text-sky-300"
-              }`}
-            >
-              {isDitolak && selectedStep === "hasil" ? (
-                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Headset className="w-4 h-4" aria-hidden="true" />
-              )}
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-foreground">
-                Catatan Admin
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {activeNote.author}
-              </p>
-            </div>
+      {/* Detail Lengkap Informasi Film (Read-Only / Terkunci) */}
+      <section className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-foreground">
+              Detail Informasi Film
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Seluruh data film yang telah disubmit berstatus terkunci.
+            </p>
           </div>
-          <span className="text-xs font-medium text-muted-foreground tabular-nums">
-            {activeNote.date}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border bg-muted text-muted-foreground border-border">
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Terkunci</span>
           </span>
         </div>
 
-        <p
-          className={`text-sm leading-relaxed rounded-xl p-4 ${
-            isDitolak && selectedStep === "hasil"
-              ? "bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/35 dark:text-rose-200 dark:border-rose-800/60"
-              : "bg-muted/50 text-foreground border border-border/60"
-          }`}
-        >
-          {activeNote.body}
-        </p>
-      </section>
-
-      {/* Penghargaan Card */}
-      {submission.hasAward && (
-        <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm flex items-start gap-4">
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 flex items-center justify-center shrink-0">
-            <Award className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">
-                Penghargaan
-              </h2>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 text-xs font-semibold">
-                <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                Lolos Seleksi Festival
-              </span>
+        {/* Bagian 1: Informasi Film */}
+        <div className="space-y-4">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            1. Informasi Film
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-semibold text-foreground">Judul Film</label>
+              <input
+                type="text"
+                disabled
+                value={submission.title}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
             </div>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              Selamat! Film Anda terpilih masuk seleksi resmi festival dan
-              berpeluang diputar pada sesi screening khusus.
-            </p>
-          </div>
-        </section>
-      )}
 
-      {/* Detail Film Card */}
-      <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
-        <h2 className="text-base sm:text-lg font-bold text-foreground">
-          Detail Film
-        </h2>
-        <p className="text-sm text-muted-foreground leading-relaxed">
-          {submission.synopsis}
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
-            <p className="text-xs font-medium text-muted-foreground">
-              Sutradara
-            </p>
-            <p className="text-sm font-bold text-foreground mt-1">
-              {submission.director}
-            </p>
-          </div>
-
-          <div className="bg-muted/50 border border-border/60 rounded-xl p-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">
-                Berkas Film
-              </p>
-              <p className="text-sm font-semibold text-peserta truncate mt-1">
-                {submission.fileName}
-              </p>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Genre</label>
+              <input
+                type="text"
+                disabled
+                value={submission.genre}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
             </div>
-            <span
-              title="Berkas terlampir"
-              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-sky-50 text-peserta dark:bg-sky-950/50 dark:text-sky-300 shrink-0"
-            >
-              <ExternalLink className="w-4 h-4" aria-hidden="true" />
-            </span>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Tahun Produksi</label>
+                <input
+                  type="text"
+                  disabled
+                  value="2026"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Durasi (Menit)</label>
+                <input
+                  type="text"
+                  disabled
+                  value={String(submission.durationMinutes)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-semibold text-foreground">Sinopsis</label>
+              <textarea
+                rows={3}
+                disabled
+                value={submission.synopsis}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed resize-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Bagian 2: Tim Produksi & Data Peserta */}
+        <div className="space-y-4 border-t border-border pt-5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            2. Tim Produksi &amp; Data Peserta
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Sutradara</label>
+              <input
+                type="text"
+                disabled
+                value={submission.director}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">Production House / Sekolah</label>
+              <input
+                type="text"
+                disabled
+                value="SMA Negeri 3 Yogyakarta"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <label className="text-xs font-semibold text-foreground">Daftar Pemeran / Aktor</label>
+              <input
+                type="text"
+                disabled
+                value="Raka Pratama (Pemeran Utama), Nadia Putri (Pemeran Pendukung)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Nama Peserta <span className="text-muted-foreground font-normal">(dari Profil)</span>
+              </label>
+              <input
+                type="text"
+                disabled
+                value={pesertaName}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                WhatsApp Peserta <span className="text-muted-foreground font-normal">(dari Profil)</span>
+              </label>
+              <input
+                type="tel"
+                disabled
+                value={pesertaWhatsapp}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Bagian 3: Berkas */}
+        <div className="space-y-4 border-t border-border pt-5">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            3. Berkas Film &amp; Poster
+          </h3>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-foreground">
+                  Tautan Google Drive (Film Full &amp; Trailer)
+                </label>
+                <a
+                  href={driveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-peserta hover:underline"
+                >
+                  <span>Buka Drive</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              </div>
+              <div className="relative">
+                <Link2 className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="url"
+                  disabled
+                  value={driveUrl}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-muted/50 text-sm text-muted-foreground cursor-not-allowed"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-foreground block">
+                Poster Film
+              </label>
+              <div className="flex flex-col sm:flex-row items-start gap-4 rounded-2xl border border-border bg-muted/25 p-4">
+                <div className="w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-border bg-muted shrink-0 shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/production-house-placeholder.png"
+                    alt={`Poster ${submission.title}`}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">
+                    poster_resmi_film.jpg
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Format JPG / PNG · Rasio portrait 2:3
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

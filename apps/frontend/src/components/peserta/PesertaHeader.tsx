@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   User,
+  Receipt,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -48,7 +49,7 @@ export function PesertaHeader({
   const notifRef = useRef<HTMLDivElement>(null);
 
   const displayName = user?.name || "Peserta Festival";
-  const displayEmail = user?.email || "peserta@sinea.id";
+  const displayRole = "Peserta";
   const initials = displayName
     .split(" ")
     .slice(0, 2)
@@ -130,6 +131,7 @@ export function PesertaHeader({
       <div className="flex items-center gap-3 ml-auto">
         <ThemeToggle />
 
+        {/* Fitur notifikasi belum dibutuhkan sementara
         <div ref={notifRef} className="relative">
           <button
             type="button"
@@ -188,6 +190,7 @@ export function PesertaHeader({
             </div>
           )}
         </div>
+        */}
 
         {/* Avatar Dropdown */}
         <div ref={dropdownRef} className="relative">
@@ -225,7 +228,7 @@ export function PesertaHeader({
                   {displayName}
                 </p>
                 <p className="text-xs text-muted-foreground truncate">
-                  {displayEmail}
+                  {displayRole}
                 </p>
               </div>
 
@@ -237,6 +240,16 @@ export function PesertaHeader({
               >
                 <User className="w-4 h-4 text-peserta" />
                 <span>Profil Saya</span>
+              </Link>
+
+              <Link
+                href="/peserta/transaksi"
+                onClick={() => setDropdownOpen(false)}
+                role="menuitem"
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                <Receipt className="w-4 h-4 text-peserta" />
+                <span>Riwayat Transaksi</span>
               </Link>
 
               <button

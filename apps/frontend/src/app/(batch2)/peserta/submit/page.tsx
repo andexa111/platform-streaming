@@ -5,11 +5,8 @@ import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
-  CreditCard,
   Film,
-  Lock,
   Package,
-  Plus,
   Send,
   Ticket,
   X,
@@ -17,7 +14,7 @@ import {
 import { FilmFormWizard } from "@/components/kontributor/FilmFormWizard";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 
-type SubmitPageViewMode = "available" | "full" | "locked";
+type SubmitPageViewMode = "available" | "full";
 type SubmitSourceTab = "myfilm" | "manual";
 
 interface SubmittedSlotFilm {
@@ -28,7 +25,7 @@ interface SubmittedSlotFilm {
   durationMinutes: number;
   genres: string[];
   submittedAt: string;
-  statusLabel: "Diverifikasi" | "Lolos Seleksi" | "Sedang Dikurasi";
+  statusLabel: "Submitted" | "Diterima";
 }
 
 const MY_FILMS_STORAGE_KEY = "sinea_peserta_my_films_v1";
@@ -64,17 +61,15 @@ const SAMPLE_SLOT_1_FULL: SubmittedSlotFilm = {
   durationMinutes: 18,
   genres: ["Drama", "Fiksi"],
   submittedAt: "14 Okt 2026",
-  statusLabel: "Lolos Seleksi",
+  statusLabel: "Diterima",
 };
 
 function getSlotStatusBadgeClass(status: SubmittedSlotFilm["statusLabel"]): string {
   switch (status) {
-    case "Diverifikasi":
-      return "bg-sky-50 text-peserta border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60";
-    case "Lolos Seleksi":
+    case "Submitted":
+      return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
+    case "Diterima":
       return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
-    case "Sedang Dikurasi":
-      return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60";
   }
 }
 
@@ -159,12 +154,12 @@ export default function PesertaSubmitPage() {
       durationMinutes: selectedFilm.durationMinutes,
       genres,
       submittedAt: "Baru saja",
-      statusLabel: "Sedang Dikurasi",
+      statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
     setViewMode("full");
     setFeedbackSuccess(
-      `Film "${selectedFilm.title}" berhasil diajukan ke seleksi festival dan sedang menunggu kurasi.`
+      `Film "${selectedFilm.title}" berhasil disubmit dan masuk antrean peninjauan.`
     );
   };
 
@@ -181,12 +176,12 @@ export default function PesertaSubmitPage() {
       durationMinutes: film.durationMinutes,
       genres,
       submittedAt: "Baru saja",
-      statusLabel: "Sedang Dikurasi",
+      statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
     setViewMode("full");
     setFeedbackSuccess(
-      `Film "${film.title}" berhasil diajukan ke seleksi festival dan sedang menunggu kurasi.`
+      `Film "${film.title}" berhasil disubmit dan masuk antrean peninjauan.`
     );
   };
 
@@ -207,9 +202,8 @@ export default function PesertaSubmitPage() {
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border self-start sm:self-auto">
           {(
             [
-              { id: "available", label: "Slot Tersedia" },
+              { id: "available", label: "Kuota Tersedia" },
               { id: "full", label: "Sudah Submit" },
-              { id: "locked", label: "Akun Belum Aktif" },
             ] as const
           ).map((item) => (
             <button
@@ -243,97 +237,7 @@ export default function PesertaSubmitPage() {
         </div>
       )}
 
-      {/* STATE 3: AKUN BELUM AKTIF */}
-      {viewMode === "locked" ? (
-        <div className="flex flex-col gap-6">
-          <section
-            aria-label="Akun Belum Aktif"
-            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 px-5 py-4 text-amber-950 dark:text-amber-100 shadow-sm"
-          >
-            <div className="flex items-center gap-4 min-w-0 flex-1">
-              <div className="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold">
-                  Akun belum aktif, selesaikan aktivasi dan pembayaran untuk
-                  mengirim film
-                </h2>
-                <p className="text-xs sm:text-sm text-amber-800 dark:text-amber-200/85 mt-0.5">
-                  Fitur pengajuan film akan terbuka secara otomatis setelah
-                  verifikasi dokumen dan pembayaran peserta disetujui panitia.
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/peserta/aktivasi"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors shrink-0"
-            >
-              <CreditCard className="w-4 h-4" aria-hidden="true" />
-              <span>Lanjutkan Aktivasi</span>
-            </Link>
-          </section>
-
-          <div
-            className="opacity-60 grayscale pointer-events-none select-none flex flex-col gap-6"
-            aria-disabled="true"
-          >
-            <section className="rounded-2xl p-6 bg-muted border border-border flex flex-wrap items-center justify-between gap-4">
-              <div className="flex-1 min-w-[240px] flex flex-col gap-1.5">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Lock className="w-5 h-5" aria-hidden="true" />
-                  <h2 className="text-lg font-bold">Kuota Film (Terkunci)</h2>
-                </div>
-                <p className="text-sm text-muted-foreground tabular-nums">
-                  Kuota terpakai 0 dari 0
-                </p>
-                <div className="w-full max-w-md h-2.5 rounded-full bg-background/70 overflow-hidden mt-1" />
-              </div>
-            </section>
-
-            <article
-              aria-label="Slot 1 Terkunci"
-              className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 max-w-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-border">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Slot 1 · Terkunci
-                </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-muted text-muted-foreground text-xs font-semibold">
-                  Belum Aktif
-                </span>
-              </div>
-
-              <div className="min-h-[96px] flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-16 h-24 rounded-xl bg-muted border border-border flex items-center justify-center shrink-0 text-muted-foreground">
-                    <Lock className="w-6 h-6" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-bold text-muted-foreground">
-                      Slot Terkunci
-                    </h3>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                      Selesaikan aktivasi akun untuk membuka kuota pengajuan film.
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-muted text-muted-foreground text-xs sm:text-sm font-semibold cursor-not-allowed shrink-0"
-                >
-                  <Lock className="w-4 h-4" aria-hidden="true" />
-                  <span>Terkunci</span>
-                </button>
-              </div>
-            </article>
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Top "Kuota Film" Summary Card */}
+      {/* Top "Kuota Film" Summary Card */}
           <section
             aria-label="Ringkasan Kuota Film"
             className="rounded-2xl p-6 bg-gradient-to-r from-peserta to-peserta-dark text-white shadow-[0_14px_28px_-8px_rgba(2,77,148,0.35)] flex flex-wrap items-center justify-between gap-6"
@@ -431,7 +335,7 @@ export default function PesertaSubmitPage() {
                 <span className="text-xs font-bold uppercase tracking-wider text-peserta">
                   Slot 1 · Tersedia
                 </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60">
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-muted text-muted-foreground border border-border">
                   Kosong
                 </span>
               </div>
@@ -465,8 +369,6 @@ export default function PesertaSubmitPage() {
               </div>
             </article>
           )}
-        </>
-      )}
 
       {/* Modal Submit Film (Ambil dari My Film / Isi Manual) */}
       {submitModalOpen && (

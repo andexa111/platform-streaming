@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { FileText, Mail, MapPin, Phone, Globe } from "lucide-react";
+import { FileText, Mail, MapPin, Phone } from "lucide-react";
 import { SINEA_COMPANY } from "@/lib/legal-docs";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
 
@@ -12,15 +12,6 @@ function InstagramIcon({ className }: { className?: string }) {
       <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
       <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
       <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-    </svg>
-  );
-}
-
-function YoutubeIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17" />
-      <path d="m10 15 5-3-5-3v6z" />
     </svg>
   );
 }
@@ -42,22 +33,19 @@ const legalLinks = [
 
 const socialLinks = [
   {
-    href: "https://instagram.com",
+    href: "https://www.instagram.com/sinea.id/",
     label: "Instagram Sinea.id",
     icon: InstagramIcon,
   },
-  {
-    href: "https://youtube.com",
-    label: "YouTube Sinea.id",
-    icon: YoutubeIcon,
-  },
-  {
-    href: "/public",
-    label: "Website Resmi Sinea.id",
-    icon: Globe,
-    internal: true,
-  },
 ];
+
+const WHATSAPP_URL = `https://wa.me/${SINEA_COMPANY.phone.replace(/^0/, "62")}?text=${encodeURIComponent(
+  "Halo Sinea.id, saya ingin bertanya mengenai layanan Sinea.id."
+)}`;
+
+const GOOGLE_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+  SINEA_COMPANY.address
+)}`;
 
 function Footer() {
   const [torModalOpen, setTorModalOpen] = useState(false);
@@ -91,18 +79,6 @@ function Footer() {
               <div className="flex items-center gap-2.5 pt-1">
                 {socialLinks.map((item) => {
                   const IconComponent = item.icon;
-                  if (item.internal) {
-                    return (
-                      <Link
-                        key={item.label}
-                        href={item.href}
-                        aria-label={item.label}
-                        className="w-9 h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 hover:border-white/30 flex items-center justify-center text-slate-200 transition-colors"
-                      >
-                        <IconComponent className="w-4 h-4" aria-hidden="true" />
-                      </Link>
-                    );
-                  }
                   return (
                     <a
                       key={item.label}
@@ -167,25 +143,35 @@ function Footer() {
                   </span>
                 </a>
 
-                <div className="flex items-start gap-3">
-                  <span className="w-9 h-9 rounded-lg border border-amber-300/30 bg-amber-300/10 flex items-center justify-center shrink-0 text-amber-300">
+                <a
+                  href={WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-3 group"
+                >
+                  <span className="w-9 h-9 rounded-lg border border-amber-300/30 bg-amber-300/10 flex items-center justify-center shrink-0 text-amber-300 group-hover:bg-amber-300/20 transition-colors">
                     <Phone className="w-4 h-4" aria-hidden="true" />
                   </span>
-                  <div className="min-w-0">
+                  <span className="min-w-0">
                     <span className="block text-xs font-semibold text-slate-400">WhatsApp / Telepon</span>
-                    <span className="block text-slate-200">{SINEA_COMPANY.phone}</span>
-                  </div>
-                </div>
+                    <span className="block text-slate-200 group-hover:text-white transition-colors">{SINEA_COMPANY.phone}</span>
+                  </span>
+                </a>
 
-                <div className="flex items-start gap-3">
-                  <span className="w-9 h-9 rounded-lg border border-amber-300/30 bg-amber-300/10 flex items-center justify-center shrink-0 text-amber-300">
+                <a
+                  href={GOOGLE_MAPS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-3 group"
+                >
+                  <span className="w-9 h-9 rounded-lg border border-amber-300/30 bg-amber-300/10 flex items-center justify-center shrink-0 text-amber-300 group-hover:bg-amber-300/20 transition-colors">
                     <MapPin className="w-4 h-4" aria-hidden="true" />
                   </span>
-                  <div className="min-w-0">
+                  <span className="min-w-0">
                     <span className="block text-xs font-semibold text-slate-400">{SINEA_COMPANY.companyName}</span>
-                    <span className="block text-xs text-slate-300 leading-relaxed">{SINEA_COMPANY.address}</span>
-                  </div>
-                </div>
+                    <span className="block text-xs text-slate-300 group-hover:text-white leading-relaxed transition-colors">{SINEA_COMPANY.address}</span>
+                  </span>
+                </a>
               </div>
             </div>
           </div>

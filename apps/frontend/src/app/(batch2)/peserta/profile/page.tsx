@@ -1,22 +1,19 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Award,
-  BadgeCheck,
   Check,
-  FileText,
-  FileUp,
   Film,
   GraduationCap,
-  IdCard,
   LockOpen,
   Pencil,
+  PlusCircle,
   User,
   X,
 } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { cn } from "@/lib/utils";
+import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 
 type JalurPeserta = "pelajar" | "umum";
 
@@ -43,12 +40,9 @@ export default function PesertaProfilePage() {
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
-
-  const [ktpName, setKtpName] = useState("ktp_dimas_pratama.jpg");
-  const [ktpSize, setKtpSize] = useState("1,4 MB");
-  const [suratName, setSuratName] = useState("surat_keterangan_sman3_yk.pdf");
-  const [suratSize, setSuratSize] = useState("840 KB");
-  const docInputRef = useRef<HTMLInputElement | null>(null);
+  const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
+  const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 1);
+  const usedQuota = user?.usedQuota ?? 1;
 
   const initials = profile.name
     .split(" ")
@@ -72,22 +66,6 @@ export default function PesertaProfilePage() {
       schoolLevel: draft.schoolLevel,
     });
     setIsEditing(false);
-  };
-
-  const handleDocChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const sizeText =
-      file.size >= 1024 * 1024
-        ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
-        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    if (jalur === "pelajar") {
-      setSuratName(file.name);
-      setSuratSize(sizeText);
-    } else {
-      setKtpName(file.name);
-      setKtpSize(sizeText);
-    }
   };
 
   return (
@@ -327,72 +305,26 @@ export default function PesertaProfilePage() {
           )}
         </section>
 
-        {/* Card 2: Dokumen */}
+        {/* Card 2: Kuota Peserta */}
         <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-foreground">Dokumen</h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 text-xs font-semibold">
-              <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Terverifikasi
-            </span>
-          </div>
-
-          <input
-            ref={docInputRef}
-            type="file"
-            accept={jalur === "pelajar" ? ".pdf,image/*" : "image/*,.pdf"}
-            onChange={handleDocChange}
-            className="hidden"
-          />
-
-          <div className="bg-muted/50 border border-border/60 rounded-xl p-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-xl bg-sky-50 text-peserta dark:bg-sky-950/40 dark:text-sky-300 flex items-center justify-center shrink-0">
-                {jalur === "pelajar" ? (
-                  <FileText className="w-5 h-5" aria-hidden="true" />
-                ) : (
-                  <IdCard className="w-5 h-5" aria-hidden="true" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-foreground">
-                  {jalur === "pelajar"
-                    ? "Surat Keterangan Sekolah"
-                    : "KTP Peserta"}
-                </p>
-                <p className="text-xs text-muted-foreground truncate tabular-nums mt-0.5">
-                  {jalur === "pelajar"
-                    ? `${suratName} • ${suratSize}`
-                    : `${ktpName} • ${ktpSize}`}
-                </p>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-lg font-bold text-foreground">
+                Kuota Peserta
+              </h2>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 text-peserta border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60 text-xs font-semibold">
+                <Film className="w-3 h-3" aria-hidden="true" />
+                {jalur === "pelajar" ? "Pelajar" : "Umum"}
+              </span>
             </div>
             <button
               type="button"
-              onClick={() => docInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-peserta hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors shrink-0"
+              onClick={() => setKuotaModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs font-semibold shadow-sm transition-colors"
             >
-              <FileUp className="w-4 h-4" aria-hidden="true" />
-              <span>Perbarui</span>
+              <PlusCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Tambah Kuota</span>
             </button>
-          </div>
-
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            Dokumen identitas digunakan untuk verifikasi kepesertaan festival
-            dan penerbitan sertifikat resmi Peserta Sinea.
-          </p>
-        </section>
-
-        {/* Card 3: Kuota Peserta */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-foreground">
-              Kuota Peserta
-            </h2>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 text-peserta border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60 text-xs font-semibold">
-              <Film className="w-3.5 h-3.5" aria-hidden="true" />
-              {jalur === "pelajar" ? "Jalur Pelajar" : "Jalur Umum"}
-            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -401,7 +333,7 @@ export default function PesertaProfilePage() {
                 Kuota Akun
               </p>
               <p className="text-xl font-bold text-foreground mt-1 tabular-nums">
-                1 Film
+                {totalQuota} Film
               </p>
             </div>
             <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
@@ -409,7 +341,7 @@ export default function PesertaProfilePage() {
                 Terpakai
               </p>
               <p className="text-xl font-bold text-peserta mt-1 tabular-nums">
-                1 Film
+                {usedQuota} Film
               </p>
             </div>
             <div className="bg-muted/50 border border-border/60 rounded-xl p-4">
@@ -428,31 +360,26 @@ export default function PesertaProfilePage() {
                 Penggunaan Kuota
               </span>
               <span className="font-semibold text-peserta tabular-nums">
-                1 dari 1 film
+                {usedQuota} dari {totalQuota} film
               </span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden">
-              <div className="h-full w-full rounded-full bg-peserta" />
+              <div
+                className="h-full rounded-full bg-peserta transition-all"
+                style={{ width: `${Math.min(100, Math.round((usedQuota / Math.max(1, totalQuota)) * 100))}%` }}
+              />
             </div>
-          </div>
-        </section>
-
-        {/* Card 4: Sertifikat (Empty State) */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4 h-full">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-foreground">Sertifikat</h2>
-          </div>
-
-          <div className="bg-muted/45 border border-border/60 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-3 flex-1">
-            <div className="w-12 h-12 rounded-full bg-card border border-border text-muted-foreground flex items-center justify-center shadow-sm">
-              <Award className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <p className="text-sm text-muted-foreground max-w-xs leading-relaxed">
-              Sertifikat tersedia setelah proses seleksi festival selesai
-            </p>
           </div>
         </section>
       </div>
+
+      <TambahKuotaModal
+        isOpen={kuotaModalOpen}
+        onClose={() => setKuotaModalOpen(false)}
+        portal="peserta"
+        currentQuota={totalQuota}
+        onSuccessAddQuota={(added) => setTotalQuota((prev) => prev + added)}
+      />
     </div>
   );
 }

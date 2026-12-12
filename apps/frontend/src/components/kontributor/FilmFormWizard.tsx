@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, FileText, Film, Image as ImageIcon, Info, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
@@ -28,13 +28,7 @@ interface FilmFormState {
   director: string;
   productionHouse: string;
   actors: ActorRow[];
-  picName: string;
-  picEmail: string;
-  picWhatsapp: string;
-  videoFileName: string;
-  videoFileSize: string;
-  videoProgress: number; // 0..100
-  videoUploading: boolean;
+  driveUrl: string;
   posterFileName: string;
   posterPreviewUrl: string;
   checks: [boolean, boolean, boolean, boolean];
@@ -68,13 +62,7 @@ function createDefaultForm(): FilmFormState {
     director: "",
     productionHouse: "",
     actors: [{ id: "actor-1", name: "", role: "" }],
-    picName: "",
-    picEmail: "",
-    picWhatsapp: "",
-    videoFileName: "",
-    videoFileSize: "",
-    videoProgress: 0,
-    videoUploading: false,
+    driveUrl: "",
     posterFileName: "",
     posterPreviewUrl: "",
     checks: [false, false, false, false],
@@ -109,8 +97,6 @@ export function FilmFormWizard({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const uploadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const videoInputRef = useRef<HTMLInputElement | null>(null);
   const posterInputRef = useRef<HTMLInputElement | null>(null);
   const genreBoxRef = useRef<HTMLDivElement | null>(null);
   const genreInputRef = useRef<HTMLInputElement | null>(null);
@@ -189,19 +175,12 @@ export function FilmFormWizard({
         language: target.language || "Bahasa Indonesia",
         director: target.director || "",
         productionHouse: target.productionHouse || "",
+        driveUrl: target.driveUrl || "",
       }));
     } catch {
       // Ignore storage errors
     }
   }, [editId]);
-
-  useEffect(() => {
-    return () => {
-      if (uploadTimerRef.current) {
-        clearInterval(uploadTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!agreementModalOpen) return;
@@ -215,9 +194,20 @@ export function FilmFormWizard({
   const durationMinutesNum = Number(form.durationMinutes) || 0;
   const durationInvalid = form.durationMinutes.trim() !== "" && durationMinutesNum < 10;
 
+  const isValidDriveUrl = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+      return false;
+    }
+  };
+
   const completeness = useMemo(() => {
     let score = 0;
-    const total = 11;
+    const total = 10;
     if (form.title.trim()) score += 1;
     if (form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
@@ -225,8 +215,7 @@ export function FilmFormWizard({
     if (form.director.trim()) score += 1;
     if (form.productionHouse.trim()) score += 1;
     if (form.actors.some((a) => a.name.trim())) score += 1;
-    if (form.picName.trim() && form.picEmail.trim()) score += 1;
-    if (form.videoFileName && form.videoProgress >= 100) score += 1;
+    if (isValidDriveUrl(form.driveUrl)) score += 1;
     if (form.posterFileName) score += 1;
     if (form.checks.every(Boolean) && form.agreementAccepted) score += 1;
     return Math.round((score / total) * 100);
@@ -283,55 +272,6 @@ export function FilmFormWizard({
     genreInputRef.current?.focus();
   };
 
-  const startSimulatedVideoUpload = (fileName: string, fileSize: string) => {
-    if (uploadTimerRef.current) {
-      clearInterval(uploadTimerRef.current);
-    }
-    setForm((prev) => ({
-      ...prev,
-      videoFileName: fileName,
-      videoFileSize: fileSize,
-      videoProgress: 12,
-      videoUploading: true,
-    }));
-
-    uploadTimerRef.current = setInterval(() => {
-      setForm((prev) => {
-        if (!prev.videoUploading) return prev;
-        const next = Math.min(100, prev.videoProgress + 22);
-        if (next >= 100) {
-          if (uploadTimerRef.current) clearInterval(uploadTimerRef.current);
-          return {
-            ...prev,
-            videoProgress: 100,
-            videoUploading: false,
-          };
-        }
-        return { ...prev, videoProgress: next };
-      });
-    }, 350);
-  };
-
-  const handleVideoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-    startSimulatedVideoUpload(file.name, `${sizeMb} MB`);
-  };
-
-  const handleCancelVideoUpload = () => {
-    if (uploadTimerRef.current) {
-      clearInterval(uploadTimerRef.current);
-    }
-    setForm((prev) => ({
-      ...prev,
-      videoFileName: "",
-      videoFileSize: "",
-      videoProgress: 0,
-      videoUploading: false,
-    }));
-  };
-
   const handlePosterFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -382,6 +322,7 @@ export function FilmFormWizard({
       synopsis: form.synopsis.trim(),
       director: form.director.trim() || undefined,
       productionHouse: form.productionHouse.trim() || undefined,
+      driveUrl: form.driveUrl.trim() || undefined,
       updatedAt: "Baru saja",
     };
 
@@ -428,6 +369,16 @@ export function FilmFormWizard({
       }
       if (!/^\d{4}$/.test(form.year)) {
         setValidationError("Tahun produksi harus berupa 4 digit angka (contoh: 2026).");
+        return;
+      }
+    }
+    if (step === 3) {
+      if (!form.driveUrl.trim()) {
+        setValidationError("Tautan Google Drive (Film Full & Trailer) wajib diisi.");
+        return;
+      }
+      if (!isValidDriveUrl(form.driveUrl)) {
+        setValidationError("Masukkan tautan Google Drive yang valid (diawali https://).");
         return;
       }
     }
@@ -634,16 +585,15 @@ export function FilmFormWizard({
                 <label htmlFor="film-synopsis" className="text-sm font-semibold text-foreground">
                   Sinopsis
                 </label>
-                <span className="text-xs text-muted-foreground">{form.synopsis.length}/500 karakter</span>
+                <span className="text-xs text-muted-foreground">{form.synopsis.length} karakter</span>
               </div>
               <textarea
                 id="film-synopsis"
                 rows={4}
-                maxLength={500}
                 value={form.synopsis}
                 onChange={(e) => setForm((p) => ({ ...p, synopsis: e.target.value }))}
-                placeholder="Ceritakan ringkasan alur cerita film Anda (maksimal 500 karakter)..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand resize-none"
+                placeholder="Ceritakan ringkasan alur cerita film Anda..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand resize-y"
               />
             </div>
 
@@ -800,34 +750,6 @@ export function FilmFormWizard({
                 ))}
               </div>
             </div>
-
-            {/* Kontak Penanggung Jawab */}
-            <div className="border-t border-border pt-4 flex flex-col gap-3">
-              <h3 className="text-sm font-bold text-foreground">Kontak Penanggung Jawab</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                <input
-                  type="text"
-                  value={form.picName}
-                  onChange={(e) => setForm((p) => ({ ...p, picName: e.target.value }))}
-                  placeholder="Nama lengkap PIC"
-                  className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                />
-                <input
-                  type="email"
-                  value={form.picEmail}
-                  onChange={(e) => setForm((p) => ({ ...p, picEmail: e.target.value }))}
-                  placeholder="Email aktif PIC"
-                  className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                />
-                <input
-                  type="tel"
-                  value={form.picWhatsapp}
-                  onChange={(e) => setForm((p) => ({ ...p, picWhatsapp: e.target.value }))}
-                  placeholder="No. WhatsApp (08...)"
-                  className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                />
-              </div>
-            </div>
           </div>
         )}
 
@@ -836,69 +758,54 @@ export function FilmFormWizard({
           <div className="flex flex-col gap-5">
             <div className="border-b border-border pb-3.5">
               <h2 className="text-base sm:text-lg font-bold text-foreground">3. Berkas</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Unggah master video film (MP4/MOV, min. 1080p) dan poster resmi karya Anda.</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Masukkan tautan Google Drive berisi film full dan trailer, serta unggah poster resmi karya Anda.</p>
             </div>
 
-            {/* File Film Upload */}
+            {/* Link Google Drive (Film Full & Trailer) */}
             <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-semibold text-foreground">File Film</label>
-                {!form.videoFileName && (
-                  <button type="button" onClick={() => startSimulatedVideoUpload("Layar_di_Ujung_Senja_Master_1080p.mp4", "842.5 MB")} className="text-xs font-semibold text-brand hover:underline">
-                    Simulasikan Unggah Video
-                  </button>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="film-drive-url" className="text-sm font-semibold text-foreground">
+                  Tautan Google Drive (Film Full &amp; Trailer) <span className="text-rose-500">*</span>
+                </label>
+                {isValidDriveUrl(form.driveUrl) && (
+                  <a
+                    href={form.driveUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <span>Cek Link</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
                 )}
               </div>
 
-              <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoFileChange} className="hidden" />
+              <div className="relative">
+                <Link2 className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  id="film-drive-url"
+                  type="url"
+                  value={form.driveUrl}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, driveUrl: e.target.value }));
+                    if (validationError) setValidationError(null);
+                  }}
+                  placeholder="https://drive.google.com/drive/folders/..."
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                />
+              </div>
 
-              {!form.videoFileName ? (
-                <button
-                  type="button"
-                  onClick={() => videoInputRef.current?.click()}
-                  className="border-2 border-dashed border-border hover:border-brand/60 rounded-2xl p-7 flex flex-col items-center justify-center text-center bg-muted/20 hover:bg-sky-50/40 dark:hover:bg-sky-950/20 transition-colors cursor-pointer"
-                >
-                  <div className="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-brand flex items-center justify-center mb-3">
-                    <UploadCloud className="w-6 h-6" />
-                  </div>
-                  <p className="text-sm font-semibold text-foreground">Klik untuk memilih atau seret file film ke sini</p>
-                  <p className="text-xs text-muted-foreground mt-1">Format MP4 / MOV • Resolusi minimal 1920x1080 (Full HD)</p>
-                </button>
-              ) : (
-                <div className="border border-border rounded-2xl p-4 sm:p-5 bg-muted/25 flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                        <Film className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <p className="text-sm font-semibold text-foreground truncate">{form.videoFileName}</p>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                              form.videoUploading ? "bg-sky-100 text-brand dark:bg-sky-950/50 dark:text-sky-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                            }`}
-                          >
-                            {form.videoUploading ? "Sedang Mengunggah" : "Terunggah"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">{form.videoFileSize}</p>
-                      </div>
-                    </div>
-
-                    <button type="button" onClick={handleCancelVideoUpload} className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0">
-                      {form.videoUploading ? "Batalkan" : "Hapus"}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full transition-all duration-300 ${form.videoProgress >= 100 ? "bg-emerald-500" : "bg-brand"}`} style={{ width: `${form.videoProgress}%` }} />
-                    </div>
-                    <span className="text-xs font-bold text-foreground w-10 text-right">{form.videoProgress}%</span>
-                  </div>
-                </div>
-              )}
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/60 dark:bg-sky-950/25 p-3.5 flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed">
+                <Info className="w-4 h-4 text-brand shrink-0 mt-0.5" aria-hidden="true" />
+                <ul className="list-disc pl-4 space-y-1">
+                  <li>
+                    Folder Google Drive wajib berisi <strong className="text-foreground">Film Full</strong> (MP4/MOV, min. 1080p) dan <strong className="text-foreground">Trailer</strong>.
+                  </li>
+                  <li>
+                    Pastikan izin akses folder diatur ke <strong className="text-foreground">Siapa saja yang memiliki link dapat melihat (Viewer)</strong>.
+                  </li>
+                </ul>
+              </div>
             </div>
 
             {/* Poster Film Upload */}

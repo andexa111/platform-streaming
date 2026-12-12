@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { TablePagination } from "@/components/portal/TablePagination";
 import {
   AlertTriangle,
   Film,
@@ -27,6 +28,7 @@ export interface MyFilmItem {
   synopsis?: string;
   director?: string;
   productionHouse?: string;
+  driveUrl?: string;
   updatedAt?: string;
 }
 
@@ -112,9 +114,8 @@ export default function KontributorMyFilmPage() {
   const [films, setFilms] = useState<MyFilmItem[]>(INITIAL_FILMS);
   const [hydrated, setHydrated] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"Semua" | FilmDataStatus>(
-    "Semua"
-  );
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 5;
   const [filmToDelete, setFilmToDelete] = useState<MyFilmItem | null>(null);
   const [previewEmpty, setPreviewEmpty] = useState(false);
 
@@ -160,16 +161,21 @@ export default function KontributorMyFilmPage() {
       const genreText = (film.genres?.length ? film.genres : [film.genre])
         .join(" ")
         .toLowerCase();
-      const matchesQuery =
+      return (
         !q ||
         film.title.toLowerCase().includes(q) ||
         genreText.includes(q) ||
-        String(film.year).includes(q);
-      const matchesStatus =
-        statusFilter === "Semua" || film.status === statusFilter;
-      return matchesQuery && matchesStatus;
+        String(film.year).includes(q)
+      );
     });
-  }, [films, searchQuery, statusFilter]);
+  }, [films, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredFilms.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedFilms = filteredFilms.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
 
   const handleConfirmDelete = () => {
     if (!filmToDelete) return;
@@ -182,7 +188,6 @@ export default function KontributorMyFilmPage() {
     persistFilms(INITIAL_FILMS);
     setPreviewEmpty(false);
     setSearchQuery("");
-    setStatusFilter("Semua");
   };
 
   const showEmptyState = previewEmpty || (hydrated && films.length === 0);
@@ -268,26 +273,6 @@ export default function KontributorMyFilmPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-              {/* Filter status */}
-              <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/70">
-                {(["Semua", "Lengkap", "Sudah Disubmit", "Draft"] as const).map(
-                  (tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setStatusFilter(tab)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        statusFilter === tab
-                          ? "bg-card text-foreground shadow-sm"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  )
-                )}
-              </div>
-
               {/* Search input */}
               <div className="relative">
                 <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -308,7 +293,7 @@ export default function KontributorMyFilmPage() {
               <thead>
                 <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <th className="py-3.5 px-5">Film</th>
-                  <th className="py-3.5 px-4">Tahun &amp; Durasi</th>
+                  <th className="py-3.5 px-4">Tahun</th>
                   <th className="py-3.5 px-4 min-w-[180px]">
                     Kelengkapan Data
                   </th>
@@ -327,7 +312,7 @@ export default function KontributorMyFilmPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredFilms.map((film) => (
+                  paginatedFilms.map((film) => (
                     <tr
                       key={film.id}
                       className="hover:bg-muted/30 transition-colors"
@@ -355,8 +340,7 @@ export default function KontributorMyFilmPage() {
                       <td className="py-4 px-4 whitespace-nowrap text-muted-foreground">
                         <span className="font-medium text-foreground">
                           {film.year}
-                        </span>{" "}
-                        • {film.durationMinutes} Menit
+                        </span>
                       </td>
 
                       <td className="py-4 px-4">
@@ -393,18 +377,18 @@ export default function KontributorMyFilmPage() {
                             )}`}
                             title="Edit film"
                             aria-label={`Edit ${film.title}`}
-                            className="p-2 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                            className="p-2 rounded-lg bg-brand hover:bg-brand-dark text-white shadow-sm transition-colors"
                           >
-                            <Pencil className="w-4 h-4" />
+                            <Pencil className="w-4 h-4" aria-hidden="true" />
                           </Link>
                           <button
                             type="button"
                             onClick={() => setFilmToDelete(film)}
                             title="Hapus film"
                             aria-label={`Hapus ${film.title}`}
-                            className="p-2 rounded-lg border border-border bg-background hover:bg-rose-50 dark:hover:bg-rose-950/40 text-muted-foreground hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                            className="p-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
                       </td>
@@ -414,6 +398,15 @@ export default function KontributorMyFilmPage() {
               </tbody>
             </table>
           </div>
+
+          <TablePagination
+            currentPage={safePage}
+            totalItems={filteredFilms.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+            accent="brand"
+            itemLabel="film"
+          />
         </div>
       )}
 

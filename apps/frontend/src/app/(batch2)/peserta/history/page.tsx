@@ -2,183 +2,179 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { Award, ChevronDown, ChevronRight, Film, Search } from "lucide-react";
+import { Eye, Film, Search } from "lucide-react";
 import {
   PESERTA_SUBMISSION_ITEMS,
   type PesertaSubmissionStatus,
 } from "@/lib/peserta-submissions";
-
-type FilterOption = "all" | PesertaSubmissionStatus;
-
-const FILTER_TABS: { id: FilterOption; label: string }[] = [
-  { id: "all", label: "Semua" },
-  { id: "accepted", label: "Accepted" },
-  { id: "diverifikasi", label: "Diverifikasi" },
-  { id: "ditolak", label: "Ditolak" },
-];
+import { TablePagination } from "@/components/portal/TablePagination";
 
 function getStatusPillClass(status: PesertaSubmissionStatus): string {
   switch (status) {
-    case "accepted":
+    case "diterima":
       return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
-    case "diverifikasi":
-      return "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/60";
-    case "ditolak":
-      return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60";
+    case "submitted":
+      return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
   }
 }
 
 export default function PesertaHistoryPage() {
-  const [activeFilter, setActiveFilter] = useState<FilterOption>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [loadedAllMessage, setLoadedAllMessage] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 5;
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return PESERTA_SUBMISSION_ITEMS.filter((item) => {
-      const matchesFilter =
-        activeFilter === "all" || item.status === activeFilter;
-      const matchesQuery =
+      return (
         !q ||
         item.title.toLowerCase().includes(q) ||
         item.code.toLowerCase().includes(q) ||
-        item.genre.toLowerCase().includes(q);
-      return matchesFilter && matchesQuery;
+        item.genre.toLowerCase().includes(q)
+      );
     });
-  }, [activeFilter, searchQuery]);
+  }, [searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedItems = filteredItems.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Title & Filter Pills */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground">
-            History Submission
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Daftar film yang pernah Anda submit
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground">
+          History Submission
+        </h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          Daftar film yang pernah Anda submit
+        </p>
+      </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          {/* Search Input */}
+      <section
+        aria-label="Daftar Riwayat Submission"
+        className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden"
+      >
+        {/* Table Toolbar */}
+        <div className="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-base font-bold text-foreground">
+              Daftar Submission
+            </h2>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-muted-foreground tabular-nums">
+              {filteredItems.length} submission
+            </span>
+          </div>
+
           <div className="relative">
             <Search
-              className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               aria-label="Cari judul film atau ID submission"
               placeholder="Cari judul film atau ID..."
-              className="w-full sm:w-64 pl-9 pr-3.5 py-2 rounded-full border border-border bg-card text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-peserta/25 focus:border-peserta"
+              className="w-full sm:w-60 pl-9 pr-3 py-1.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-peserta/30 focus:border-peserta transition-colors"
             />
           </div>
-
-          {/* Filter Pills */}
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Filter status submission"
-          >
-            {FILTER_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveFilter(tab.id)}
-                className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-colors shadow-sm ${
-                  activeFilter === tab.id
-                    ? "bg-peserta text-white"
-                    : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
         </div>
-      </div>
 
-      {/* List of Past Submissions */}
-      <section
-        aria-label="Daftar Riwayat Submission"
-        className="flex flex-col gap-3.5"
-      >
-        {filteredItems.length === 0 ? (
-          <div className="bg-card border border-border rounded-2xl p-10 text-center text-sm text-muted-foreground shadow-sm">
-            Tidak ada riwayat submission yang sesuai dengan filter atau
-            pencarian.
-          </div>
-        ) : (
-          filteredItems.map((item) => (
-            <Link
-              key={item.id}
-              href={`/peserta/history/${item.id}`}
-              className="bg-card border border-border rounded-2xl p-4 sm:px-6 shadow-sm hover:border-peserta/40 hover:-translate-y-0.5 transition-all flex flex-wrap items-center justify-between gap-4 group"
-            >
-              <div className="flex items-center gap-4 min-w-0 flex-1">
-                <div className="w-14 h-20 rounded-xl bg-gradient-to-br from-peserta/15 to-sky-500/20 border border-border flex items-center justify-center shrink-0 text-peserta">
-                  <Film className="w-5 h-5" aria-hidden="true" />
-                </div>
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="py-3.5 px-5">Film</th>
+                <th className="py-3.5 px-4">Tanggal Submit</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-5 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border text-sm">
+              {paginatedItems.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={4}
+                    className="py-10 px-5 text-center text-sm text-muted-foreground"
+                  >
+                    Tidak ada riwayat submission yang sesuai dengan pencarian.
+                  </td>
+                </tr>
+              ) : (
+                paginatedItems.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-muted/30 transition-colors"
+                  >
+                    <td className="py-4 px-5">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-10 h-14 rounded-lg bg-gradient-to-br from-peserta/15 to-sky-500/15 border border-border flex items-center justify-center shrink-0 text-peserta">
+                          <Film className="w-4 h-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-semibold text-foreground truncate">
+                              {item.title}
+                            </p>
+                            <span className="font-mono text-[11px] px-2 py-0.5 rounded-md bg-muted text-muted-foreground">
+                              {item.code}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {item.genre}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
 
-                <div className="min-w-0 flex flex-col gap-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm sm:text-base font-bold text-foreground truncate group-hover:text-peserta transition-colors">
-                      {item.title}
-                    </h2>
-                    <span className="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/70">
-                      {item.code}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
-                    {item.genre} • {item.durationMinutes} menit •{" "}
-                    {item.submittedDate}
-                  </p>
-                </div>
-              </div>
+                    <td className="py-4 px-4 whitespace-nowrap text-xs sm:text-sm text-muted-foreground tabular-nums">
+                      {item.submittedDate}
+                    </td>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {item.hasAward && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 text-xs font-semibold">
-                    <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                    Lolos Seleksi
-                  </span>
-                )}
-                <span
-                  className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${getStatusPillClass(
-                    item.status
-                  )}`}
-                >
-                  {item.statusLabel}
-                </span>
-                <ChevronRight
-                  className="w-5 h-5 text-muted-foreground group-hover:text-peserta transition-colors"
-                  aria-hidden="true"
-                />
-              </div>
-            </Link>
-          ))
-        )}
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${getStatusPillClass(
+                          item.status
+                        )}`}
+                      >
+                        {item.statusLabel}
+                      </span>
+                    </td>
+
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
+                      <Link
+                        href={`/peserta/history/${item.id}`}
+                        title="Lihat detail"
+                        aria-label={`Lihat detail ${item.title}`}
+                        className="inline-flex items-center justify-center p-2 rounded-lg bg-peserta hover:bg-peserta-dark text-white shadow-sm transition-colors"
+                      >
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <TablePagination
+          currentPage={safePage}
+          totalItems={filteredItems.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          accent="peserta"
+          itemLabel="submission"
+        />
       </section>
-
-      {/* Bottom "Muat lebih banyak" Button */}
-      <div className="flex flex-col items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setLoadedAllMessage(true)}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-card hover:bg-muted text-peserta border border-peserta/25 text-xs sm:text-sm font-semibold shadow-sm transition-colors"
-        >
-          <ChevronDown className="w-4 h-4" aria-hidden="true" />
-          <span>Muat lebih banyak</span>
-        </button>
-        {loadedAllMessage && (
-          <p className="text-xs text-muted-foreground">
-            Semua riwayat submission sudah ditampilkan.
-          </p>
-        )}
-      </div>
     </div>
   );
 }

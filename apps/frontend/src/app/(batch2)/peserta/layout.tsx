@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { usePathname } from "next/navigation";
 import { PesertaSidebar } from "@/components/peserta/PesertaSidebar";
 import { PesertaHeader } from "@/components/peserta/PesertaHeader";
+import { PortalLockGate } from "@/components/portal/PortalLockGate";
 
 export default function PesertaLayout({
   children,
@@ -34,7 +35,9 @@ export default function PesertaLayout({
           mobileMenuOpen={mobileMenuOpen}
           onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         />
-        {children}
+        <PortalLockGate portal="peserta" sidebarCollapsed={sidebarCollapsed}>
+          {children}
+        </PortalLockGate>
       </main>
     </div>
   );
