@@ -173,4 +173,118 @@ export class MailService {
       throw error;
     }
   }
+
+  private async safeSendEmail(to: string, subject: string, html: string): Promise<void> {
+    if (!process.env.RESEND_API_KEY) {
+      this.logger.warn(`RESEND_API_KEY kosong — skip kirim email "${subject}" ke ${to}`);
+      return;
+    }
+    try {
+      await this.resend.emails.send({
+        from: this.fromEmail,
+        to,
+        subject,
+        html,
+      });
+      this.logger.log(`Email "${subject}" terkirim ke ${to}`);
+    } catch (error: any) {
+      this.logger.error(`Gagal kirim email "${subject}" ke ${to}: ${error?.message || error}`);
+    }
+  }
+
+  async sendCreatorDocsApprovedEmail(email: string, name: string, amount: number): Promise<void> {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const formattedAmount = amount.toLocaleString('id-ID');
+    await this.safeSendEmail(
+      email,
+      'Dokumen Terverifikasi — Lanjutkan Pembayaran | Sinea',
+      `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #024D94;">Dokumen Anda Telah Diverifikasi! ✅</h2>
+        <p>Halo <strong>${name}</strong>,</p>
+        <p>Dokumen pendaftaran dan Surat Pernyataan Anda telah <strong>disetujui</strong> oleh tim Admin Sinea.</p>
+        <p>Silakan lanjutkan ke tahap pembayaran sebesar <strong>Rp ${formattedAmount}</strong> melalui portal dashboard Anda.</p>
+        <div style="text-align: center; margin: 28px 0;">
+          <a href="${frontendUrl}/deskripsi" style="background-color: #024D94; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">Lanjutkan Pembayaran</a>
+        </div>
+        <p style="color: #999; font-size: 12px;">&copy; 2026 Sinea. All rights reserved.</p>
+      </div>`,
+    );
+  }
+
+  async sendCreatorDocsRejectedEmail(email: string, name: string, reason: string): Promise<void> {
+    await this.safeSendEmail(
+      email,
+      'Dokumen Pendaftaran Perlu Diperbaiki — Sinea',
+      `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #b91c1c;">Dokumen Pendaftaran Ditolak</h2>
+        <p>Halo <strong>${name}</strong>,</p>
+        <p>Mohon maaf, dokumen pendaftaran Anda belum dapat kami verifikasi dengan alasan:</p>
+        <blockquote style="background: #fef2f2; border-left: 4px solid #b91c1c; padding: 12px 16px; margin: 16px 0;">${reason}</blockquote>
+        <p>Silakan masuk kembali ke portal pendaftaran untuk mengunggah ulang dokumen yang sesuai.</p>
+        <p style="color: #999; font-size: 12px;">&copy; 2026 Sinea. All rights reserved.</p>
+      </div>`,
+    );
+  }
+
+  async sendCreatorPaymentConfirmedEmail(email: string, name: string, amount: number): Promise<void> {
+    const formattedAmount = amount.toLocaleString('id-ID');
+    await this.safeSendEmail(
+      email,
+      'Pembayaran Berhasil Diverifikasi — Sinea',
+      `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #059669;">Pembayaran Berhasil! 🎉</h2>
+        <p>Halo <strong>${name}</strong>,</p>
+        <p>Pembayaran registrasi Anda sebesar <strong>Rp ${formattedAmount}</strong> telah berhasil dikonfirmasi oleh sistem.</p>
+        <p>Langkah berikutnya: silakan lengkapi <strong>Formulir Lanjutan Festival</strong> pada halaman dashboard Anda agar tim Admin dapat melakukan aktivasi akhir akun Anda.</p>
+        <p style="color: #999; font-size: 12px;">&copy; 2026 Sinea. All rights reserved.</p>
+      </div>`,
+    );
+  }
+
+  async sendCreatorFinalUnlockedEmail(email: string, name: string, role: string): Promise<void> {
+    await this.safeSendEmail(
+      email,
+      'Selamat! Akun Anda Kini Aktif Penuh — Sinea',
+      `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #024D94;">Akun Resmi Dibuka (Unlocked)! 🚀</h2>
+        <p>Halo <strong>${name}</strong>,</p>
+        <p>Selamat! Seluruh tahapan verifikasi untuk peran <strong>${role}</strong> telah disetujui Admin.</p>
+        <p>Seluruh fitur dashboard (<strong>My Film, Submit Film, dan History</strong>) kini sudah aktif dan siap digunakan.</p>
+        <p style="color: #999; font-size: 12px;">&copy; 2026 Sinea. All rights reserved.</p>
+      </div>`,
+    );
+  }
+
+  async sendSubmissionStatusEmail(
+    email: string,
+    name: string,
+    filmTitle: string,
+    status: 'ACCEPTED' | 'REVISION_REQUIRED',
+    note?: string,
+  ): Promise<void> {
+    const isAccepted = status === 'ACCEPTED';
+    const subject = isAccepted
+      ? `Selamat! Film "${filmTitle}" Disetujui (ACC) — Sinea`
+      : `Film "${filmTitle}" Memerlukan Revisi — Sinea`;
+
+    const bodyHtml = isAccepted
+      ? `<h2 style="color: #059669;">Pengajuan Film Disetujui (ACC)! 🎬</h2>
+         <p>Halo <strong>${name}</strong>,</p>
+         <p>Kabar gembira! Pengajuan film Anda berjudul <strong>"${filmTitle}"</strong> telah lolos verifikasi dan berstatus <strong>ACC</strong>.</p>
+         <p>Tim kami akan memproses tahap kompresi dan penayangan sesuai jadwal festival.</p>`
+      : `<h2 style="color: #d97706;">Pengajuan Film Memerlukan Revisi</h2>
+         <p>Halo <strong>${name}</strong>,</p>
+         <p>Pengajuan film Anda berjudul <strong>"${filmTitle}"</strong> memerlukan perbaikan pada data/materinya dengan catatan berikut:</p>
+         <blockquote style="background: #fffbeb; border-left: 4px solid #d97706; padding: 12px 16px; margin: 16px 0;">${note || 'Mohon periksa kelengkapan data film Anda.'}</blockquote>
+         <p>Silakan buka menu <strong>History</strong> di Dashboard Kontributor Anda untuk melakukan revisi dan mengirim ulang.</p>`;
+
+    await this.safeSendEmail(
+      email,
+      subject,
+      `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        ${bodyHtml}
+        <p style="color: #999; font-size: 12px; margin-top: 24px;">&copy; 2026 Sinea. All rights reserved.</p>
+      </div>`,
+    );
+  }
 }

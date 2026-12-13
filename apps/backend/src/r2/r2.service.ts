@@ -4,6 +4,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Readable } from 'stream';
 import * as fs from 'fs';
 import * as path from 'path';
+import sharp from 'sharp';
 
 @Injectable()
 export class R2Service {
@@ -211,5 +212,73 @@ export class R2Service {
     const url = await getSignedUrl(this.s3Client, command, { expiresIn: 900 });
     this.logger.log(`Generated presigned upload URL for: ${key}`);
     return url;
+  }
+
+  /**
+   * Upload dokumen privat (KTP/Kartu Pelajar/Dokumen Pendukung) ke R2 tanpa URL publik
+   */
+  async uploadPrivateBuffer(
+    key: string,
+    fileBuffer: Buffer,
+    contentType: string = 'application/octet-stream',
+  ): Promise<string> {
+    await this.s3Client.send(
+      new PutObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        Body: fileBuffer,
+        ContentType: contentType,
+      }),
+    );
+    this.logger.log(`Uploaded private document to R2: ${key}`);
+    return key;
+  }
+
+  /**
+   * Generate Presigned URL sementara (default 5 menit) untuk Admin melihat dokumen privat
+   */
+  async getPresignedReadUrl(key: string, expiresInSeconds: number = 300): Promise<string> {
+    const command = new GetObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+    });
+    return getSignedUrl(this.s3Client, command, { expiresIn: expiresInSeconds });
+  }
+
+  /**
+   * Menambahkan watermark pelindung pada foto KTP sebelum disimpan
+   */
+  async watermarkKtpBuffer(buffer: Buffer, mimeType: string): Promise<Buffer> {
+    if (!mimeType.startsWith('image/')) {
+      return buffer;
+    }
+    try {
+      const metadata = await sharp(buffer).metadata();
+      const width = metadata.width || 800;
+      const height = metadata.height || 500;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const fontSize = Math.max(18, Math.floor(width / 22));
+
+      const svgOverlay = Buffer.from(`
+        <svg width="${width}" height="${height}">
+          <g transform="rotate(-25 ${width / 2} ${height / 2})">
+            <text x="50%" y="45%" text-anchor="middle" fill="rgba(255,255,255,0.45)" stroke="rgba(0,0,0,0.45)" stroke-width="1" font-family="Arial, sans-serif" font-weight="bold" font-size="${fontSize}">
+              KHUSUS VERIFIKASI SINEA.ID
+            </text>
+            <text x="50%" y="55%" text-anchor="middle" fill="rgba(255,255,255,0.45)" stroke="rgba(0,0,0,0.45)" stroke-width="1" font-family="Arial, sans-serif" font-weight="bold" font-size="${Math.floor(fontSize * 0.8)}">
+              TANGGAL: ${dateStr}
+            </text>
+          </g>
+        </svg>
+      `);
+
+      return await sharp(buffer)
+        .composite([{ input: svgOverlay, gravity: 'center' }])
+        .jpeg({ quality: 88 })
+        .toBuffer();
+    } catch (err: any) {
+      this.logger.warn(`Gagal menambahkan watermark KTP, menyimpan file asli: ${err.message}`);
+      return buffer;
+    }
   }
 }

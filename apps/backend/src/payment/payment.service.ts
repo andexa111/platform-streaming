@@ -1,6 +1,7 @@
 import { Injectable, InternalServerErrorException, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SubStatus, PaymentStatus, Role } from '@prisma/client';
+import { MailService } from '../mail/mail.service';
+import { SubStatus, PaymentStatus, OnboardingStatus } from '@prisma/client';
 // @ts-ignore
 import * as midtransClient from 'midtrans-client';
 
@@ -9,7 +10,10 @@ export class PaymentService {
   private readonly logger = new Logger(PaymentService.name);
   private snap: any;
 
-  constructor(private prisma: PrismaService) {
+  constructor(
+    private prisma: PrismaService,
+    private mailService: MailService,
+  ) {
     this.snap = new midtransClient.Snap({
       isProduction: process.env.MIDTRANS_IS_PRODUCTION === 'true',
       serverKey: process.env.MIDTRANS_SERVER_KEY || '',
@@ -249,6 +253,12 @@ export class PaymentService {
 
       this.logger.log(`Transaction notification received. Order ID: ${orderId}. Transaction status: ${transactionStatus}. Fraud status: ${fraudStatus}`);
 
+      // Check if this is a Creator Registration / Extra Slot payment
+      if (orderId.startsWith('CREATOR-') || orderId.startsWith('SLOT-')) {
+        await this.processCreatorPaymentWebhook(orderId, transactionStatus, fraudStatus);
+        return;
+      }
+
       // Check if this is a Coin top-up payment
       if (orderId.startsWith('COIN-')) {
         const coinPayment = await this.prisma.coinPayment.findUnique({ where: { order_id: orderId } });
@@ -348,5 +358,242 @@ export class PaymentService {
     }
 
     this.logger.log(`Subscription for user ${userId} set to pending. Waiting for admin approval.`);
+  }
+
+  // ==================== BATCH 2: CREATOR REGISTRATION & EXTRA SLOT PAYMENTS ====================
+
+  getRegistrationPrice(roleTarget: string): number {
+    if (roleTarget === 'kontributor') return 300000;
+    if (roleTarget === 'peserta_umum') return 200000;
+    if (roleTarget === 'peserta_pelajar') return 100000;
+    throw new BadRequestException('Tipe pendaftaran tidak valid untuk pembayaran.');
+  }
+
+  async createCreatorRegistrationTransaction(userId: number) {
+    const profile = await this.prisma.creatorProfile.findUnique({
+      where: { userId },
+      include: { user: true },
+    });
+
+    if (!profile) {
+      throw new NotFoundException('Profil pendaftaran kreator/peserta belum dibuat.');
+    }
+
+    if (profile.onboardingStatus !== OnboardingStatus.APPROVED_FOR_PAYMENT) {
+      throw new BadRequestException(
+        'Pembayaran belum tersedia. Pastikan dokumen Anda telah diverifikasi dan disetujui Admin.',
+      );
+    }
+
+    const amount = this.getRegistrationPrice(String(profile.roleTarget));
+    const orderId = `CREATOR-${Date.now()}-U${userId}`;
+
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const redirectPath = profile.roleTarget === 'kontributor' ? '/kontributor/aktivasi' : '/peserta/aktivasi';
+
+    const parameter = {
+      transaction_details: {
+        order_id: orderId,
+        gross_amount: amount,
+      },
+      customer_details: {
+        first_name: profile.fullName || profile.user.name,
+        email: profile.user.email,
+        phone: profile.phone || undefined,
+      },
+      item_details: [
+        {
+          id: `reg-${profile.roleTarget}`,
+          price: amount,
+          quantity: 1,
+          name: `Registrasi ${String(profile.roleTarget).replace('_', ' ').toUpperCase()} Sinea`,
+        },
+      ],
+      callbacks: {
+        finish: `${frontendUrl}${redirectPath}`,
+      },
+    };
+
+    try {
+      const transaction = await this.snap.createTransaction(parameter);
+
+      await this.prisma.registrationPayment.create({
+        data: {
+          order_id: orderId,
+          creatorId: profile.id,
+          userId,
+          paymentType: 'registration',
+          slotsAdded: 0,
+          amount,
+          status: PaymentStatus.pending,
+          snapToken: transaction.token,
+        },
+      });
+
+      return {
+        token: transaction.token,
+        redirect_url: transaction.redirect_url,
+        order_id: orderId,
+        amount,
+      };
+    } catch (error) {
+      this.logger.error('Failed to create Midtrans creator registration transaction', error);
+      throw new InternalServerErrorException('Payment gateway error');
+    }
+  }
+
+  async createExtraSlotTransaction(userId: number, slots: number = 1) {
+    const validSlots = Math.max(1, Math.min(10, Math.floor(slots || 1)));
+    const profile = await this.prisma.creatorProfile.findUnique({
+      where: { userId },
+      include: { user: true },
+    });
+
+    if (!profile || profile.onboardingStatus !== OnboardingStatus.ACTIVE_UNLOCKED) {
+      throw new BadRequestException('Akun Kontributor Anda harus aktif penuh terlebih dahulu.');
+    }
+    if (String(profile.roleTarget) !== 'kontributor') {
+      throw new BadRequestException('Hanya Kontributor yang dapat membeli slot tambahan.');
+    }
+
+    const pricePerSlot = parseInt(process.env.EXTRA_SLOT_PRICE || '250000', 10);
+    const amount = pricePerSlot * validSlots;
+    const orderId = `SLOT-${Date.now()}-U${userId}`;
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+
+    const parameter = {
+      transaction_details: {
+        order_id: orderId,
+        gross_amount: amount,
+      },
+      customer_details: {
+        first_name: profile.fullName || profile.user.name,
+        email: profile.user.email,
+      },
+      item_details: [
+        {
+          id: 'extra-slot-kontributor',
+          price: pricePerSlot,
+          quantity: validSlots,
+          name: `Tambahan ${validSlots} Slot Film Kontributor`,
+        },
+      ],
+      callbacks: {
+        finish: `${frontendUrl}/kontributor/dashboard`,
+      },
+    };
+
+    try {
+      const transaction = await this.snap.createTransaction(parameter);
+
+      await this.prisma.registrationPayment.create({
+        data: {
+          order_id: orderId,
+          creatorId: profile.id,
+          userId,
+          paymentType: 'extra_slot',
+          slotsAdded: validSlots,
+          amount,
+          status: PaymentStatus.pending,
+          snapToken: transaction.token,
+        },
+      });
+
+      return {
+        token: transaction.token,
+        redirect_url: transaction.redirect_url,
+        order_id: orderId,
+        amount,
+        slots: validSlots,
+      };
+    } catch (error) {
+      this.logger.error('Failed to create Midtrans extra slot transaction', error);
+      throw new InternalServerErrorException('Payment gateway error');
+    }
+  }
+
+  async verifyCreatorPayment(userId: number, orderId: string) {
+    const regPayment = await this.prisma.registrationPayment.findUnique({
+      where: { order_id: orderId },
+    });
+
+    if (!regPayment || regPayment.userId !== userId) {
+      throw new NotFoundException('Transaksi pendaftaran tidak ditemukan.');
+    }
+
+    if (regPayment.status === PaymentStatus.paid) {
+      return { message: 'Pembayaran sudah dikonfirmasi', paid: true };
+    }
+
+    try {
+      const statusResponse = await this.snap.transaction.status(orderId);
+      await this.processCreatorPaymentWebhook(
+        orderId,
+        statusResponse.transaction_status,
+        statusResponse.fraud_status,
+      );
+
+      const updated = await this.prisma.registrationPayment.findUnique({
+        where: { order_id: orderId },
+      });
+
+      return {
+        message: updated?.status === PaymentStatus.paid ? 'Pembayaran berhasil dikonfirmasi!' : 'Menunggu pembayaran',
+        paid: updated?.status === PaymentStatus.paid,
+      };
+    } catch (error) {
+      this.logger.error(`Gagal cek status pembayaran kreator ${orderId}`, error);
+      throw new InternalServerErrorException('Gagal memverifikasi status pembayaran');
+    }
+  }
+
+  private async processCreatorPaymentWebhook(orderId: string, transactionStatus: string, fraudStatus?: string) {
+    const regPayment = await this.prisma.registrationPayment.findUnique({
+      where: { order_id: orderId },
+      include: { creator: { include: { user: true } } },
+    });
+
+    if (!regPayment) {
+      this.logger.warn(`RegistrationPayment with Order ID ${orderId} not found.`);
+      return;
+    }
+
+    if (transactionStatus === 'capture' || transactionStatus === 'settlement') {
+      if (fraudStatus === 'challenge') {
+        return;
+      }
+
+      const updateResult = await this.prisma.registrationPayment.updateMany({
+        where: { id: regPayment.id, status: PaymentStatus.pending },
+        data: { status: PaymentStatus.paid, paidAt: new Date() },
+      });
+
+      if (updateResult.count > 0) {
+        if (regPayment.paymentType === 'registration') {
+          await this.prisma.creatorProfile.update({
+            where: { id: regPayment.creatorId },
+            data: { onboardingStatus: OnboardingStatus.PAID_FILLING_FORM },
+          });
+
+          await this.mailService.sendCreatorPaymentConfirmedEmail(
+            regPayment.creator.user.email,
+            regPayment.creator.fullName || regPayment.creator.user.name,
+            regPayment.amount,
+          );
+          this.logger.log(`Registration payment paid for creator ${regPayment.creatorId} -> PAID_FILLING_FORM`);
+        } else if (regPayment.paymentType === 'extra_slot') {
+          await this.prisma.creatorProfile.update({
+            where: { id: regPayment.creatorId },
+            data: { extraSlots: { increment: regPayment.slotsAdded } },
+          });
+          this.logger.log(`Added ${regPayment.slotsAdded} extra slots for creator ${regPayment.creatorId}`);
+        }
+      }
+    } else if (transactionStatus === 'cancel' || transactionStatus === 'deny' || transactionStatus === 'expire') {
+      await this.prisma.registrationPayment.updateMany({
+        where: { id: regPayment.id, status: PaymentStatus.pending },
+        data: { status: PaymentStatus.cancelled },
+      });
+    }
   }
 }

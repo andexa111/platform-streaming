@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, Film, Search } from "lucide-react";
 import {
   SUBMISSION_HISTORY_ITEMS,
+  type SubmissionHistoryItem,
   type SubmissionStatus,
 } from "@/lib/kontributor-submissions";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 function getStatusPillClass(status: SubmissionStatus): string {
   switch (status) {
@@ -21,13 +23,74 @@ function getStatusPillClass(status: SubmissionStatus): string {
 }
 
 export default function KontributorHistoryPage() {
+  const [items, setItems] = useState<SubmissionHistoryItem[]>(SUBMISSION_HISTORY_ITEMS);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const mapped: SubmissionHistoryItem[] = res.data.map((s: any) => {
+          const formattedDate = new Date(s.submittedAt).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+          const status: SubmissionStatus =
+            s.status === "ACCEPTED" || s.status === "PUBLISHED"
+              ? "diterima"
+              : s.status === "REVISION_REQUIRED"
+              ? "revisi"
+              : "submitted";
+          const statusLabel =
+            status === "diterima"
+              ? "Diterima"
+              : status === "revisi"
+              ? "Revisi"
+              : "Submitted";
+          return {
+            id: String(s.id),
+            code: `SUB-${new Date(s.submittedAt).getFullYear()}-${String(s.id).padStart(4, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            durationMinutes: s.durationMinutes || 0,
+            submittedDate: formattedDate,
+            status,
+            statusLabel,
+            synopsis: s.synopsis || "",
+            director: s.director || "-",
+            fileName: s.gdriveUrl || "-",
+            steps: {
+              submitted: { date: formattedDate, stateLabel: "Terkirim" },
+              diterima: {
+                date: status === "diterima" ? formattedDate : "-",
+                stateLabel: status === "diterima" ? "Disetujui" : "Menunggu",
+              },
+            },
+            ...(s.revisionNote
+              ? {
+                  revisionNote: {
+                    round: 1,
+                    date: formattedDate,
+                    reason: s.revisionNote,
+                  },
+                }
+              : {}),
+          };
+        });
+        setItems(mapped);
+      })
+      .catch(() => {
+        // Fallback to mock items in preview mode
+      });
+  }, []);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return SUBMISSION_HISTORY_ITEMS.filter((item) => {
+    return items.filter((item) => {
       return (
         !q ||
         item.title.toLowerCase().includes(q) ||
@@ -35,7 +98,7 @@ export default function KontributorHistoryPage() {
         item.genre.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery]);
+  }, [items, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);

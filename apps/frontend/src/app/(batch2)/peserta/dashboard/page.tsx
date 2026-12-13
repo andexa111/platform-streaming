@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { LockOpen, Lock, Clock, Ticket, Film, ClipboardCheck, ArrowRight, HelpCircle, CalendarCheck, PlusCircle } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import type { PortalAccountStatus } from "@/types/portal";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 import { TablePagination } from "@/components/portal/TablePagination";
 
@@ -62,12 +63,46 @@ const STATUS_BADGE_MAP: Record<SubmissionRowStatus, { dot: string; pill: string 
 };
 
 export default function PesertaDashboardPage() {
-  const { user, previewStatus } = usePortalAuthStore();
+  const { user, previewStatus, updatePortalUser } = usePortalAuthStore();
   const [showTambahKuota, setShowTambahKuota] = useState(false);
   const [extraQuota, setExtraQuota] = useState(0);
+  const [submissions, setSubmissions] = useState<SubmissionRow[]>(MOCK_SUBMISSIONS);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
-  const paginatedSubmissions = MOCK_SUBMISSIONS.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  useEffect(() => {
+    Promise.all([
+      api.get("/creator/profile").catch(() => null),
+      api.get("/creator/submissions/history").catch(() => null),
+    ]).then(([profRes, histRes]) => {
+      if (profRes?.data) {
+        updatePortalUser({
+          status: "unlocked",
+          submissionQuota: profRes.data.totalQuota ?? 1,
+          usedQuota: profRes.data.usedQuota ?? 0,
+        });
+      }
+      if (histRes?.data && Array.isArray(histRes.data)) {
+        const mapped: SubmissionRow[] = histRes.data.map((s: any) => ({
+          id: String(s.id),
+          title: s.title,
+          date: new Date(s.submittedAt).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          status:
+            s.status === "ACCEPTED" || s.status === "PUBLISHED"
+              ? "Diterima"
+              : "Submitted",
+          actionLabel: "Lihat Detail",
+        }));
+        setSubmissions(mapped);
+      }
+    });
+  }, [updatePortalUser]);
+
+  const paginatedSubmissions = submissions.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const accountStatus: PortalAccountStatus = user?.status ?? previewStatus;
   const totalQuota = (user?.submissionQuota || 1) + extraQuota;
@@ -241,7 +276,7 @@ export default function PesertaDashboardPage() {
               <div className="mt-4 -mx-6 -mb-6 rounded-b-3xl overflow-hidden">
                 <TablePagination
                   currentPage={page}
-                  totalItems={MOCK_SUBMISSIONS.length}
+                  totalItems={submissions.length}
                   pageSize={PAGE_SIZE}
                   onPageChange={setPage}
                   accent="peserta"

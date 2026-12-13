@@ -379,6 +379,7 @@ export default function WatchClient({ movieId }: { movieId: number }) {
               <Player
                 variant="movie"
                 title={movie.title}
+                sourceType={movie.source_type}
                 src={streamUrl}
                 poster={movie.id === 0 ? movie.poster_url : (movie.poster_url ? getMediaUrl(movie.poster_url) : "")}
                 className="w-full h-full"

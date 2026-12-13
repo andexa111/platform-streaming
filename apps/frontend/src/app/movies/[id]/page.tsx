@@ -100,10 +100,14 @@ export default function MovieDetailPage() {
     const accessPromise = (isAuthenticated && !isMock && !isNaN(movieId))
       ? api.get(`/films/${movieId}/access`).catch(() => ({ data: { has_access: false } }))
       : Promise.resolve({ data: { has_access: false } });
+    const likePromise = (isAuthenticated && !isMock && !isNaN(movieId))
+      ? api.get(`/films/${movieId}/like-status`).catch(() => ({ data: { liked: false } }))
+      : Promise.resolve({ data: { liked: false } });
 
-    Promise.all([fetchPromise, relatedPromise, accessPromise])
-      .then(([movieRes, relatedRes, accessRes]) => {
+    Promise.all([fetchPromise, relatedPromise, accessPromise, likePromise])
+      .then(([movieRes, relatedRes, accessRes, likeRes]) => {
         setMovie(movieRes.data);
+        setIsLiked(!!likeRes.data?.liked);
 
         if (accessRes.data?.has_access) {
           setHasBackendAccess(true);
@@ -153,6 +157,21 @@ export default function MovieDetailPage() {
       return;
     }
     router.push(`/watch/${movieId}`);
+  };
+
+  const handleToggleLike = async () => {
+    if (!isAuthenticated) {
+      setShowAuthModal(true);
+      return;
+    }
+    const prev = isLiked;
+    setIsLiked(!prev);
+    try {
+      const res = await api.post(`/films/${movieId}/like`);
+      setIsLiked(!!res.data?.liked);
+    } catch {
+      setIsLiked(prev);
+    }
   };
 
   const handleWatchTrailer = () => {
@@ -557,7 +576,7 @@ export default function MovieDetailPage() {
                 <div className="flex items-center gap-1.5 md:gap-3">
                   {/* Fitur Like (Tanpa Angka Counter) */}
                   <button
-                    onClick={() => setIsLiked(!isLiked)}
+                    onClick={handleToggleLike}
                     className={cn(
                       "flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 py-2 md:py-2.5 rounded-xl font-bold text-[10px] md:text-sm transition-all duration-300 border active:scale-95 whitespace-nowrap",
                       isLiked ? "bg-rose-500/15 border-rose-500/30 text-rose-500 dark:text-rose-400 hover:bg-rose-500/25" : "bg-background/60 border-border text-muted-foreground hover:text-foreground hover:bg-background",

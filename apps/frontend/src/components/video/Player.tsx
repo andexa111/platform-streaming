@@ -18,6 +18,7 @@ export interface PlayerProps {
   src: string;
   poster?: string;
   title?: string;
+  sourceType?: "sinea" | "contributor" | "peserta_ffab";
   className?: string;
   crossOrigin?: "" | "anonymous" | "use-credentials";
   onTimeUpdate?: (e: any) => void;
@@ -62,7 +63,7 @@ function CenterControls() {
 }
 // ─── Main Player Component ────────────────────────────────────────────────────
 export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
-  ({ variant, src, poster, title, className, crossOrigin = "use-credentials", onTimeUpdate, onEnded, loop }, ref) => {
+  ({ variant, src, poster, title, sourceType, className, crossOrigin = "use-credentials", onTimeUpdate, onEnded, loop }, ref) => {
 
   const isBanner = variant === "banner";
   const isMovie = variant === "movie";
@@ -297,7 +298,7 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
         {/* Dynamic Watermark for Movie Screen Recording Protection (Placed inside MediaPlayer to survive Fullscreen) */}
         {shouldShowWatermark && (
           <div 
-            className="absolute pointer-events-none z-[100] text-white/35 dark:text-white/35 font-mono text-[9px] sm:text-xs md:text-sm select-none transition-all duration-1000 ease-in-out font-semibold tracking-widest whitespace-nowrap"
+            className="absolute pointer-events-none z-[100] text-white/35 dark:text-white/35 font-mono text-[9px] sm:text-xs md:text-sm select-none transition-all duration-1000 ease-in-out font-semibold tracking-widest whitespace-nowrap flex items-center gap-1.5"
             style={{
               top: positions[posIdx].top,
               left: positions[posIdx].left,
@@ -305,7 +306,23 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
               textShadow: '1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000',
             }}
           >
-            {watermarkText}
+            {sourceType === "peserta_ffab" ? (
+              <>
+                <span>Preview -</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/ffab-logo.png"
+                  alt="FFAB"
+                  className="h-4 sm:h-5 w-auto object-contain opacity-60"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+                <span>FFAB</span>
+              </>
+            ) : (
+              watermarkText
+            )}
           </div>
         )}
 

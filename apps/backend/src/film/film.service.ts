@@ -747,6 +747,59 @@ export class FilmService {
     });
   }
 
+  // ==================== LIKES (PRIVAT UNTUK PENONTON, STATISTIK UNTUK ADMIN) ====================
+
+  async toggleLike(filmId: number, userId: number) {
+    await this.findOne(filmId);
+
+    const existing = await this.prisma.filmLike.findUnique({
+      where: { userId_filmId: { userId, filmId } },
+    });
+
+    if (existing) {
+      await this.prisma.filmLike.delete({
+        where: { id: existing.id },
+      });
+      return { liked: false };
+    }
+
+    await this.prisma.filmLike.create({
+      data: { userId, filmId },
+    });
+    return { liked: true };
+  }
+
+  async getLikeStatus(filmId: number, userId: number) {
+    const existing = await this.prisma.filmLike.findUnique({
+      where: { userId_filmId: { userId, filmId } },
+    });
+    return { liked: !!existing };
+  }
+
+  async getAdminFilmLikes() {
+    const films = await this.prisma.film.findMany({
+      where: { is_deleted: false },
+      select: {
+        id: true,
+        title: true,
+        source_type: true,
+        is_published: true,
+        _count: {
+          select: { likes: true },
+        },
+      },
+      orderBy: { id: 'desc' },
+    });
+
+    return films.map((f) => ({
+      filmId: f.id,
+      title: f.title,
+      source_type: f.source_type,
+      is_published: f.is_published,
+      total_likes: f._count.likes,
+    }));
+  }
+
   private getWibStart(dateInput: string | Date): Date {
     const dateStr = typeof dateInput === 'string' ? dateInput : dateInput.toISOString();
     const datePart = dateStr.substring(0, 10);

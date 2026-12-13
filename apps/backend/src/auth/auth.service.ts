@@ -221,6 +221,19 @@ export class AuthService {
 
     this.logger.log(`Portal user logged in (${roleStr}): ${user.email}`);
 
+    const creatorProfile = await this.prisma.creatorProfile.findUnique({
+      where: { userId: user.id },
+      include: { _count: { select: { submissions: true } } },
+    });
+
+    const portalStatus =
+      creatorProfile?.onboardingStatus === 'ACTIVE_UNLOCKED'
+        ? 'unlocked'
+        : creatorProfile?.onboardingStatus === 'PAID_FILLING_FORM' ||
+          creatorProfile?.onboardingStatus === 'PENDING_FINAL_ACC'
+        ? 'locked'
+        : 'waiting_payment';
+
     return {
       message: 'Login berhasil!',
       access_token: accessToken,
@@ -229,9 +242,12 @@ export class AuthService {
         name: user.name,
         email: user.email,
         role: roleStr,
-        status: 'waiting_payment',
-        submissionQuota: roleStr === 'kontributor' ? 2 : 1,
-        usedQuota: 0,
+        status: portalStatus,
+        onboardingStatus: creatorProfile?.onboardingStatus ?? null,
+        submissionQuota:
+          (creatorProfile?.submissionQuota ?? (roleStr === 'kontributor' ? 2 : 1)) +
+          (creatorProfile?.extraSlots ?? 0),
+        usedQuota: creatorProfile?._count?.submissions ?? 0,
         createdAt: user.createdAt.toISOString(),
       },
     };
@@ -251,6 +267,15 @@ export class AuthService {
         avatar_url: true,
         email_verified_at: true,
         createdAt: true,
+        creatorProfile: {
+          select: {
+            id: true,
+            roleTarget: true,
+            onboardingStatus: true,
+            submissionQuota: true,
+            extraSlots: true,
+          },
+        },
       },
     });
 

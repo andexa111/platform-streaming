@@ -1,0 +1,71 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ActiveCreatorGuard } from './guards/active-creator.guard';
+import { CreatorPortalService } from './creator-portal.service';
+import { CreateMyFilmDto, CreateSubmissionDto, UpdateMyFilmDto } from './dto/creator.dto';
+
+@Controller('creator')
+@UseGuards(JwtAuthGuard, ActiveCreatorGuard)
+export class CreatorPortalController {
+  constructor(private readonly portalService: CreatorPortalService) {}
+
+  @Get('profile')
+  getProfile(@Req() req: any) {
+    return this.portalService.getPortalProfile(req.creatorProfile);
+  }
+
+  @Get('my-films')
+  getMyFilms(@Req() req: any) {
+    return this.portalService.getMyFilms(req.creatorProfile.id);
+  }
+
+  @Post('my-films')
+  createMyFilm(@Req() req: any, @Body() dto: CreateMyFilmDto) {
+    return this.portalService.createMyFilm(req.creatorProfile.id, dto);
+  }
+
+  @Patch('my-films/:id')
+  updateMyFilm(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateMyFilmDto,
+  ) {
+    return this.portalService.updateMyFilm(req.creatorProfile.id, id, dto);
+  }
+
+  @Delete('my-films/:id')
+  deleteMyFilm(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.portalService.deleteMyFilm(req.creatorProfile.id, id);
+  }
+
+  @Post('submissions')
+  createSubmission(@Req() req: any, @Body() dto: CreateSubmissionDto) {
+    return this.portalService.createSubmission(req.creatorProfile, dto);
+  }
+
+  @Get('submissions/history')
+  getHistory(@Req() req: any) {
+    return this.portalService.getSubmissionHistory(req.creatorProfile.id);
+  }
+
+  @Patch('submissions/:id/revise')
+  reviseSubmission(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateMyFilmDto,
+  ) {
+    return this.portalService.reviseSubmission(req.creatorProfile, id, dto);
+  }
+}
+
