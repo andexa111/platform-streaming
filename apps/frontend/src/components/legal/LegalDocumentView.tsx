@@ -1,7 +1,24 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { LegalSection, SINEA_COMPANY, TableData } from "@/lib/legal-docs";
+import { usePathname } from "next/navigation";
+import {
+  LegalSection,
+  SINEA_COMPANY,
+  SINEA_LEGAL_UPDATED_EVENT,
+  TableData,
+  getLegalOverrides,
+  type EditableLegalSlug,
+} from "@/lib/legal-docs";
+
+function pathToLegalSlug(pathname: string): EditableLegalSlug | null {
+  if (pathname.startsWith("/copyright")) return "copyright";
+  if (pathname.startsWith("/terms")) return "terms";
+  if (pathname.startsWith("/privacy")) return "privacy";
+  if (pathname.startsWith("/refund-policy")) return "refund";
+  if (pathname.startsWith("/payment-policy")) return "payment";
+  return null;
+}
 
 interface LegalDocumentViewProps {
   title: string;
@@ -66,11 +83,33 @@ function LegalTable({ data, caption }: { data: TableData; caption?: string }) {
 export function LegalDocumentView({
   title,
   subtitle,
-  intro,
-  sections,
+  intro: defaultIntro,
+  sections: defaultSections,
   tables = [],
   showCompanyFooterBox = true,
 }: LegalDocumentViewProps) {
+  const pathname = usePathname();
+  const legalSlug = pathToLegalSlug(pathname);
+  const [intro, setIntro] = useState(defaultIntro);
+  const [sections, setSections] = useState(defaultSections);
+
+  useEffect(() => {
+    const sync = () => {
+      if (!legalSlug) return;
+      const overrides = getLegalOverrides();
+      const found = overrides[legalSlug];
+      setIntro(found?.intro ?? defaultIntro);
+      setSections(found?.sections ?? defaultSections);
+    };
+    sync();
+    window.addEventListener(SINEA_LEGAL_UPDATED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(SINEA_LEGAL_UPDATED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, [legalSlug, defaultIntro, defaultSections]);
+
   const tocItems = useMemo(() => {
     const items = [
       { id: "pengantar", label: "Pengantar" },

@@ -9,6 +9,8 @@ interface TablePaginationProps {
   totalItems: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (size: number) => void;
   accent?: "peserta" | "brand";
   itemLabel?: string;
 }
@@ -18,6 +20,8 @@ export function TablePagination({
   totalItems,
   pageSize,
   onPageChange,
+  pageSizeOptions = [10, 15, 30, 50],
+  onPageSizeChange,
   accent = "brand",
   itemLabel = "data",
 }: TablePaginationProps) {
@@ -35,11 +39,30 @@ export function TablePagination({
 
   return (
     <div className="px-5 py-3.5 border-t border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-      <p className="text-muted-foreground tabular-nums">
-        {totalItems === 0
-          ? `Menampilkan 0 ${itemLabel}`
-          : `Menampilkan ${startItem}-${endItem} dari ${totalItems} ${itemLabel}`}
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        {onPageSizeChange && (
+          <div className="flex items-center gap-2">
+            <span className="text-muted-foreground">Tampilkan</span>
+            <select
+              aria-label="Jumlah data per halaman"
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="px-2 py-1 rounded-lg border border-border bg-card text-foreground font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+            >
+              {pageSizeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <p className="text-muted-foreground tabular-nums">
+          {totalItems === 0
+            ? `Menampilkan 0 ${itemLabel}`
+            : `Menampilkan ${startItem}-${endItem} dari ${totalItems} ${itemLabel}`}
+        </p>
+      </div>
 
       <div className="flex items-center gap-1.5 self-end sm:self-auto">
         <button
