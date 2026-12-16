@@ -14,6 +14,7 @@ import {
 import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 import { FilmFormWizard } from "@/components/kontributor/FilmFormWizard";
 import type { MyFilmItem } from "../my-film/page";
+import { api } from "@/lib/api";
 
 type SubmitPageViewMode = "available" | "full";
 type SubmitSourceTab = "myfilm" | "manual";
@@ -105,6 +106,33 @@ export default function KontributorSubmitPage() {
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
 
   useEffect(() => {
+    api
+      .get("/creator/my-films")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: MyFilmItem[] = res.data.map((f: any) => ({
+            id: String(f.id),
+            title: f.title,
+            synopsis: f.synopsis || "",
+            durationMinutes: f.durationMinutes || 0,
+            genre: f.genre || "Fiksi",
+            genres: f.genre ? String(f.genre).split(",").map((g: string) => g.trim()).filter(Boolean) : ["Fiksi"],
+            year: f.releaseYear || 2026,
+            completeness: 100,
+            driveUrl: f.gdriveUrl || "",
+            status: f.status === "SUBMITTED" ? "Sudah Disubmit" : "Draft",
+          }));
+          const submittable = mapped.filter((f) => f.status !== "Sudah Disubmit");
+          const list = submittable.length > 0 ? submittable : mapped;
+          setMyFilms(list);
+          setSelectedFilmId(list[0].id);
+          return;
+        }
+      })
+      .catch(() => {
+        // Fallback to localStorage below
+      });
+
     try {
       const raw = window.localStorage.getItem(MY_FILMS_STORAGE_KEY);
       if (!raw) return;
@@ -150,7 +178,7 @@ export default function KontributorSubmitPage() {
     setViewMode(mode);
   };
 
-  const handleSubmitFromMyFilm = () => {
+  const handleSubmitFromMyFilm = async () => {
     setFeedbackError(null);
     setFeedbackSuccess(null);
 
@@ -158,6 +186,36 @@ export default function KontributorSubmitPage() {
       setFeedbackError("Pilih film dari bank data My Film terlebih dahulu.");
       return;
     }
+
+    const numericId = Number(selectedFilm.id);
+    const payload = Number.isFinite(numericId)
+      ? { myFilmId: numericId }
+      : {
+          title: selectedFilm.title,
+          synopsis: selectedFilm.synopsis || "",
+          durationMinutes: selectedFilm.durationMinutes,
+          genre:
+            selectedFilm.genres && selectedFilm.genres.length > 0
+              ? selectedFilm.genres.join(", ")
+              : selectedFilm.genre || "Fiksi",
+          releaseYear: selectedFilm.year,
+          gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
+        };
+
+    try {
+      await api.post("/creator/submissions", payload);
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFeedbackError(msg);
+          return;
+        }
+      }
+    }
+
     const genres =
       selectedFilm.genres && selectedFilm.genres.length > 0
         ? selectedFilm.genres
@@ -179,11 +237,35 @@ export default function KontributorSubmitPage() {
     );
   };
 
-  const handleSubmitFromWizard = (film: MyFilmItem) => {
+  const handleSubmitFromWizard = async (film: MyFilmItem) => {
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
     const genres =
       film.genres && film.genres.length > 0
         ? film.genres
         : [film.genre || "Fiksi"];
+
+    try {
+      await api.post("/creator/submissions", {
+        title: film.title,
+        synopsis: film.synopsis || "",
+        durationMinutes: film.durationMinutes,
+        genre: genres.join(", "),
+        releaseYear: film.year,
+        gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
+      });
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFeedbackError(msg);
+          return;
+        }
+      }
+    }
+
     setSubmittedSlot2({
       id: `sub-${Date.now()}`,
       slotNumber: 2,

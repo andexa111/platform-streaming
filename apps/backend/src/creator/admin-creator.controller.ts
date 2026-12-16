@@ -1,0 +1,80 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CreatorPortalService } from './creator-portal.service';
+import { PublishSubmissionDto, ReviewSubmissionDto, VerifyDocsDto } from './dto/creator.dto';
+
+@Controller('admin/creator')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin', 'superadmin')
+export class AdminCreatorController {
+  constructor(private readonly portalService: CreatorPortalService) {}
+
+  @Get('registrations')
+  listRegistrations(@Query('status') status?: string) {
+    return this.portalService.adminListRegistrations(status);
+  }
+
+  @Get('registrations/:id/documents')
+  getDocumentUrls(@Param('id', ParseIntPipe) id: number) {
+    return this.portalService.adminGetDocumentUrls(id);
+  }
+
+  @Patch('registrations/:id/verify-docs')
+  verifyDocs(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: VerifyDocsDto,
+  ) {
+    const adminId = req.user.id || req.user.sub;
+    return this.portalService.adminVerifyDocs(id, adminId, dto);
+  }
+
+  @Patch('registrations/:id/final-approve')
+  finalApprove(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: VerifyDocsDto,
+  ) {
+    const adminId = req.user.id || req.user.sub;
+    return this.portalService.adminFinalApprove(id, adminId, dto);
+  }
+
+  @Get('submissions')
+  listContributorSubmissions() {
+    return this.portalService.adminListContributorSubmissions();
+  }
+
+  @Patch('submissions/:id/review')
+  reviewSubmission(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: ReviewSubmissionDto,
+  ) {
+    const adminId = req.user.id || req.user.sub;
+    return this.portalService.adminReviewSubmission(id, adminId, dto);
+  }
+
+  @Post('submissions/:id/publish')
+  publishToCatalog(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() dto: PublishSubmissionDto,
+  ) {
+    const adminId = req.user.id || req.user.sub;
+    return this.portalService.adminPublishSubmissionToCatalog(id, adminId, dto);
+  }
+}
+

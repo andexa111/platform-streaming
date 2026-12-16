@@ -162,12 +162,51 @@ export class FilmController {
   }
 
   /**
+   * GET /films/admin/likes
+   * Statistik jumlah total Like per film — KHUSUS ADMIN
+   */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Get('admin/likes')
+  async getAdminFilmLikes() {
+    return this.filmService.getAdminFilmLikes();
+  }
+
+  /**
    * GET /films/:id
    * Detail 1 film — PUBLIC (Guest bisa akses)
    */
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.filmService.findOne(id);
+  }
+
+  /**
+   * POST /films/:id/like
+   * Toggle Like film oleh user login (tanpa dislike & tanpa mengembalikan total count ke user)
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/like')
+  async toggleLike(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id || req.user.sub;
+    return this.filmService.toggleLike(id, userId);
+  }
+
+  /**
+   * GET /films/:id/like-status
+   * Cek apakah user yang login sudah menyukai film ini
+   */
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/like-status')
+  async getLikeStatus(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+  ) {
+    const userId = req.user.id || req.user.sub;
+    return this.filmService.getLikeStatus(id, userId);
   }
 
   /**
@@ -272,6 +311,7 @@ export class FilmController {
     return {
       filmId: film.id,
       title: film.title,
+      source_type: film.source_type,
       stream_url: streamUrl,
     };
   }

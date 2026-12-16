@@ -13,7 +13,7 @@ export const api = axios.create({
 // Request interceptor to attach JWT token
 api.interceptors.request.use(
   (config) => {
-    const token = Cookies.get('token');
+    const token = Cookies.get('token') || Cookies.get('portal_token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -39,6 +39,7 @@ api.interceptors.response.use(
         cookieOptions.domain = '.sinea.id';
       }
       Cookies.remove('token', cookieOptions);
+      Cookies.remove('portal_token', cookieOptions);
       // If running on client, maybe redirect to login
       if (typeof window !== 'undefined') {
         // window.location.href = '/login'; 

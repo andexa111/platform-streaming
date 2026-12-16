@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Eye, Film, Search } from "lucide-react";
 import {
   PESERTA_SUBMISSION_ITEMS,
+  type PesertaSubmissionItem,
   type PesertaSubmissionStatus,
 } from "@/lib/peserta-submissions";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 function getStatusPillClass(status: PesertaSubmissionStatus): string {
   switch (status) {
@@ -19,13 +21,56 @@ function getStatusPillClass(status: PesertaSubmissionStatus): string {
 }
 
 export default function PesertaHistoryPage() {
+  const [items, setItems] = useState<PesertaSubmissionItem[]>(PESERTA_SUBMISSION_ITEMS);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const mapped: PesertaSubmissionItem[] = res.data.map((s: any) => {
+          const formattedDate = new Date(s.submittedAt).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+          const status: PesertaSubmissionStatus =
+            s.status === "ACCEPTED" || s.status === "PUBLISHED" ? "diterima" : "submitted";
+          const statusLabel = status === "diterima" ? "Diterima" : "Submitted";
+          return {
+            id: String(s.id),
+            code: `PES-${new Date(s.submittedAt).getFullYear()}-${String(s.id).padStart(4, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            durationMinutes: s.durationMinutes || 0,
+            submittedDate: formattedDate,
+            status,
+            statusLabel,
+            synopsis: s.synopsis || "",
+            director: s.director || "-",
+            fileName: s.gdriveUrl || "-",
+            steps: {
+              submitted: { date: formattedDate, stateLabel: "Terkirim" },
+              diterima: {
+                date: status === "diterima" ? formattedDate : "-",
+                stateLabel: status === "diterima" ? "Disetujui" : "Menunggu",
+              },
+            },
+          };
+        });
+        setItems(mapped);
+      })
+      .catch(() => {
+        // Fallback to mock items in preview mode
+      });
+  }, []);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return PESERTA_SUBMISSION_ITEMS.filter((item) => {
+    return items.filter((item) => {
       return (
         !q ||
         item.title.toLowerCase().includes(q) ||
@@ -33,7 +78,7 @@ export default function PesertaHistoryPage() {
         item.genre.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery]);
+  }, [items, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);

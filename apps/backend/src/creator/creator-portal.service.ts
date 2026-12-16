@@ -1,0 +1,549 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  CreatorProfile,
+  FilmSourceType,
+  OnboardingStatus,
+  Role,
+  SubmissionStatus,
+} from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { R2Service } from '../r2/r2.service';
+import { MailService } from '../mail/mail.service';
+import {
+  CreateMyFilmDto,
+  CreateSubmissionDto,
+  PublishSubmissionDto,
+  ReviewSubmissionDto,
+  UpdateMyFilmDto,
+  VerifyDocsDto,
+} from './dto/creator.dto';
+
+@Injectable()
+export class CreatorPortalService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly r2: R2Service,
+    private readonly mail: MailService,
+  ) {}
+
+  private validateGdriveUrl(url: string) {
+    const trimmed = (url || '').trim();
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      throw new BadRequestException('Link Google Drive video master harus berupa URL yang valid.');
+    }
+  }
+
+  // ==================== CREATOR PROFILE & QUOTA ====================
+
+  async getPortalProfile(profile: CreatorProfile) {
+    const usedQuota = await this.prisma.filmSubmission.count({
+      where: {
+        creatorId: profile.id,
+        status: { not: SubmissionStatus.REJECTED },
+      },
+    });
+    const totalQuota = profile.submissionQuota + profile.extraSlots;
+
+    return {
+      id: profile.id,
+      userId: profile.userId,
+      roleTarget: profile.roleTarget,
+      fullName: profile.fullName,
+      phone: profile.phone,
+      phName: profile.phName,
+      schoolName: profile.schoolName,
+      onboardingStatus: profile.onboardingStatus,
+      submissionQuota: profile.submissionQuota,
+      extraSlots: profile.extraSlots,
+      totalQuota,
+      usedQuota,
+      remainingQuota: Math.max(0, totalQuota - usedQuota),
+    };
+  }
+
+  // ==================== MY FILM CRUD ====================
+
+  async getMyFilms(creatorId: number) {
+    return this.prisma.myFilm.findMany({
+      where: { creatorId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createMyFilm(creatorId: number, dto: CreateMyFilmDto) {
+    this.validateGdriveUrl(dto.gdriveUrl);
+    return this.prisma.myFilm.create({
+      data: {
+        creatorId,
+        title: dto.title.trim(),
+        synopsis: dto.synopsis?.trim() || null,
+        durationMinutes: dto.durationMinutes ?? null,
+        genre: dto.genre?.trim() || null,
+        releaseYear: dto.releaseYear ?? null,
+        posterUrl: dto.posterUrl?.trim() || null,
+        trailerUrl: dto.trailerUrl?.trim() || null,
+        gdriveUrl: dto.gdriveUrl.trim(),
+      },
+    });
+  }
+
+  async updateMyFilm(creatorId: number, id: number, dto: UpdateMyFilmDto) {
+    const film = await this.prisma.myFilm.findUnique({ where: { id } });
+    if (!film || film.creatorId !== creatorId) {
+      throw new NotFoundException('Film di My Film tidak ditemukan.');
+    }
+    if (dto.gdriveUrl !== undefined) {
+      this.validateGdriveUrl(dto.gdriveUrl);
+    }
+
+    return this.prisma.myFilm.update({
+      where: { id },
+      data: {
+        ...(dto.title !== undefined && { title: dto.title.trim() }),
+        ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
+        ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+        ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
+        ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
+        ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
+        ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
+        ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+      },
+    });
+  }
+
+  async deleteMyFilm(creatorId: number, id: number) {
+    const film = await this.prisma.myFilm.findUnique({ where: { id } });
+    if (!film || film.creatorId !== creatorId) {
+      throw new NotFoundException('Film di My Film tidak ditemukan.');
+    }
+    await this.prisma.myFilm.delete({ where: { id } });
+    return { message: 'Film berhasil dihapus dari My Film.' };
+  }
+
+  // ==================== SUBMISSIONS & HISTORY ====================
+
+  async createSubmission(profile: CreatorProfile, dto: CreateSubmissionDto) {
+    const totalQuota = profile.submissionQuota + profile.extraSlots;
+    const usedQuota = await this.prisma.filmSubmission.count({
+      where: {
+        creatorId: profile.id,
+        status: { not: SubmissionStatus.REJECTED },
+      },
+    });
+
+    if (usedQuota >= totalQuota) {
+      throw new ForbiddenException(
+        profile.roleTarget === Role.kontributor
+          ? `Kuota submit film (${totalQuota} slot) sudah habis. Silakan tambah slot berbayar.`
+          : `Kuota submit film Peserta (${totalQuota} slot) sudah terpakai.`,
+      );
+    }
+
+    let filmPayload = {
+      title: dto.title?.trim() || '',
+      synopsis: dto.synopsis?.trim() || null,
+      durationMinutes: dto.durationMinutes ?? null,
+      genre: dto.genre?.trim() || null,
+      releaseYear: dto.releaseYear ?? null,
+      posterUrl: dto.posterUrl?.trim() || null,
+      trailerUrl: dto.trailerUrl?.trim() || null,
+      gdriveUrl: dto.gdriveUrl?.trim() || '',
+    };
+
+    if (dto.myFilmId) {
+      const bankFilm = await this.prisma.myFilm.findUnique({ where: { id: dto.myFilmId } });
+      if (!bankFilm || bankFilm.creatorId !== profile.id) {
+        throw new NotFoundException('Film sumber dari My Film tidak ditemukan.');
+      }
+      filmPayload = {
+        title: dto.title?.trim() || bankFilm.title,
+        synopsis: dto.synopsis?.trim() ?? bankFilm.synopsis,
+        durationMinutes: dto.durationMinutes ?? bankFilm.durationMinutes,
+        genre: dto.genre?.trim() ?? bankFilm.genre,
+        releaseYear: dto.releaseYear ?? bankFilm.releaseYear,
+        posterUrl: dto.posterUrl?.trim() ?? bankFilm.posterUrl,
+        trailerUrl: dto.trailerUrl?.trim() ?? bankFilm.trailerUrl,
+        gdriveUrl: dto.gdriveUrl?.trim() || bankFilm.gdriveUrl,
+      };
+    }
+
+    if (!filmPayload.title) {
+      throw new BadRequestException('Judul film wajib diisi.');
+    }
+    this.validateGdriveUrl(filmPayload.gdriveUrl);
+
+    const submission = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.filmSubmission.create({
+        data: {
+          creatorId: profile.id,
+          myFilmId: dto.myFilmId ?? null,
+          ownerRole: profile.roleTarget,
+          ...filmPayload,
+          status: SubmissionStatus.SUBMITTED,
+        },
+      });
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId: created.id,
+          status: SubmissionStatus.SUBMITTED,
+          note: 'Film diajukan untuk proses verifikasi/kurasi.',
+          actorId: profile.userId,
+        },
+      });
+
+      return created;
+    });
+
+    return {
+      message: 'Film berhasil diajukan.',
+      submission,
+    };
+  }
+
+  async getSubmissionHistory(creatorId: number) {
+    return this.prisma.filmSubmission.findMany({
+      where: { creatorId },
+      include: {
+        history: {
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+  }
+
+  async reviseSubmission(profile: CreatorProfile, submissionId: number, dto: UpdateMyFilmDto) {
+    if (profile.roleTarget !== Role.kontributor) {
+      throw new ForbiddenException('Hanya akun Kontributor yang memiliki alur revisi.');
+    }
+
+    const sub = await this.prisma.filmSubmission.findUnique({ where: { id: submissionId } });
+    if (!sub || sub.creatorId !== profile.id) {
+      throw new NotFoundException('Pengajuan film tidak ditemukan.');
+    }
+    if (sub.status !== SubmissionStatus.REVISION_REQUIRED) {
+      throw new BadRequestException('Hanya film berstatus REVISI yang dapat dikirim ulang.');
+    }
+
+    if (dto.gdriveUrl !== undefined) {
+      this.validateGdriveUrl(dto.gdriveUrl);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          ...(dto.title !== undefined && { title: dto.title.trim() }),
+          ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
+          ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+          ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
+          ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
+          ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
+          ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
+          ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+          status: SubmissionStatus.SUBMITTED,
+          revisionNote: null,
+        },
+      });
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId: saved.id,
+          status: SubmissionStatus.SUBMITTED,
+          note: 'Revisi dikirim ulang oleh Kontributor.',
+          actorId: profile.userId,
+        },
+      });
+
+      return saved;
+    });
+
+    return {
+      message: 'Revisi film berhasil dikirim ulang.',
+      submission: updated,
+    };
+  }
+
+  // ==================== ADMIN: 2-STAGE VERIFICATION & FILM REVIEW ====================
+
+  async adminListRegistrations(status?: string) {
+    return this.prisma.creatorProfile.findMany({
+      where: status ? { onboardingStatus: status as OnboardingStatus } : undefined,
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true } },
+        payments: { orderBy: { createdAt: 'desc' }, take: 3 },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async adminGetDocumentUrls(creatorId: number) {
+    const profile = await this.prisma.creatorProfile.findUnique({ where: { id: creatorId } });
+    if (!profile) {
+      throw new NotFoundException('Data pendaftar tidak ditemukan.');
+    }
+
+    const ktpUrl = profile.ktpDocKey ? await this.r2.getPresignedReadUrl(profile.ktpDocKey, 300) : null;
+    const supportingUrl = profile.supportingDocKey
+      ? await this.r2.getPresignedReadUrl(profile.supportingDocKey, 300)
+      : null;
+
+    return {
+      creatorId: profile.id,
+      agreementNumber: profile.agreementNumber,
+      agreementHtml: profile.agreementHtml,
+      ktpUrl,
+      supportingUrl,
+      expiresInSeconds: 300,
+    };
+  }
+
+  async adminVerifyDocs(creatorId: number, adminId: number, dto: VerifyDocsDto) {
+    const profile = await this.prisma.creatorProfile.findUnique({
+      where: { id: creatorId },
+      include: { user: true },
+    });
+    if (!profile) {
+      throw new NotFoundException('Data pendaftar tidak ditemukan.');
+    }
+
+    if (dto.approved) {
+      const updated = await this.prisma.creatorProfile.update({
+        where: { id: creatorId },
+        data: {
+          onboardingStatus: OnboardingStatus.APPROVED_FOR_PAYMENT,
+          verifiedDocsBy: adminId,
+          verifiedDocsAt: new Date(),
+          rejectionReason: null,
+        },
+      });
+
+      const amount =
+        profile.roleTarget === Role.kontributor
+          ? 300000
+          : profile.roleTarget === Role.peserta_pelajar
+          ? 100000
+          : 200000;
+
+      await this.mail.sendCreatorDocsApprovedEmail(
+        profile.user.email,
+        profile.fullName || profile.user.name,
+        amount,
+      );
+
+      return { message: 'Dokumen disetujui. User dapat melanjutkan pembayaran.', profile: updated };
+    }
+
+    const reason = dto.reason?.trim() || 'Dokumen kelengkapan belum memenuhi syarat.';
+    const updated = await this.prisma.creatorProfile.update({
+      where: { id: creatorId },
+      data: {
+        onboardingStatus: OnboardingStatus.REJECTED,
+        rejectionReason: reason,
+      },
+    });
+
+    await this.mail.sendCreatorDocsRejectedEmail(
+      profile.user.email,
+      profile.fullName || profile.user.name,
+      reason,
+    );
+
+    return { message: 'Dokumen pendaftar ditolak.', profile: updated };
+  }
+
+  async adminFinalApprove(creatorId: number, adminId: number, dto: VerifyDocsDto) {
+    const profile = await this.prisma.creatorProfile.findUnique({
+      where: { id: creatorId },
+      include: { user: true },
+    });
+    if (!profile) {
+      throw new NotFoundException('Data pendaftar tidak ditemukan.');
+    }
+
+    if (!dto.approved) {
+      const reason = dto.reason?.trim() || 'Formulir lanjutan perlu diperbaiki.';
+      const updated = await this.prisma.creatorProfile.update({
+        where: { id: creatorId },
+        data: {
+          onboardingStatus: OnboardingStatus.PAID_FILLING_FORM,
+          rejectionReason: reason,
+        },
+      });
+      return { message: 'Formulir lanjutan dikembalikan ke user untuk diperbaiki.', profile: updated };
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const savedProfile = await tx.creatorProfile.update({
+        where: { id: creatorId },
+        data: {
+          onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+          finalApprovedBy: adminId,
+          finalApprovedAt: new Date(),
+          rejectionReason: null,
+        },
+      });
+
+      await tx.user.update({
+        where: { id: profile.userId },
+        data: { role: profile.roleTarget },
+      });
+
+      return savedProfile;
+    });
+
+    await this.mail.sendCreatorFinalUnlockedEmail(
+      profile.user.email,
+      profile.fullName || profile.user.name,
+      String(profile.roleTarget),
+    );
+
+    return { message: 'Akun resmi diaktifkan (Unlocked).', profile: updated };
+  }
+
+  async adminListContributorSubmissions() {
+    return this.prisma.filmSubmission.findMany({
+      where: { ownerRole: Role.kontributor },
+      include: {
+        creator: {
+          include: { user: { select: { id: true, name: true, email: true } } },
+        },
+        history: { orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+  }
+
+  async adminReviewSubmission(submissionId: number, adminId: number, dto: ReviewSubmissionDto) {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      include: { creator: { include: { user: true } } },
+    });
+    if (!sub) {
+      throw new NotFoundException('Pengajuan film tidak ditemukan.');
+    }
+
+    const newStatus =
+      dto.action === 'ACCEPT' ? SubmissionStatus.ACCEPTED : SubmissionStatus.REVISION_REQUIRED;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          status: newStatus,
+          revisionNote: dto.action === 'REVISION_REQUIRED' ? dto.note || 'Perlu revisi data film.' : null,
+          reviewedBy: adminId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId,
+          status: newStatus,
+          note: dto.note || (newStatus === SubmissionStatus.ACCEPTED ? 'Film disetujui (ACC).' : 'Diminta revisi.'),
+          actorId: adminId,
+        },
+      });
+
+      return saved;
+    });
+
+    await this.mail.sendSubmissionStatusEmail(
+      sub.creator.user.email,
+      sub.creator.fullName || sub.creator.user.name,
+      sub.title,
+      dto.action === 'ACCEPT' ? 'ACCEPTED' : 'REVISION_REQUIRED',
+      dto.note,
+    );
+
+    return {
+      message:
+        newStatus === SubmissionStatus.ACCEPTED
+          ? 'Film Kontributor berhasil di-ACC.'
+          : 'Film dikembalikan ke Kontributor untuk revisi.',
+      submission: updated,
+    };
+  }
+
+  async adminPublishSubmissionToCatalog(
+    submissionId: number,
+    adminId: number,
+    dto: PublishSubmissionDto,
+  ) {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      include: { creator: true },
+    });
+    if (!sub) {
+      throw new NotFoundException('Pengajuan film tidak ditemukan.');
+    }
+    if (sub.status !== SubmissionStatus.ACCEPTED) {
+      throw new BadRequestException('Hanya film berstatus ACCEPTED yang dapat dipublikasikan.');
+    }
+
+    const now = new Date();
+    const year = now.getFullYear();
+    const isKontributor = sub.ownerRole === Role.kontributor;
+    const sourceType: FilmSourceType = isKontributor
+      ? FilmSourceType.contributor
+      : FilmSourceType.peserta_ffab;
+
+    // Masa tayang: Kontributor Jan-Sep (30 Sep), Peserta Jan-Jul (31 Jul)
+    const publishedStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
+    const publishedEnd = isKontributor
+      ? new Date(Date.UTC(year, 8, 30, 23, 59, 59))
+      : new Date(Date.UTC(year, 6, 31, 23, 59, 59));
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const film = await tx.film.create({
+        data: {
+          title: sub.title,
+          description: sub.synopsis,
+          duration: sub.durationMinutes,
+          release_year: sub.releaseYear || year,
+          poster_url: sub.posterUrl,
+          trailer_url: sub.trailerUrl,
+          video_id: dto.video_id.trim(),
+          coin_price: dto.coin_price ?? 0,
+          production_house: sub.creator.phName || sub.creator.fullName || null,
+          source_type: sourceType,
+          is_published: true,
+          published_start: publishedStart,
+          published_end: publishedEnd,
+        },
+      });
+
+      const updatedSub = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          status: SubmissionStatus.PUBLISHED,
+          publishedFilmId: film.id,
+        },
+      });
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId,
+          status: SubmissionStatus.PUBLISHED,
+          note: `Film resmi tayang di katalog Sinea (ID Film: ${film.id}).`,
+          actorId: adminId,
+        },
+      });
+
+      return { film, submission: updatedSub };
+    });
+
+    return {
+      message: 'Film berhasil dipublikasikan ke katalog utama Sinea.',
+      ...result,
+    };
+  }
+}
+

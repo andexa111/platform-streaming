@@ -23,6 +23,8 @@ import { CategoryModule } from './category/category.module';
 import { MailModule } from './mail/mail.module';
 import { HomeSectionModule } from './home-section/home-section.module';
 import { BannerAdModule } from './banner-ad/banner-ad.module';
+import { CreatorModule } from './creator/creator.module';
+import { CuratorModule } from './curator/curator.module';
 
 @Module({
   imports: [
@@ -50,6 +52,8 @@ import { BannerAdModule } from './banner-ad/banner-ad.module';
     MailModule,
     HomeSectionModule,
     BannerAdModule,
+    CreatorModule,
+    CuratorModule,
   ],
   controllers: [AppController],
   providers: [AppService],

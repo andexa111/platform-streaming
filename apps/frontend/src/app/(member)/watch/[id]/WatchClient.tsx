@@ -353,19 +353,6 @@ export default function WatchClient({ movieId }: { movieId: number }) {
             <span className="text-brand line-clamp-1">{movie.title}</span>
           </div>
         </div>
-
-        {/* User Coins Status */}
-        {isAuthenticated && (
-          <Link
-            href="/coins"
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand/10 border border-brand/30 text-brand hover:bg-brand/20 text-xs font-bold transition-all shadow-sm"
-          >
-            <div className="relative w-5 h-5 flex-shrink-0 scale-125">
-              <Image src="/coin 1.png" alt="Koin" fill className="object-contain drop-shadow-md" sizes="20px" />
-            </div>
-            <span className="tabular-nums">{user?.coins ?? 0} Koin</span>
-          </Link>
-        )}
       </div>
 
       <div className="max-w-[1600px] mx-auto px-6 mt-6 grid grid-cols-1 xl:grid-cols-4 gap-8">
@@ -392,6 +379,7 @@ export default function WatchClient({ movieId }: { movieId: number }) {
               <Player
                 variant="movie"
                 title={movie.title}
+                sourceType={movie.source_type}
                 src={streamUrl}
                 poster={movie.id === 0 ? movie.poster_url : (movie.poster_url ? getMediaUrl(movie.poster_url) : "")}
                 className="w-full h-full"

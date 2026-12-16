@@ -4,6 +4,7 @@ import React, { useEffect, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import AuthLayout from "@/components/layout/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/Icon";
@@ -35,8 +36,34 @@ function CallbackContent() {
         const res = await api.get("/auth/profile", {
           headers: { Authorization: `Bearer ${token}` },
         });
-        setAuth(res.data, token);
+        const profile = res.data;
+        setAuth(profile, token);
         setState("success");
+
+        const role = profile?.role;
+        if (role === "kontributor" || role === "peserta_umum" || role === "peserta_pelajar" || role === "kurator") {
+          usePortalAuthStore.getState().setPortalAuth(
+            {
+              id: profile.id,
+              name: profile.name,
+              email: profile.email,
+              role,
+              status: "waiting_payment",
+              submissionQuota: role === "kontributor" ? 2 : 1,
+              usedQuota: 0,
+            },
+            token
+          );
+          const dest =
+            role === "kontributor"
+              ? "/kontributor/dashboard"
+              : role === "kurator"
+              ? "/kurator/dashboard"
+              : "/peserta/dashboard";
+          window.location.replace(dest);
+          return;
+        }
+
         window.location.replace("/home");
       } catch {
         setState("error");

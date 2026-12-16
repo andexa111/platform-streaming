@@ -304,7 +304,7 @@ export function FilmFormWizard({
     }));
   };
 
-  const saveFilmToStorage = (asDraft: boolean) => {
+  const saveFilmToStorage = async (asDraft: boolean) => {
     const selectedGenres = form.genres.length > 0 ? form.genres : ["Drama"];
 
     const finalStatus: MyFilmItem["status"] = mode === "submit" && !asDraft ? "Sudah Disubmit" : asDraft ? "Draft" : completeness >= 90 ? "Lengkap" : "Draft";
@@ -334,6 +334,30 @@ export function FilmFormWizard({
       window.localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {
       // Ignore storage errors
+    }
+
+    if (mode === "my-film" && newItem.driveUrl) {
+      try {
+        const isNumericId = /^\d+$/.test(String(newItem.id));
+        const payload = {
+          title: newItem.title,
+          synopsis: newItem.synopsis,
+          durationMinutes: newItem.durationMinutes,
+          genre: newItem.genre,
+          releaseYear: newItem.year,
+          gdriveUrl: newItem.driveUrl,
+        };
+        if (isNumericId) {
+          await api.patch(`/creator/my-films/${newItem.id}`, payload);
+        } else {
+          const saved = await api.post("/creator/my-films", payload);
+          if (saved.data?.id) {
+            newItem.id = String(saved.data.id);
+          }
+        }
+      } catch {
+        // Fallback silently if in preview/offline mode
+      }
     }
 
     if (asDraft) {

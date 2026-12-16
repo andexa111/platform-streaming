@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/api";
 import {
   LockOpen,
   Lock,
@@ -80,12 +81,48 @@ const STATUS_BADGE_MAP: Record<
 };
 
 export default function KontributorDashboardPage() {
-  const { user, previewStatus } = usePortalAuthStore();
+  const { user, previewStatus, updatePortalUser } = usePortalAuthStore();
   const [showTambahKuota, setShowTambahKuota] = useState(false);
   const [extraQuota, setExtraQuota] = useState(0);
+  const [submissions, setSubmissions] = useState<SubmissionRow[]>(MOCK_SUBMISSIONS);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
-  const paginatedSubmissions = MOCK_SUBMISSIONS.slice(
+
+  useEffect(() => {
+    Promise.all([
+      api.get("/creator/profile").catch(() => null),
+      api.get("/creator/submissions/history").catch(() => null),
+    ]).then(([profRes, histRes]) => {
+      if (profRes?.data) {
+        updatePortalUser({
+          status: "unlocked",
+          submissionQuota: profRes.data.totalQuota ?? 2,
+          usedQuota: profRes.data.usedQuota ?? 0,
+        });
+      }
+      if (histRes?.data && Array.isArray(histRes.data)) {
+        const mapped: SubmissionRow[] = histRes.data.map((s: any) => ({
+          id: String(s.id),
+          title: s.title,
+          date: new Date(s.submittedAt).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          status:
+            s.status === "ACCEPTED" || s.status === "PUBLISHED"
+              ? "Diterima"
+              : s.status === "REVISION_REQUIRED"
+              ? "Revisi"
+              : "Submitted",
+          actionLabel: s.status === "REVISION_REQUIRED" ? "Perbaiki" : "Lihat Detail",
+        }));
+        setSubmissions(mapped);
+      }
+    });
+  }, []);
+
+  const paginatedSubmissions = submissions.slice(
     (page - 1) * PAGE_SIZE,
     page * PAGE_SIZE
   );
@@ -361,7 +398,7 @@ export default function KontributorDashboardPage() {
           <div className="mt-4 -mx-6 -mb-6 rounded-b-3xl overflow-hidden">
             <TablePagination
               currentPage={page}
-              totalItems={MOCK_SUBMISSIONS.length}
+              totalItems={submissions.length}
               pageSize={PAGE_SIZE}
               onPageChange={setPage}
               accent="brand"

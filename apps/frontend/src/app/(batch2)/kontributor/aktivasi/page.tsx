@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Script from "next/script";
 import Link from "next/link";
+import { api } from "@/lib/api";
+import {
+  MIDTRANS_CLIENT_KEY,
+  MIDTRANS_SNAP_SCRIPT_URL,
+  triggerCreatorMidtransCheckout,
+} from "@/lib/midtrans-snap";
 import {
   AlertCircle,
   ArrowLeft,
@@ -54,9 +61,44 @@ export default function KontributorAktivasiPage() {
     useState<FormPreviewState>("filled");
 
   // Form fields (KTP Kontributor)
-  const [nama, setNama] = useState("Dimas Pratama");
-  const [whatsapp, setWhatsapp] = useState("081234567890");
+  const [nama, setNama] = useState(user?.name || "Dimas Pratama");
+  const [whatsapp, setWhatsapp] = useState(user?.phone || "081234567890");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [docName, setDocName] = useState("ktp_dimas_pratama.jpg");
+  const [submittingApi, setSubmittingApi] = useState(false);
+
+  useEffect(() => {
+    api
+      .get("/onboarding/status")
+      .then((res) => {
+        const d = res.data;
+        if (!d?.started) return;
+        if (d.fullName) setNama(d.fullName);
+        if (d.phone) setWhatsapp(d.phone);
+        if (d.onboardingStatus === "PENDING_DOCS") {
+          setStep(1);
+          setVerifikasiState("waiting");
+        } else if (d.onboardingStatus === "REJECTED") {
+          setStep(1);
+          setVerifikasiState("rejected");
+        } else if (d.onboardingStatus === "APPROVED_FOR_PAYMENT") {
+          setVerifikasiState("verified");
+          setStep(2);
+        } else if (
+          d.onboardingStatus === "PAID_FILLING_FORM" ||
+          d.onboardingStatus === "PENDING_FINAL_ACC"
+        ) {
+          setVerifikasiState("verified");
+          setPaymentStatus("paid");
+          setStep(2);
+        } else if (d.onboardingStatus === "ACTIVE_UNLOCKED") {
+          updatePortalUser({ status: "unlocked" });
+        }
+      })
+      .catch(() => {
+        // fallback to local preview state if not authenticated
+      });
+  }, []);
   const [docSize, setDocSize] = useState("1,4 MB");
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -171,6 +213,7 @@ export default function KontributorAktivasiPage() {
         ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
         : `${Math.max(1, Math.round(file.size / 1024))} KB`;
 
+    setSelectedFile(file);
     setDocName(file.name);
     setDocSize(sizeText);
     setFormPreviewState("uploading");
@@ -189,7 +232,7 @@ export default function KontributorAktivasiPage() {
     }, 300);
   };
 
-  const handleSubmitVerification = (e: React.FormEvent) => {
+  const handleSubmitVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     const errors: typeof fieldErrors = {};
     if (!nama.trim()) {
@@ -212,11 +255,29 @@ export default function KontributorAktivasiPage() {
     }
 
     setFieldErrors({});
+    setSubmittingApi(true);
+    try {
+      await api.post("/onboarding/profile", {
+        fullName: nama.trim(),
+        phone: whatsapp.trim(),
+        roleTarget: "kontributor",
+      });
+      await api.post("/onboarding/accept-tos", { agreed: true });
+      if (selectedFile) {
+        const fd = new FormData();
+        fd.append("ktp", selectedFile);
+        await api.post("/onboarding/upload-documents", fd);
+      }
+    } catch {
+      // Allow UI preview state transition even in offline/demo mode
+    } finally {
+      setSubmittingApi(false);
+    }
     setVerifikasiState("waiting");
     updatePortalUser({ status: "locked" });
   };
 
-  const handlePayWithMidtrans = () => {
+  const handlePayWithMidtrans = async () => {
     if (!allPaymentDocsRead || !agreedToPayment) return;
     upsertTransaction({
       id: `tx-${INVOICE_NO}`,
@@ -230,6 +291,17 @@ export default function KontributorAktivasiPage() {
       paymentMethod: "Midtrans (VA / QRIS / E-Wallet)",
       createdAt: formatNowWib(),
     });
+
+    try {
+      const opened = await triggerCreatorMidtransCheckout({
+        onSuccess: () => handleSimulateMidtransResult("paid"),
+        onPending: () => handleSimulateMidtransResult("pending"),
+        onError: () => handleSimulateMidtransResult("failed"),
+      });
+      if (opened) return;
+    } catch {
+      // Fallback to preview modal if unauthenticated or gateway unavailable
+    }
     setMidtransModalOpen(true);
   };
 
@@ -301,6 +373,11 @@ export default function KontributorAktivasiPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <Script
+        src={MIDTRANS_SNAP_SCRIPT_URL}
+        data-client-key={MIDTRANS_CLIENT_KEY}
+        strategy="lazyOnload"
+      />
       {/* Top Bar Back Link + Page Title */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -17,6 +17,10 @@ enum Role {
   subscriber
   admin
   superadmin
+  kontributor
+  peserta_umum
+  peserta_pelajar
+  kurator
 }
 
 enum SubStatus {
@@ -51,8 +55,11 @@ model User {
   coinPayments   CoinPayment[]
   filmAccesses   UserFilmAccess[]
   tokens         EmailToken[]
-  filmViews      FilmView[]
-  watchHistories WatchHistory[]
+  filmViews         FilmView[]
+  watchHistories    WatchHistory[]
+  creatorProfile    CreatorProfile?
+  filmLikes         FilmLike[]
+  curatorAssessments CuratorAssessment[]
 
   @@map("users")
 }
@@ -80,6 +87,7 @@ model Film {
   published_end         DateTime?
   production_house      String?
   production_house_logo String?
+  source_type           FilmSourceType @default(sinea)
   createdAt             DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -93,6 +101,7 @@ model Film {
   watchHistories WatchHistory[]
   featuredFilms  FeaturedFilm[]
   userAccesses   UserFilmAccess[]
+  likes          FilmLike[]
 
   @@map("films")
 }
@@ -396,6 +405,188 @@ model UserFilmAccess {
 
   @@unique([userId, filmId])
   @@map("user_film_accesses")
+}
+
+// ==================== BATCH 2: LIKES, CREATOR ONBOARDING, SUBMISSIONS & CURATION ====================
+
+enum OnboardingStatus {
+  STEP_PROFILE
+  STEP_AGREEMENT
+  PENDING_DOCS
+  APPROVED_FOR_PAYMENT
+  PAID_FILLING_FORM
+  PENDING_FINAL_ACC
+  ACTIVE_UNLOCKED
+  REJECTED
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  REVISION_REQUIRED
+  ACCEPTED
+  PUBLISHED
+  REJECTED
+}
+
+enum FilmSourceType {
+  sinea
+  contributor
+  peserta_ffab
+}
+
+enum CuratorPredicate {
+  kurang_baik
+  cukup
+  baik
+  baik_sekali
+}
+
+model FilmLike {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  filmId    Int
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  film Film @relation(fields: [filmId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, filmId])
+  @@map("film_likes")
+}
+
+model CreatorProfile {
+  id               Int              @id @default(autoincrement())
+  userId           Int              @unique
+  roleTarget       Role
+  fullName         String?
+  phone            String?
+  phName           String?
+  schoolName       String?
+  tosAcceptedAt    DateTime?
+  agreementNumber  String?          @unique
+  agreementHtml    String?          @db.Text
+  ktpDocKey        String?
+  supportingDocKey String?
+  onboardingStatus OnboardingStatus @default(STEP_PROFILE)
+  rejectionReason  String?          @db.Text
+  extraFormData    Json?
+  submissionQuota  Int              @default(1)
+  extraSlots       Int              @default(0)
+  verifiedDocsBy   Int?
+  verifiedDocsAt   DateTime?
+  finalApprovedBy  Int?
+  finalApprovedAt  DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments    RegistrationPayment[]
+  myFilms     MyFilm[]
+  submissions FilmSubmission[]
+
+  @@map("creator_profiles")
+}
+
+model RegistrationPayment {
+  id          Int           @id @default(autoincrement())
+  order_id    String        @unique
+  creatorId   Int
+  userId      Int
+  paymentType String        @default("registration") // registration | extra_slot
+  slotsAdded  Int           @default(0)
+  amount      Int
+  status      PaymentStatus @default(pending)
+  snapToken   String?
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  creator CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+
+  @@map("registration_payments")
+}
+
+model MyFilm {
+  id              Int      @id @default(autoincrement())
+  creatorId       Int
+  title           String
+  synopsis        String?  @db.Text
+  durationMinutes Int?
+  genre           String?
+  releaseYear     Int?
+  posterUrl       String?
+  trailerUrl      String?
+  gdriveUrl       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  creator     CreatorProfile   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  submissions FilmSubmission[]
+
+  @@map("my_films")
+}
+
+model FilmSubmission {
+  id                Int              @id @default(autoincrement())
+  creatorId         Int
+  myFilmId          Int?
+  ownerRole         Role
+  title             String
+  synopsis          String?          @db.Text
+  durationMinutes   Int?
+  genre             String?
+  releaseYear       Int?
+  posterUrl         String?
+  trailerUrl        String?
+  gdriveUrl         String
+  status            SubmissionStatus @default(SUBMITTED)
+  revisionNote      String?          @db.Text
+  reviewedBy        Int?
+  reviewedAt        DateTime?
+  publishedFilmId   Int?
+  totalCuratorScore Int              @default(0)
+  curatorCount      Int              @default(0)
+  submittedAt       DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  creator     CreatorProfile      @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  myFilm      MyFilm?             @relation(fields: [myFilmId], references: [id], onDelete: SetNull)
+  history     SubmissionHistory[]
+  assessments CuratorAssessment[]
+
+  @@map("film_submissions")
+}
+
+model SubmissionHistory {
+  id           Int              @id @default(autoincrement())
+  submissionId Int
+  status       SubmissionStatus
+  note         String?          @db.Text
+  actorId      Int?
+  createdAt    DateTime         @default(now())
+
+  submission FilmSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("submission_histories")
+}
+
+model CuratorAssessment {
+  id           Int              @id @default(autoincrement())
+  submissionId Int
+  curatorId    Int
+  predicate    CuratorPredicate
+  score        Int
+  notes        String?          @db.Text
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  submission FilmSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  curator    User           @relation(fields: [curatorId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, curatorId])
+  @@map("curator_assessments")
 }
 
 

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/api";
 import { TablePagination } from "@/components/portal/TablePagination";
 import {
   AlertTriangle,
@@ -116,9 +117,34 @@ export default function PesertaMyFilmPage() {
       }
     } catch {
       // Ignore storage errors and keep initial films
-    } finally {
-      setHydrated(true);
     }
+    api
+      .get("/creator/my-films")
+      .then((res) => {
+        if (Array.isArray(res.data)) {
+          const mapped: MyFilmItem[] = res.data.map((item: any) => ({
+            id: String(item.id),
+            title: item.title,
+            genre: item.genre || "Fiksi",
+            genres: item.genre ? [item.genre] : ["Fiksi"],
+            year: item.releaseYear || 2026,
+            durationMinutes: item.durationMinutes || 15,
+            completeness: 100,
+            status: item.status === "SUBMITTED" ? "Sudah Disubmit" : "Lengkap",
+            language: "Indonesia",
+            synopsis: item.synopsis || "",
+            driveUrl: item.gdriveUrl,
+            updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
+          }));
+          setFilms(mapped);
+        }
+      })
+      .catch(() => {
+        // fallback to localStorage preview
+      })
+      .finally(() => {
+        setHydrated(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -161,8 +187,15 @@ export default function PesertaMyFilmPage() {
     safePage * PAGE_SIZE
   );
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!filmToDelete) return;
+    if (/^\d+$/.test(String(filmToDelete.id))) {
+      try {
+        await api.delete(`/creator/my-films/${filmToDelete.id}`);
+      } catch {
+        // ignore if offline
+      }
+    }
     const next = films.filter((f) => f.id !== filmToDelete.id);
     persistFilms(next);
     setFilmToDelete(null);

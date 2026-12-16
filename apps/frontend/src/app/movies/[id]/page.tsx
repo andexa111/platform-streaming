@@ -100,10 +100,14 @@ export default function MovieDetailPage() {
     const accessPromise = (isAuthenticated && !isMock && !isNaN(movieId))
       ? api.get(`/films/${movieId}/access`).catch(() => ({ data: { has_access: false } }))
       : Promise.resolve({ data: { has_access: false } });
+    const likePromise = (isAuthenticated && !isMock && !isNaN(movieId))
+      ? api.get(`/films/${movieId}/like-status`).catch(() => ({ data: { liked: false } }))
+      : Promise.resolve({ data: { liked: false } });
 
-    Promise.all([fetchPromise, relatedPromise, accessPromise])
-      .then(([movieRes, relatedRes, accessRes]) => {
+    Promise.all([fetchPromise, relatedPromise, accessPromise, likePromise])
+      .then(([movieRes, relatedRes, accessRes, likeRes]) => {
         setMovie(movieRes.data);
+        setIsLiked(!!likeRes.data?.liked);
 
         if (accessRes.data?.has_access) {
           setHasBackendAccess(true);
@@ -152,13 +156,22 @@ export default function MovieDetailPage() {
       setShowAuthModal(true);
       return;
     }
-    // If already unlocked, go directly to watch
-    if (filmUnlocked) {
-      router.push(`/watch/${movieId}`);
+    router.push(`/watch/${movieId}`);
+  };
+
+  const handleToggleLike = async () => {
+    if (!isAuthenticated) {
+      setShowAuthModal(true);
       return;
     }
-    // Show purchase modal
-    setShowPurchaseModal(true);
+    const prev = isLiked;
+    setIsLiked(!prev);
+    try {
+      const res = await api.post(`/films/${movieId}/like`);
+      setIsLiked(!!res.data?.liked);
+    } catch {
+      setIsLiked(prev);
+    }
   };
 
   const handleWatchTrailer = () => {
@@ -563,7 +576,7 @@ export default function MovieDetailPage() {
                 <div className="flex items-center gap-1.5 md:gap-3">
                   {/* Fitur Like (Tanpa Angka Counter) */}
                   <button
-                    onClick={() => setIsLiked(!isLiked)}
+                    onClick={handleToggleLike}
                     className={cn(
                       "flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 py-2 md:py-2.5 rounded-xl font-bold text-[10px] md:text-sm transition-all duration-300 border active:scale-95 whitespace-nowrap",
                       isLiked ? "bg-rose-500/15 border-rose-500/30 text-rose-500 dark:text-rose-400 hover:bg-rose-500/25" : "bg-background/60 border-border text-muted-foreground hover:text-foreground hover:bg-background",
@@ -572,33 +585,6 @@ export default function MovieDetailPage() {
                     <Icon name="heart" className={cn("w-3.5 h-3.5 md:w-5 md:h-5 transition-transform duration-300", isLiked && "fill-current scale-110 text-rose-500")} />
                     <span>{isLiked ? "Menyukai" : "Suka"}</span>
                   </button>
-
-                  {/* Informasi Masa Aktif Akses Film / Harga Film dalam Coin */}
-                  {filmUnlocked ? (
-                    (() => {
-                      const purchasedAt = useCoinStore.getState().getPurchasedAt(String(movieId));
-                      const remaining = getFilmRemainingTime(purchasedAt);
-                      return (
-                        <div className="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 py-2 md:py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold text-[10px] md:text-sm shadow-sm overflow-hidden whitespace-nowrap">
-                          <Icon name="clock" className="w-3.5 h-3.5 md:w-4 md:h-4 text-emerald-500" />
-                          <span className="font-extrabold">{remaining.text}</span>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <button
-                      onClick={() => {
-                        setShowPurchaseModal(true);
-                      }}
-                      className="flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 py-2 md:py-2.5 rounded-xl bg-brand/10 border border-brand/20 text-brand font-bold text-[10px] md:text-sm shadow-sm overflow-hidden whitespace-nowrap hover:bg-brand/20 transition-all active:scale-95 cursor-pointer"
-                    >
-                      <div className="relative w-5 h-5 flex-shrink-0">
-                        <Image src="/coin 1.png" alt="Koin" fill className="object-contain drop-shadow-md scale-[2.5]" sizes="40px" />
-                      </div>
-                      <span className="text-muted-foreground font-normal text-[10px] md:text-xs hidden sm:inline">Harga:</span>
-                      <span className="font-extrabold text-brand">{filmPrice} Coin</span>
-                    </button>
-                  )}
                 </div>
 
                 {/* Tombol Reporting Bug (Warna Merah ternotice) */}

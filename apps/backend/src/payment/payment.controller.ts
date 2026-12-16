@@ -53,6 +53,27 @@ export class PaymentController {
     return this.paymentService.createTransaction(userId, planId);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Post('creator-checkout')
+  async creatorCheckout(@Req() req: any) {
+    const userId = req.user.sub || req.user.id;
+    return this.paymentService.createCreatorRegistrationTransaction(userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('creator-extra-slot')
+  async creatorExtraSlot(@Req() req: any, @Body('slots') slots?: number) {
+    const userId = req.user.sub || req.user.id;
+    return this.paymentService.createExtraSlotTransaction(userId, slots);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('verify-creator-payment')
+  async verifyCreatorPayment(@Req() req: any, @Body('orderId') orderId: string) {
+    const userId = req.user.sub || req.user.id;
+    return this.paymentService.verifyCreatorPayment(userId, orderId);
+  }
+
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   async handleWebhook(@Body() payload: any) {
