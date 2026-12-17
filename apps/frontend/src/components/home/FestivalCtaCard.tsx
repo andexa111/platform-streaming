@@ -31,22 +31,25 @@ export function FestivalCtaCard() {
 
   const desktopSrc = config.desktop || DEFAULT_FESTIVAL_BANNER.desktop;
   const mobileSrc = config.mobile || desktopSrc;
+  const hasBannerImage = Boolean(desktopSrc || mobileSrc);
 
   return (
     <section className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 pb-8 md:pb-12">
-      <div className="relative overflow-hidden rounded-2xl md:rounded-[2rem] border border-border bg-card shadow-xl aspect-[5/2] sm:aspect-[6/1]">
+      <div className="relative overflow-hidden rounded-2xl md:rounded-[2rem] border border-border/70 bg-black/60 shadow-xl aspect-[5/2] sm:aspect-[6/1]">
         {/* Rasio 5:2 di mobile (<640px) dan 6:1 di layar >=640px */}
-        <picture className="block w-full h-full">
-          <source media="(min-width: 640px)" srcSet={desktopSrc} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={mobileSrc}
-            alt="Banner Festival Film dan Kontributor SINEA"
-            loading="lazy"
-            decoding="async"
-            className="block w-full h-full object-cover select-none"
-          />
-        </picture>
+        {hasBannerImage && (
+          <picture className="block w-full h-full">
+            <source media="(min-width: 640px)" srcSet={desktopSrc} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={mobileSrc}
+              alt="Banner Festival Film dan Kontributor SINEA"
+              loading="lazy"
+              decoding="async"
+              className="block w-full h-full object-cover select-none"
+            />
+          </picture>
+        )}
 
         {/* Satu-satunya komponen di atas banner: tombol CTA di pojok kanan bawah */}
         <div className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 md:bottom-5 md:right-5 z-10">

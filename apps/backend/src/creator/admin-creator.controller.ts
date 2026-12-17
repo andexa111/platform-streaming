@@ -23,16 +23,19 @@ export class AdminCreatorController {
   constructor(private readonly portalService: CreatorPortalService) {}
 
   @Get('registrations')
+  @Roles('kurator', 'admin', 'superadmin')
   listRegistrations(@Query('status') status?: string) {
     return this.portalService.adminListRegistrations(status);
   }
 
   @Get('registrations/:id/documents')
+  @Roles('kurator', 'admin', 'superadmin')
   getDocumentUrls(@Param('id', ParseIntPipe) id: number) {
     return this.portalService.adminGetDocumentUrls(id);
   }
 
   @Patch('registrations/:id/verify-docs')
+  @Roles('kurator', 'admin', 'superadmin')
   verifyDocs(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: any,

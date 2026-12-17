@@ -20,6 +20,7 @@ import {
   type KontributorVerifyStatus,
 } from "@/lib/admin-kontributor-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 const STATUS_META: Record<
   KontributorVerifyStatus,
@@ -59,7 +60,50 @@ export default function AdminVerifikasiKontributorPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    setItems(loadKontributorRegistrations());
+    api
+      .get("/admin/creator/registrations")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const kontributorRows: KontributorRegistrationItem[] = res.data
+          .filter((r: any) => r.roleTarget === "kontributor")
+          .map((r: any) => {
+            const status: KontributorVerifyStatus =
+              r.onboardingStatus === "REJECTED"
+                ? "rejected"
+                : r.onboardingStatus === "APPROVED_FOR_PAYMENT" ||
+                  r.onboardingStatus === "PAID_FILLING_FORM" ||
+                  r.onboardingStatus === "PENDING_FINAL_ACC" ||
+                  r.onboardingStatus === "ACTIVE_UNLOCKED"
+                ? "approved"
+                : "pending";
+            return {
+              id: String(r.id),
+              code: `KTR-${new Date(r.createdAt || Date.now()).getFullYear()}-${String(r.id).padStart(3, "0")}`,
+              fullName: r.fullName || r.user?.name || "Kontributor",
+              email: r.user?.email || "-",
+              whatsapp: r.phone || "-",
+              ktpFileName: r.ktpDocKey ? String(r.ktpDocKey).split("/").pop() || "KTP_Kontributor" : "Belum diunggah",
+              ktpPreviewUrl: "/banners/desktop.png",
+              submittedAt: new Date(r.updatedAt || r.createdAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+              status,
+              rejectionNote: r.rejectionReason || undefined,
+            };
+          });
+        if (kontributorRows.length > 0) {
+          setItems(kontributorRows);
+          return;
+        }
+        setItems(loadKontributorRegistrations());
+      })
+      .catch(() => {
+        setItems(loadKontributorRegistrations());
+      });
   }, []);
 
   useEffect(() => {
@@ -110,11 +154,22 @@ export default function AdminVerifikasiKontributorPage() {
     safePage * pageSize
   );
 
-  const openModal = (item: KontributorRegistrationItem) => {
+  const openModal = async (item: KontributorRegistrationItem) => {
     setSelectedItem(item);
     setKtpLightboxOpen(false);
     setShowRejectBox(false);
     setRejectionNote(item.rejectionNote || "");
+    if (/^\d+$/.test(item.id)) {
+      try {
+        const res = await api.get(`/admin/creator/registrations/${item.id}/documents`);
+        const url = res.data?.ktpUrl || res.data?.supportingUrl;
+        if (url) {
+          setSelectedItem((prev) => (prev && prev.id === item.id ? { ...prev, ktpPreviewUrl: url } : prev));
+        }
+      } catch {
+        // Keep fallback preview URL
+      }
+    }
   };
 
   const closeModal = () => {
@@ -133,7 +188,16 @@ export default function AdminVerifikasiKontributorPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleApprove = (target: KontributorRegistrationItem) => {
+  const handleApprove = async (target: KontributorRegistrationItem) => {
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: true,
+        });
+      } catch {
+        // Fallback to local state in preview mode
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {
@@ -152,8 +216,18 @@ export default function AdminVerifikasiKontributorPage() {
     closeModal();
   };
 
-  const handleReject = (target: KontributorRegistrationItem) => {
+  const handleReject = async (target: KontributorRegistrationItem) => {
     if (!rejectionNote.trim()) return;
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: false,
+          reason: rejectionNote.trim(),
+        });
+      } catch {
+        // Fallback to local state in preview mode
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {

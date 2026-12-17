@@ -15,6 +15,7 @@ import {
   type PesertaTrack,
 } from "@/lib/kurator-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 type RatingFilter = "all" | "unrated" | "rated" | "complete";
 
@@ -32,7 +33,60 @@ export default function KuratorKurasiFilmPage() {
       setActiveKuratorId(getActiveKuratorId());
       setFilms(loadKuratorFilms());
     };
-    sync();
+
+    api
+      .get("/curator/submissions")
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) {
+          sync();
+          return;
+        }
+        const activeId = getActiveKuratorId();
+        setActiveKuratorId(activeId);
+        const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
+          const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
+          return {
+            id: String(s.id),
+            code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
+            actors: [],
+            pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
+            pesertaWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl || "/banners/desktop.png",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            gdriveLink: s.gdriveUrl || "",
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            ratings: assessments.map((a: any, idx: number) => ({
+              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
+              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
+              note: a.notes || "",
+              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
+            })),
+            finalDecision:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED" ? "lolos" : "pending",
+          };
+        });
+        setFilms(mapped);
+      })
+      .catch(() => {
+        sync();
+      });
+
     window.addEventListener(KURATOR_STATE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {

@@ -17,6 +17,7 @@ import {
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -51,7 +52,52 @@ export default function AdminVerifikasiFilmPage() {
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
-    setItems(loadKontributorFilms());
+    api
+      .get("/admin/creator/submissions")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: KontributorFilmReviewItem[] = res.data.map((s: any) => ({
+            id: String(s.id),
+            code: `SUB-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || "-",
+            actors: [],
+            kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
+            kontributorWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl || "/banners/desktop.png",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            gdriveLink: s.gdriveUrl || "",
+            agreementAccepted: true,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            status:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED"
+                ? "diterima"
+                : s.status === "REVISION_REQUIRED"
+                ? "revisi"
+                : "submitted",
+            revisionNote: s.revisionNote || undefined,
+          }));
+          setItems(mapped);
+          return;
+        }
+        setItems(loadKontributorFilms());
+      })
+      .catch(() => {
+        setItems(loadKontributorFilms());
+      });
   }, []);
 
   const stats = useMemo(

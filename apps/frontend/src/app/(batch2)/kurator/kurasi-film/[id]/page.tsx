@@ -26,6 +26,7 @@ import {
   saveKuratorFilms,
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
+import { api } from "@/lib/api";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
@@ -57,7 +58,70 @@ export default function KuratorFilmDetailPage() {
       setNote(myExisting?.note || "");
       setLoaded(true);
     };
-    sync();
+
+    api
+      .get("/curator/submissions")
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) {
+          sync();
+          return;
+        }
+        const activeId = getActiveKuratorId();
+        const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
+          const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
+          return {
+            id: String(s.id),
+            code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
+            actors: [],
+            pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
+            pesertaWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl || "/banners/desktop.png",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            gdriveLink: s.gdriveUrl || "",
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            ratings: assessments.map((a: any, idx: number) => ({
+              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
+              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
+              note: a.notes || "",
+              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
+            })),
+            finalDecision:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED" ? "lolos" : "pending",
+          };
+        });
+        const foundApi = mapped.find((item) => item.id === filmId);
+        if (foundApi) {
+          setActiveKuratorId(activeId);
+          setAllFilms(mapped);
+          setFilm(foundApi);
+          const myExisting = foundApi.ratings.find((r) => r.kuratorId === activeId);
+          setSelectedStars(myExisting?.stars || 0);
+          setNote(myExisting?.note || "");
+          setLoaded(true);
+          return;
+        }
+        sync();
+      })
+      .catch(() => {
+        sync();
+      });
+
     window.addEventListener(KURATOR_STATE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -88,9 +152,29 @@ export default function KuratorFilmDetailPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleSaveRating = (e: React.FormEvent) => {
+  const handleSaveRating = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!film || selectedStars < 1 || selectedStars > 5) return;
+
+    if (/^\d+$/.test(film.id)) {
+      const predicate =
+        selectedStars >= 5
+          ? "baik_sekali"
+          : selectedStars === 4
+            ? "baik"
+            : selectedStars === 3
+              ? "cukup"
+              : "kurang_baik";
+      try {
+        await api.post(`/curator/submissions/${film.id}/assess`, {
+          predicate,
+          score: selectedStars * 20,
+          notes: note.trim() || undefined,
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
 
     const newRating = {
       kuratorId: activeKuratorId,
@@ -409,11 +493,10 @@ export default function KuratorFilmDetailPage() {
                       className="flex-1 min-h-[48px] rounded-xl border border-border bg-card hover:border-amber-400 flex flex-col items-center justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
                     >
                       <Star
-                        className={`w-5 h-5 transition-colors ${
-                          isFilled
+                        className={`w-5 h-5 transition-colors ${isFilled
                             ? "fill-amber-500 text-amber-500"
                             : "text-muted-foreground/40"
-                        }`}
+                          }`}
                         aria-hidden="true"
                       />
                       <span className="text-[11px] font-bold text-foreground tabular-nums">
@@ -538,11 +621,10 @@ export default function KuratorFilmDetailPage() {
                 <button
                   type="button"
                   onClick={handleToggleFinalDecision}
-                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-                    film.finalDecision === "lolos"
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${film.finalDecision === "lolos"
                       ? "border border-border bg-background hover:bg-muted text-foreground focus-visible:ring-peserta"
                       : "bg-emerald-600 hover:bg-emerald-700 text-white focus-visible:ring-emerald-600"
-                  }`}
+                    }`}
                 >
                   {film.finalDecision === "lolos"
                     ? "Batalkan Status Lolos"

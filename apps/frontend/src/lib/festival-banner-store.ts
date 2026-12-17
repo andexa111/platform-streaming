@@ -12,7 +12,7 @@ export const FESTIVAL_BANNER_CTA_HREF = "/deskripsi";
 
 export const DEFAULT_FESTIVAL_BANNER: FestivalBannerConfig = {
   enabled: true,
-  desktop: "/banners/desktop.png",
+  desktop: "",
   mobile: "",
   ctaText: "Pelajari & Daftar",
 };

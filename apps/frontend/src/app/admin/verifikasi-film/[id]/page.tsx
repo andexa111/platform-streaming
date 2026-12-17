@@ -21,6 +21,7 @@ import {
   type AdminFilmReviewStatus,
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
+import { api } from "@/lib/api";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -64,12 +65,68 @@ export default function AdminVerifikasiFilmDetailPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    const list = loadKontributorFilms();
-    setAllItems(list);
-    const found = list.find((item) => item.id === filmId) || null;
-    setFilm(found);
-    setRevisionNote(found?.revisionNote || "");
-    setLoaded(true);
+    api
+      .get("/admin/creator/submissions")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: KontributorFilmReviewItem[] = res.data.map((s: any) => ({
+            id: String(s.id),
+            code: `SUB-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || "-",
+            actors: [],
+            kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
+            kontributorWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl || "/banners/desktop.png",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            gdriveLink: s.gdriveUrl || "",
+            agreementAccepted: true,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            status:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED"
+                ? "diterima"
+                : s.status === "REVISION_REQUIRED"
+                ? "revisi"
+                : "submitted",
+            revisionNote: s.revisionNote || undefined,
+          }));
+          const foundApi = mapped.find((item) => item.id === filmId);
+          if (foundApi) {
+            setAllItems(mapped);
+            setFilm(foundApi);
+            setRevisionNote(foundApi.revisionNote || "");
+            setLoaded(true);
+            return;
+          }
+        }
+        const list = loadKontributorFilms();
+        setAllItems(list);
+        const found = list.find((item) => item.id === filmId) || null;
+        setFilm(found);
+        setRevisionNote(found?.revisionNote || "");
+        setLoaded(true);
+      })
+      .catch(() => {
+        const list = loadKontributorFilms();
+        setAllItems(list);
+        const found = list.find((item) => item.id === filmId) || null;
+        setFilm(found);
+        setRevisionNote(found?.revisionNote || "");
+        setLoaded(true);
+      });
   }, [filmId]);
 
   useEffect(() => {
@@ -90,8 +147,17 @@ export default function AdminVerifikasiFilmDetailPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleAcceptFilm = () => {
+  const handleAcceptFilm = async () => {
     if (!film) return;
+    if (/^\d+$/.test(film.id)) {
+      try {
+        await api.patch(`/admin/creator/submissions/${film.id}/review`, {
+          action: "ACCEPT",
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
     const updatedItem: KontributorFilmReviewItem = {
       ...film,
       status: "diterima",
@@ -110,8 +176,18 @@ export default function AdminVerifikasiFilmDetailPage() {
     );
   };
 
-  const handleRequestRevision = () => {
+  const handleRequestRevision = async () => {
     if (!film || !revisionNote.trim()) return;
+    if (/^\d+$/.test(film.id)) {
+      try {
+        await api.patch(`/admin/creator/submissions/${film.id}/review`, {
+          action: "REVISION_REQUIRED",
+          note: revisionNote.trim(),
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
     const updatedItem: KontributorFilmReviewItem = {
       ...film,
       status: "revisi",
