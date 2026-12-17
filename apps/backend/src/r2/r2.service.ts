@@ -5,6 +5,7 @@ import { Readable } from 'stream';
 import * as fs from 'fs';
 import * as path from 'path';
 import sharp from 'sharp';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 
 @Injectable()
 export class R2Service {
@@ -246,9 +247,51 @@ export class R2Service {
   }
 
   /**
-   * Menambahkan watermark pelindung pada foto KTP sebelum disimpan
+   * Menambahkan watermark pelindung pada foto KTP maupun dokumen PDF sebelum disimpan
    */
   async watermarkKtpBuffer(buffer: Buffer, mimeType: string): Promise<Buffer> {
+    const dateStr = new Date().toISOString().slice(0, 10);
+
+    if (mimeType === 'application/pdf') {
+      try {
+        const pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+        const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+        const pages = pdfDoc.getPages();
+
+        for (const page of pages) {
+          const { width, height } = page.getSize();
+          const fontSize = Math.max(18, Math.min(34, Math.floor(width / 18)));
+          const line1 = 'KHUSUS VERIFIKASI SINEA.ID';
+          const line2 = `TANGGAL: ${dateStr}`;
+
+          page.drawText(line1, {
+            x: width * 0.16,
+            y: height * 0.45,
+            size: fontSize,
+            font,
+            color: rgb(0.15, 0.25, 0.45),
+            opacity: 0.24,
+            rotate: degrees(32),
+          });
+          page.drawText(line2, {
+            x: width * 0.22,
+            y: height * 0.38,
+            size: Math.floor(fontSize * 0.78),
+            font,
+            color: rgb(0.15, 0.25, 0.45),
+            opacity: 0.24,
+            rotate: degrees(32),
+          });
+        }
+
+        const pdfBytes = await pdfDoc.save();
+        return Buffer.from(pdfBytes);
+      } catch (err: any) {
+        this.logger.warn(`Gagal menambahkan watermark PDF, menyimpan file asli: ${err.message}`);
+        return buffer;
+      }
+    }
+
     if (!mimeType.startsWith('image/')) {
       return buffer;
     }
@@ -256,7 +299,6 @@ export class R2Service {
       const metadata = await sharp(buffer).metadata();
       const width = metadata.width || 800;
       const height = metadata.height || 500;
-      const dateStr = new Date().toISOString().slice(0, 10);
       const fontSize = Math.max(18, Math.floor(width / 22));
 
       const svgOverlay = Buffer.from(`

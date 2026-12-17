@@ -96,6 +96,7 @@ export function FilmFormWizard({
   const [torModalOpen, setTorModalOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
 
   const posterInputRef = useRef<HTMLInputElement | null>(null);
   const genreBoxRef = useRef<HTMLDivElement | null>(null);
@@ -272,7 +273,7 @@ export function FilmFormWizard({
     genreInputRef.current?.focus();
   };
 
-  const handlePosterFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePosterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -281,6 +282,23 @@ export function FilmFormWizard({
       posterFileName: file.name,
       posterPreviewUrl: objectUrl,
     }));
+
+    setUploadingPoster(true);
+    try {
+      const fd = new FormData();
+      fd.append("poster", file);
+      const res = await api.post("/creator/upload-poster", fd);
+      if (res.data?.posterUrl) {
+        setForm((prev) => ({
+          ...prev,
+          posterPreviewUrl: res.data.posterUrl,
+        }));
+      }
+    } catch {
+      // Keep local objectUrl preview if unauthenticated or offline
+    } finally {
+      setUploadingPoster(false);
+    }
   };
 
   const addActorRow = () => {
@@ -323,6 +341,10 @@ export function FilmFormWizard({
       director: form.director.trim() || undefined,
       productionHouse: form.productionHouse.trim() || undefined,
       driveUrl: form.driveUrl.trim() || undefined,
+      posterUrl:
+        form.posterPreviewUrl && form.posterPreviewUrl.startsWith("http")
+          ? form.posterPreviewUrl
+          : undefined,
       updatedAt: "Baru saja",
     };
 
@@ -346,6 +368,7 @@ export function FilmFormWizard({
           genre: newItem.genre,
           releaseYear: newItem.year,
           gdriveUrl: newItem.driveUrl,
+          posterUrl: newItem.posterUrl,
         };
         if (isNumericId) {
           await api.patch(`/creator/my-films/${newItem.id}`, payload);

@@ -42,6 +42,12 @@ export class CreatorOnboardingController {
     return this.onboardingService.getAgreement(userId);
   }
 
+  @Get('invoice')
+  getInvoice(@Req() req: any) {
+    const userId = req.user.id || req.user.sub;
+    return this.onboardingService.getInvoice(userId);
+  }
+
   @Post('upload-documents')
   @UseInterceptors(
     FileFieldsInterceptor([

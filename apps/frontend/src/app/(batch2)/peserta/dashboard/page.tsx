@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { PortalOfficialDocsCard } from "@/components/portal/PortalOfficialDocsCard";
 
 type SubmissionRowStatus = "Diterima" | "Submitted";
 
@@ -346,6 +347,8 @@ export default function PesertaDashboardPage() {
               </article>
             </div>
           </section>
+
+      <PortalOfficialDocsCard portal="peserta" />
 
       <TambahKuotaModal
         isOpen={showTambahKuota}

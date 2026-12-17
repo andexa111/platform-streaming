@@ -570,17 +570,32 @@ export class PaymentService {
 
       if (updateResult.count > 0) {
         if (regPayment.paymentType === 'registration') {
-          await this.prisma.creatorProfile.update({
-            where: { id: regPayment.creatorId },
-            data: { onboardingStatus: OnboardingStatus.PAID_FILLING_FORM },
-          });
+          await this.prisma.$transaction([
+            this.prisma.creatorProfile.update({
+              where: { id: regPayment.creatorId },
+              data: {
+                onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+                finalApprovedAt: new Date(),
+                rejectionReason: null,
+              },
+            }),
+            this.prisma.user.update({
+              where: { id: regPayment.creator.userId },
+              data: { role: regPayment.creator.roleTarget },
+            }),
+          ]);
 
           await this.mailService.sendCreatorPaymentConfirmedEmail(
             regPayment.creator.user.email,
             regPayment.creator.fullName || regPayment.creator.user.name,
             regPayment.amount,
           );
-          this.logger.log(`Registration payment paid for creator ${regPayment.creatorId} -> PAID_FILLING_FORM`);
+          await this.mailService.sendCreatorFinalUnlockedEmail(
+            regPayment.creator.user.email,
+            regPayment.creator.fullName || regPayment.creator.user.name,
+            String(regPayment.creator.roleTarget),
+          );
+          this.logger.log(`Registration payment paid for creator ${regPayment.creatorId} -> ACTIVE_UNLOCKED`);
         } else if (regPayment.paymentType === 'extra_slot') {
           await this.prisma.creatorProfile.update({
             where: { id: regPayment.creatorId },

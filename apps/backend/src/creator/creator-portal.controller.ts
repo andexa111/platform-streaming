@@ -8,8 +8,11 @@ import {
   Patch,
   Post,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ActiveCreatorGuard } from './guards/active-creator.guard';
 import { CreatorPortalService } from './creator-portal.service';
@@ -23,6 +26,12 @@ export class CreatorPortalController {
   @Get('profile')
   getProfile(@Req() req: any) {
     return this.portalService.getPortalProfile(req.creatorProfile);
+  }
+
+  @Post('upload-poster')
+  @UseInterceptors(FileInterceptor('poster'))
+  uploadPoster(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
+    return this.portalService.uploadCreatorPoster(req.creatorProfile.id, file);
   }
 
   @Get('my-films')

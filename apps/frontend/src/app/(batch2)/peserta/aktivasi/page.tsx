@@ -15,6 +15,8 @@ import { formatNowWib, usePortalTransactionStore } from "@/lib/portal-transactio
 import { cn } from "@/lib/utils";
 import { LegalDocModal, type LegalDocKey } from "@/components/legal/LegalDocModal";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
+import { GoogleFullNamePopup } from "@/components/portal/GoogleFullNamePopup";
+import { PortalOfficialDocsCard } from "@/components/portal/PortalOfficialDocsCard";
 
 type JalurPeserta = "umum" | "pelajar";
 type FormPreviewState = "default" | "filled" | "error" | "uploading";
@@ -40,6 +42,16 @@ export default function PesertaAktivasiPage() {
   const [jenjang, setJenjang] = useState<"SD" | "SMP" | "SMA" | "SMK">("SMA");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [docName, setDocName] = useState("ktp_dimas_pratama.jpg");
+  const [googleNamePopupOpen, setGoogleNamePopupOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("google") === "1") {
+        setGoogleNamePopupOpen(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     api
@@ -265,11 +277,20 @@ export default function PesertaAktivasiPage() {
       await api.post("/onboarding/accept-tos", { agreed: true });
       if (selectedFile) {
         const fd = new FormData();
-        fd.append("ktp", selectedFile);
+        fd.append(jalur === "pelajar" ? "supporting" : "ktp", selectedFile);
         await api.post("/onboarding/upload-documents", fd);
       }
-    } catch {
-      // Allow UI preview state transition even in offline/demo mode
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFieldErrors({ doc: msg });
+          return;
+        }
+      }
+      // Allow UI preview state transition in offline/demo mode
     }
     setVerifikasiState("waiting");
     updatePortalUser({ status: "locked" });
@@ -646,7 +667,7 @@ export default function PesertaAktivasiPage() {
                   )}
                 </div>
 
-                <input ref={docInputRef} type="file" accept={jalur === "umum" ? "image/*" : ".pdf,image/*"} onChange={handleDocUpload} className="hidden" />
+                <input ref={docInputRef} type="file" accept=".pdf,image/*" onChange={handleDocUpload} className="hidden" />
 
                 {formPreviewState === "uploading" ? (
                   <div className="rounded-xl bg-muted/45 border border-border p-4 flex flex-col gap-2">
@@ -1296,23 +1317,65 @@ export default function PesertaAktivasiPage() {
         </div>
       )}
 
+      {step === 3 && (
+        <div className="mt-6">
+          <PortalOfficialDocsCard portal="peserta" />
+        </div>
+      )}
+
+      <GoogleFullNamePopup
+        open={googleNamePopupOpen}
+        initialName={user?.name || nama}
+        accent="peserta"
+        onConfirm={(confirmedName) => {
+          setNama(confirmedName);
+          updatePortalUser({ name: confirmedName });
+          setGoogleNamePopupOpen(false);
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("google");
+            window.history.replaceState({}, "", url.toString());
+          }
+        }}
+      />
+
       <LegalDocModal
         docType={activeLegalDoc}
         onClose={() => setActiveLegalDoc(null)}
         requireScrollToBottom={activeLegalDoc === "terms" || activeLegalDoc === "privacy" || activeLegalDoc === "payment" || activeLegalDoc === "refund"}
         onConfirmRead={
           activeLegalDoc === "terms"
-            ? () => setReadDocs((prev) => ({ ...prev, terms: true }))
+            ? () => {
+                setReadDocs((prev) => ({ ...prev, terms: true }));
+                setTimeout(() => setActiveLegalDoc("privacy"), 160);
+              }
             : activeLegalDoc === "privacy"
-              ? () => setReadDocs((prev) => ({ ...prev, privacy: true }))
+              ? () => {
+                  setReadDocs((prev) => ({ ...prev, privacy: true }));
+                  setTimeout(() => setTorModalOpen(true), 160);
+                }
               : activeLegalDoc === "payment"
-                ? () => setReadPaymentDocs((prev) => ({ ...prev, payment: true }))
+                ? () => {
+                    setReadPaymentDocs((prev) => ({ ...prev, payment: true }));
+                    setTimeout(() => setActiveLegalDoc("refund"), 160);
+                  }
                 : activeLegalDoc === "refund"
-                  ? () => setReadPaymentDocs((prev) => ({ ...prev, refund: true }))
+                  ? () => {
+                      setReadPaymentDocs((prev) => ({ ...prev, refund: true }));
+                      setAgreedToPayment(true);
+                    }
                   : undefined
         }
       />
-      <TorPdfModal open={torModalOpen} onClose={() => setTorModalOpen(false)} onConfirmRead={() => setReadDocs((prev) => ({ ...prev, tor: true }))} />
+      <TorPdfModal
+        open={torModalOpen}
+        onClose={() => setTorModalOpen(false)}
+        title="Juknis & Terms of Reference (ToR) Festival FFAB"
+        onConfirmRead={() => {
+          setReadDocs((prev) => ({ ...prev, tor: true }));
+          setAgreeVerifikasi(true);
+        }}
+      />
     </div>
   );
 }

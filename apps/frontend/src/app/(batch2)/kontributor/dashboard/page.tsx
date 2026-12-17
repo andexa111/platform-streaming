@@ -19,6 +19,7 @@ import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { PortalAccountStatus } from "@/types/portal";
 import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { PortalOfficialDocsCard } from "@/components/portal/PortalOfficialDocsCard";
 import { cn } from "@/lib/utils";
 
 type SubmissionRowStatus = "Diterima" | "Submitted" | "Revisi";
@@ -539,6 +540,8 @@ export default function KontributorDashboardPage() {
           </article>
         </div>
       </section>
+
+      <PortalOfficialDocsCard portal="kontributor" />
 
       <TambahKuotaModal
         isOpen={showTambahKuota}

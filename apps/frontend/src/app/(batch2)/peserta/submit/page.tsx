@@ -184,6 +184,7 @@ export default function PesertaSubmitPage() {
               : selectedFilm.genre || "Fiksi",
           releaseYear: selectedFilm.year,
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
+          posterUrl: selectedFilm.posterUrl || undefined,
         };
 
     try {
@@ -237,6 +238,7 @@ export default function PesertaSubmitPage() {
         genre: genres.join(", "),
         releaseYear: film.year,
         gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
+        posterUrl: film.posterUrl || undefined,
       });
     } catch (err: any) {
       if (err?.response?.status && err.response.status !== 401) {

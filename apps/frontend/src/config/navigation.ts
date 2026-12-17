@@ -21,6 +21,7 @@ export const NAV_LINKS = {
     { name: "Banner Ads", href: "/admin/banner-ads", icon: "ads" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 
   // Menu tambahan untuk superadmin (semua + management)
@@ -37,6 +38,7 @@ export const NAV_LINKS = {
     { name: "Discounts", href: "/superadmin/discounts", icon: "tag" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/superadmin/users", icon: "users" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 
   // Legacy alias — backward compatibility
@@ -51,5 +53,6 @@ export const NAV_LINKS = {
     { name: "Ads", href: "/admin/ads", icon: "ads" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 };

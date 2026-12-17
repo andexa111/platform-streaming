@@ -68,6 +68,38 @@ export class CreatorPortalService {
 
   // ==================== MY FILM CRUD ====================
 
+  async uploadCreatorPoster(creatorId: number, file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('File poster wajib dipilih.');
+    }
+    const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+    if (!allowedMimes.has(file.mimetype)) {
+      throw new BadRequestException('Poster harus berformat JPG, PNG, atau WebP.');
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file poster maksimal 5 MB.');
+    }
+
+    const ext =
+      file.mimetype === 'image/png'
+        ? 'png'
+        : file.mimetype === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+    const fileName = `creator-${creatorId}-${Date.now()}.${ext}`;
+    const posterUrl = await this.r2.uploadToStorage(
+      'uploads/posters',
+      fileName,
+      file.buffer,
+      file.mimetype,
+    );
+
+    return {
+      message: 'Poster berhasil diunggah ke R2.',
+      posterUrl,
+    };
+  }
+
   async getMyFilms(creatorId: number) {
     return this.prisma.myFilm.findMany({
       where: { creatorId },

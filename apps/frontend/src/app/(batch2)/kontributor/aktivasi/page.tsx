@@ -40,6 +40,8 @@ import {
   type LegalDocKey,
 } from "@/components/legal/LegalDocModal";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
+import { GoogleFullNamePopup } from "@/components/portal/GoogleFullNamePopup";
+import { PortalOfficialDocsCard } from "@/components/portal/PortalOfficialDocsCard";
 
 type FormPreviewState = "default" | "filled" | "error" | "uploading";
 type VerifikasiSubState = "form" | "waiting" | "rejected" | "verified";
@@ -66,6 +68,16 @@ export default function KontributorAktivasiPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [docName, setDocName] = useState("ktp_dimas_pratama.jpg");
   const [submittingApi, setSubmittingApi] = useState(false);
+  const [googleNamePopupOpen, setGoogleNamePopupOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("google") === "1") {
+        setGoogleNamePopupOpen(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     api
@@ -268,8 +280,18 @@ export default function KontributorAktivasiPage() {
         fd.append("ktp", selectedFile);
         await api.post("/onboarding/upload-documents", fd);
       }
-    } catch {
-      // Allow UI preview state transition even in offline/demo mode
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFieldErrors({ doc: msg });
+          setSubmittingApi(false);
+          return;
+        }
+      }
+      // Allow UI preview state transition in offline/demo mode
     } finally {
       setSubmittingApi(false);
     }
@@ -1445,6 +1467,28 @@ export default function KontributorAktivasiPage() {
         </div>
       )}
 
+      {step === 2 && (
+        <div className="mt-6">
+          <PortalOfficialDocsCard portal="kontributor" />
+        </div>
+      )}
+
+      <GoogleFullNamePopup
+        open={googleNamePopupOpen}
+        initialName={user?.name || nama}
+        accent="kontributor"
+        onConfirm={(confirmedName) => {
+          setNama(confirmedName);
+          updatePortalUser({ name: confirmedName });
+          setGoogleNamePopupOpen(false);
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("google");
+            window.history.replaceState({}, "", url.toString());
+          }
+        }}
+      />
+
       <LegalDocModal
         docType={activeLegalDoc}
         onClose={() => setActiveLegalDoc(null)}
@@ -1456,20 +1500,36 @@ export default function KontributorAktivasiPage() {
         }
         onConfirmRead={
           activeLegalDoc === "terms"
-            ? () => setReadDocs((prev) => ({ ...prev, terms: true }))
+            ? () => {
+                setReadDocs((prev) => ({ ...prev, terms: true }));
+                setTimeout(() => setActiveLegalDoc("privacy"), 160);
+              }
             : activeLegalDoc === "privacy"
-              ? () => setReadDocs((prev) => ({ ...prev, privacy: true }))
+              ? () => {
+                  setReadDocs((prev) => ({ ...prev, privacy: true }));
+                  setTimeout(() => setTorModalOpen(true), 160);
+                }
               : activeLegalDoc === "payment"
-                ? () => setReadPaymentDocs((prev) => ({ ...prev, payment: true }))
+                ? () => {
+                    setReadPaymentDocs((prev) => ({ ...prev, payment: true }));
+                    setTimeout(() => setActiveLegalDoc("refund"), 160);
+                  }
                 : activeLegalDoc === "refund"
-                  ? () => setReadPaymentDocs((prev) => ({ ...prev, refund: true }))
+                  ? () => {
+                      setReadPaymentDocs((prev) => ({ ...prev, refund: true }));
+                      setAgreedToPayment(true);
+                    }
                   : undefined
         }
       />
       <TorPdfModal
         open={torModalOpen}
         onClose={() => setTorModalOpen(false)}
-        onConfirmRead={() => setReadDocs((prev) => ({ ...prev, tor: true }))}
+        title="Juknis & Terms of Reference (ToR) Festival Sinea.id"
+        onConfirmRead={() => {
+          setReadDocs((prev) => ({ ...prev, tor: true }));
+          setAgreeVerifikasi(true);
+        }}
       />
     </div>
   );

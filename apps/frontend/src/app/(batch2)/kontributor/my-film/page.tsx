@@ -30,6 +30,7 @@ export interface MyFilmItem {
   director?: string;
   productionHouse?: string;
   driveUrl?: string;
+  posterUrl?: string;
   updatedAt?: string;
 }
 
@@ -150,6 +151,7 @@ export default function KontributorMyFilmPage() {
             language: "Indonesia",
             synopsis: item.synopsis || "",
             driveUrl: item.gdriveUrl,
+            posterUrl: item.posterUrl || undefined,
             updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
           }));
           setFilms(mapped);

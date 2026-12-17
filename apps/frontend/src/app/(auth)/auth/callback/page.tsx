@@ -13,6 +13,7 @@ function CallbackContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const status = searchParams.get("status");
+  const portal = searchParams.get("portal");
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
 
@@ -41,26 +42,83 @@ function CallbackContent() {
         setState("success");
 
         const role = profile?.role;
-        if (role === "kontributor" || role === "peserta_umum" || role === "peserta_pelajar" || role === "kurator") {
+        const isPortalFlow =
+          portal === "kontributor" ||
+          portal === "peserta" ||
+          role === "kontributor" ||
+          role === "peserta_umum" ||
+          role === "peserta_pelajar";
+
+        if (isPortalFlow) {
+          const portalRole =
+            portal === "kontributor" || role === "kontributor"
+              ? "kontributor"
+              : role === "peserta_pelajar"
+              ? "peserta_pelajar"
+              : "peserta_umum";
+
+          let portalStatus: "locked" | "waiting_payment" | "unlocked" = "waiting_payment";
+          let submissionQuota = portalRole === "kontributor" ? 2 : 1;
+          let onboardingStarted = false;
+          let onboardingState: string | null = null;
+
+          try {
+            const onbRes = await api.get("/onboarding/status", {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const onb = onbRes.data;
+            if (onb?.started) {
+              onboardingStarted = true;
+              onboardingState = onb.onboardingStatus;
+              submissionQuota = onb.submissionQuota ?? submissionQuota;
+              if (onb.onboardingStatus === "ACTIVE_UNLOCKED") {
+                portalStatus = "unlocked";
+              } else if (onb.onboardingStatus === "PENDING_DOCS" || onb.onboardingStatus === "REJECTED") {
+                portalStatus = "locked";
+              } else if (onb.onboardingStatus === "APPROVED_FOR_PAYMENT") {
+                portalStatus = "waiting_payment";
+              }
+            }
+          } catch {
+            // Keep default waiting state if onboarding status check fails
+          }
+
           usePortalAuthStore.getState().setPortalAuth(
             {
               id: profile.id,
               name: profile.name,
               email: profile.email,
-              role,
-              status: "waiting_payment",
-              submissionQuota: role === "kontributor" ? 2 : 1,
+              role: portalRole,
+              status: portalStatus,
+              submissionQuota,
               usedQuota: 0,
             },
             token
           );
+
+          const base = portalRole === "kontributor" ? "/kontributor" : "/peserta";
           const dest =
-            role === "kontributor"
-              ? "/kontributor/dashboard"
-              : role === "kurator"
-              ? "/kurator/dashboard"
-              : "/peserta/dashboard";
+            onboardingState === "ACTIVE_UNLOCKED"
+              ? `${base}/dashboard`
+              : `${base}/aktivasi${!onboardingStarted ? "?google=1" : ""}`;
           window.location.replace(dest);
+          return;
+        }
+
+        if (role === "kurator") {
+          usePortalAuthStore.getState().setPortalAuth(
+            {
+              id: profile.id,
+              name: profile.name,
+              email: profile.email,
+              role: "kurator",
+              status: "unlocked",
+              submissionQuota: 0,
+              usedQuota: 0,
+            },
+            token
+          );
+          window.location.replace("/kurator/dashboard");
           return;
         }
 
@@ -71,7 +129,7 @@ function CallbackContent() {
     };
 
     authenticate();
-  }, [token, status, isAuthenticated, setAuth]);
+  }, [token, status, portal, isAuthenticated, setAuth]);
 
   if (isAuthenticated && !token) return null;
 
