@@ -9,9 +9,10 @@ import Image from "next/image";
 import { Video } from "@/types/video";
 import { cn } from "@/lib/utils";
 import { api, getMediaUrl } from "@/lib/api";
+import { FestivalBannerManager } from "@/components/admin/FestivalBannerManager";
 
 export default function BannersPage() {
-  const [activeTab, setActiveTab] = useState<"banner" | "intro">("banner");
+  const [activeTab, setActiveTab] = useState<"banner" | "intro" | "festival">("banner");
 
   // Banner States
   const [bannerSlots, setBannerSlots] = useState<(Video | null)[]>(new Array(10).fill(null));
@@ -256,7 +257,7 @@ export default function BannersPage() {
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex gap-4 p-1.5 bg-secondary/30 border border-border rounded-2xl w-fit mb-8">
+      <div className="flex flex-wrap gap-2 sm:gap-4 p-1.5 bg-secondary/30 border border-border rounded-2xl w-fit mb-8">
         <button
           onClick={() => setActiveTab("banner")}
           className={cn(
@@ -264,7 +265,7 @@ export default function BannersPage() {
             activeTab === "banner" ? "bg-brand text-white shadow-lg shadow-brand/20" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          Atur Banner
+          Banner
         </button>
         <button
           onClick={() => setActiveTab("intro")}
@@ -273,7 +274,16 @@ export default function BannersPage() {
             activeTab === "intro" ? "bg-brand text-white shadow-lg shadow-brand/20" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          Atur Intro
+          Intro
+        </button>
+        <button
+          onClick={() => setActiveTab("festival")}
+          className={cn(
+            "px-6 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all duration-300",
+            activeTab === "festival" ? "bg-brand text-white shadow-lg shadow-brand/20" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Banner Festival
         </button>
       </div>
 
@@ -345,7 +355,7 @@ export default function BannersPage() {
             </div>
           )}
         </>
-      ) : (
+      ) : activeTab === "intro" ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start animate-in fade-in slide-in-from-bottom-5 duration-500">
           {/* Form Configuration (Left Col - 5 cols) */}
           <div className="lg:col-span-5 bg-card rounded-2xl border border-border p-8 space-y-6 shadow-sm">
@@ -446,6 +456,8 @@ export default function BannersPage() {
             </div>
           </div>
         </div>
+      ) : (
+        <FestivalBannerManager />
       )}
 
       <StatusModal isOpen={isStatusOpen} type={statusType} title={statusType === "success" ? "Berhasil!" : "Gagal!"} message={statusMessage} onClose={() => setIsStatusOpen(false)} />

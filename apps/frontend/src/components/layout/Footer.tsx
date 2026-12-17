@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, Mail, MapPin, Phone } from "lucide-react";
-import { SINEA_COMPANY } from "@/lib/legal-docs";
+import {
+  SINEA_COMPANY,
+  SINEA_LEGAL_UPDATED_EVENT,
+  getSineaCompany,
+  type SineaCompanyConfig,
+} from "@/lib/legal-docs";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
 
 function InstagramIcon({ className }: { className?: string }) {
@@ -31,24 +36,30 @@ const legalLinks = [
   { href: "/payment-policy", label: "Payment Policy" },
 ];
 
-const socialLinks = [
-  {
-    href: "https://www.instagram.com/sinea.id/",
-    label: "Instagram Sinea.id",
-    icon: InstagramIcon,
-  },
-];
-
-const WHATSAPP_URL = `https://wa.me/${SINEA_COMPANY.phone.replace(/^0/, "62")}?text=${encodeURIComponent(
-  "Halo Sinea.id, saya ingin bertanya mengenai layanan Sinea.id."
-)}`;
-
-const GOOGLE_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-  SINEA_COMPANY.address
-)}`;
-
 function Footer() {
   const [torModalOpen, setTorModalOpen] = useState(false);
+  const [company, setCompany] = useState<SineaCompanyConfig>({
+    ...SINEA_COMPANY,
+  });
+
+  useEffect(() => {
+    const sync = () => setCompany(getSineaCompany());
+    sync();
+    window.addEventListener(SINEA_LEGAL_UPDATED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(SINEA_LEGAL_UPDATED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const whatsappUrl = `https://wa.me/${company.phone.replace(/^0/, "62")}?text=${encodeURIComponent(
+    "Halo Sinea.id, saya ingin bertanya mengenai layanan Sinea.id."
+  )}`;
+  const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    company.address
+  )}`;
+  const instagramUrl = company.instagramUrl || SINEA_COMPANY.instagramUrl;
 
   return (
     <>
@@ -74,24 +85,18 @@ function Footer() {
                 </span>
               </Link>
 
-              <p className="text-sm text-slate-300/90 leading-relaxed max-w-sm">{SINEA_COMPANY.shortDescription}</p>
+              <p className="text-sm text-slate-300/90 leading-relaxed max-w-sm">{company.shortDescription}</p>
 
               <div className="flex items-center gap-2.5 pt-1">
-                {socialLinks.map((item) => {
-                  const IconComponent = item.icon;
-                  return (
-                    <a
-                      key={item.label}
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={item.label}
-                      className="w-9 h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 hover:border-white/30 flex items-center justify-center text-slate-200 transition-colors"
-                    >
-                      <IconComponent className="w-4 h-4" aria-hidden="true" />
-                    </a>
-                  );
-                })}
+                <a
+                  href={instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram Sinea.id"
+                  className="w-9 h-9 rounded-full border border-white/15 bg-white/5 hover:bg-white/15 hover:border-white/30 flex items-center justify-center text-slate-200 transition-colors"
+                >
+                  <InstagramIcon className="w-4 h-4" aria-hidden="true" />
+                </a>
               </div>
             </div>
 
@@ -133,18 +138,18 @@ function Footer() {
             <div className="lg:col-span-3 space-y-4">
               <h2 className="text-sm font-bold tracking-wide text-amber-300">Kontak</h2>
               <div className="space-y-4 text-sm">
-                <a href={`mailto:${SINEA_COMPANY.email}`} className="flex items-start gap-3 group">
+                <a href={`mailto:${company.email}`} className="flex items-start gap-3 group">
                   <span className="w-9 h-9 rounded-lg border border-amber-300/30 bg-amber-300/10 flex items-center justify-center shrink-0 text-amber-300 group-hover:bg-amber-300/20 transition-colors">
                     <Mail className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold text-slate-400">Email Dukungan</span>
-                    <span className="block text-slate-200 group-hover:text-white break-all">{SINEA_COMPANY.email}</span>
+                    <span className="block text-slate-200 group-hover:text-white break-all">{company.email}</span>
                   </span>
                 </a>
 
                 <a
-                  href={WHATSAPP_URL}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-start gap-3 group"
@@ -154,12 +159,12 @@ function Footer() {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold text-slate-400">WhatsApp / Telepon</span>
-                    <span className="block text-slate-200 group-hover:text-white transition-colors">{SINEA_COMPANY.phone}</span>
+                    <span className="block text-slate-200 group-hover:text-white transition-colors">{company.phone}</span>
                   </span>
                 </a>
 
                 <a
-                  href={GOOGLE_MAPS_URL}
+                  href={googleMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-start gap-3 group"
@@ -168,8 +173,8 @@ function Footer() {
                     <MapPin className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-xs font-semibold text-slate-400">{SINEA_COMPANY.companyName}</span>
-                    <span className="block text-xs text-slate-300 group-hover:text-white leading-relaxed transition-colors">{SINEA_COMPANY.address}</span>
+                    <span className="block text-xs font-semibold text-slate-400">{company.companyName}</span>
+                    <span className="block text-xs text-slate-300 group-hover:text-white leading-relaxed transition-colors">{company.address}</span>
                   </span>
                 </a>
               </div>
@@ -179,7 +184,7 @@ function Footer() {
           {/* Bottom Bar */}
           <div className="mt-10 pt-6 border-t border-white/10 text-center">
             <p className="text-xs text-slate-400">
-              &copy; 2026 <span className="font-semibold text-white">{SINEA_COMPANY.brandName}</span> &middot; {SINEA_COMPANY.companyName}. All Rights Reserved.
+              &copy; 2026 <span className="font-semibold text-white">{company.brandName}</span> &middot; {company.companyName}. All Rights Reserved.
             </p>
           </div>
         </div>

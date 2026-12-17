@@ -25,18 +25,63 @@ export const SINEA_COMPANY = {
     "Jalan Kelapa Sawit V/6, Perum Megawon RT 002/RW 004, Megawon, Jati, Kabupaten Kudus, Jawa Tengah",
   email: "sinea.hub@gmail.com",
   phone: "083867893009",
+  instagramUrl: "https://www.instagram.com/sinea.id/",
   hours:
     "Senin - Jumat pukul 08.00-20.00 WIB dan Sabtu - Minggu (atau hari libur) pukul 08.00-17.00 WIB",
   lastUpdated: "12 Desember 2026",
   version: "v1.0",
 } as const;
 
+export interface SineaCompanyConfig {
+  brandName: string;
+  tagline: string;
+  companyName: string;
+  shortDescription: string;
+  address: string;
+  email: string;
+  phone: string;
+  instagramUrl: string;
+  hours: string;
+  lastUpdated: string;
+  version: string;
+}
+
+export interface LegalPdfArchiveItem {
+  key: "tor" | "agreement_peserta" | "agreement_kontributor";
+  title: string;
+  description: string;
+  storageKey: string;
+  defaultUrl: string;
+  updatedAt?: string;
+  fileName?: string;
+}
+
 export const TOR_STORAGE_KEY = "sinea_kurator_tor_url";
+export const AGREEMENT_PESERTA_STORAGE_KEY = "sinea_agreement_peserta_url";
+export const AGREEMENT_KONTRIBUTOR_STORAGE_KEY = "sinea_agreement_kontributor_url";
+export const PDF_ARCHIVE_META_KEY = "sinea_pdf_archive_meta_v1";
+export const SINEA_COMPANY_STORAGE_KEY = "sinea_company_override_v1";
+export const SINEA_LEGAL_OVERRIDES_STORAGE_KEY = "sinea_legal_overrides_v1";
+export const SINEA_LEGAL_UPDATED_EVENT = "sinea-legal-docs-updated";
+
 export const DEFAULT_TOR_PDF_URL = "/docs/ToR.pdf";
+
+export type EditableLegalSlug =
+  | "copyright"
+  | "terms"
+  | "privacy"
+  | "refund"
+  | "payment";
+
+export interface LegalPageOverride {
+  intro?: string;
+  sections?: LegalSection[];
+  updatedAt?: string;
+}
 
 /**
  * Mengambil URL dokumen PDF ToR aktif.
- * Jika dashboard kurator telah menyimpan URL baru di localStorage, URL tersebut diprioritaskan.
+ * Jika Admin telah mengunggah URL/PDF baru di localStorage, URL tersebut diprioritaskan.
  */
 export function getTorPdfUrl(): string {
   if (typeof window !== "undefined") {
@@ -46,6 +91,76 @@ export function getTorPdfUrl(): string {
     }
   }
   return DEFAULT_TOR_PDF_URL;
+}
+
+export function getPdfArchiveUrl(storageKey: string, fallbackUrl: string): string {
+  if (typeof window !== "undefined") {
+    const customUrl = window.localStorage.getItem(storageKey);
+    if (customUrl && customUrl.trim().length > 0) {
+      return customUrl.trim();
+    }
+  }
+  return fallbackUrl;
+}
+
+export function getSineaCompany(): SineaCompanyConfig {
+  if (typeof window === "undefined") return { ...SINEA_COMPANY };
+  try {
+    const raw = window.localStorage.getItem(SINEA_COMPANY_STORAGE_KEY);
+    if (!raw) return { ...SINEA_COMPANY };
+    const parsed = JSON.parse(raw) as Partial<SineaCompanyConfig>;
+    return {
+      ...SINEA_COMPANY,
+      ...parsed,
+    };
+  } catch {
+    return { ...SINEA_COMPANY };
+  }
+}
+
+export function saveSineaCompany(override: Partial<SineaCompanyConfig>) {
+  if (typeof window === "undefined") return;
+  try {
+    const next = { ...getSineaCompany(), ...override };
+    window.localStorage.setItem(SINEA_COMPANY_STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLegalOverrides(): Partial<Record<EditableLegalSlug, LegalPageOverride>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(SINEA_LEGAL_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<Record<EditableLegalSlug, LegalPageOverride>>;
+  } catch {
+    return {};
+  }
+}
+
+export function saveLegalOverride(slug: EditableLegalSlug, data: LegalPageOverride) {
+  if (typeof window === "undefined") return;
+  try {
+    const current = getLegalOverrides();
+    current[slug] = {
+      ...data,
+      updatedAt:
+        new Date().toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }),
+    };
+    window.localStorage.setItem(
+      SINEA_LEGAL_OVERRIDES_STORAGE_KEY,
+      JSON.stringify(current)
+    );
+    window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export const COPYRIGHT_INTRO =

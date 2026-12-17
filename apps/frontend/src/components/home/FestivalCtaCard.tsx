@@ -1,29 +1,43 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-
-// Konfigurasi statis sementara (nanti bisa diganti fetch dari Admin/API).
-// Rekomendasi ukuran: Desktop 1920x320 (6:1), Mobile 800x320 (5:2).
-// Jika tablet atau mobile dikosongkan (""), otomatis fallback ke desktop.
-const FESTIVAL_CTA_BANNER = {
-  desktop: "/banners/desktop.png",
-  tablet: "", // contoh: "/banners/festival-tablet.jpg"
-  mobile: "", // contoh: "/banners/mobile.png"
-  ctaText: "Pelajari & Daftar",
-  ctaHref: "/deskripsi",
-};
+import {
+  DEFAULT_FESTIVAL_BANNER,
+  FESTIVAL_BANNER_CTA_HREF,
+  FESTIVAL_BANNER_EVENT,
+  loadFestivalBannerConfig,
+  type FestivalBannerConfig,
+} from "@/lib/festival-banner-store";
 
 export function FestivalCtaCard() {
-  const desktopSrc = FESTIVAL_CTA_BANNER.desktop;
-  const tabletSrc = FESTIVAL_CTA_BANNER.tablet || desktopSrc;
-  const mobileSrc = FESTIVAL_CTA_BANNER.mobile || tabletSrc;
+  const [config, setConfig] = useState<FestivalBannerConfig>(
+    DEFAULT_FESTIVAL_BANNER
+  );
+
+  useEffect(() => {
+    const sync = () => setConfig(loadFestivalBannerConfig());
+    sync();
+    window.addEventListener(FESTIVAL_BANNER_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(FESTIVAL_BANNER_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  if (!config.enabled) return null;
+
+  const desktopSrc = config.desktop || DEFAULT_FESTIVAL_BANNER.desktop;
+  const mobileSrc = config.mobile || desktopSrc;
 
   return (
     <section className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 pb-8 md:pb-12">
       <div className="relative overflow-hidden rounded-2xl md:rounded-[2rem] border border-border bg-card shadow-xl aspect-[5/2] sm:aspect-[6/1]">
-        {/* Rasio 5:2 di mobile (<640px) dan 6:1 di tablet/desktop (>=640px) */}
+        {/* Rasio 5:2 di mobile (<640px) dan 6:1 di layar >=640px */}
         <picture className="block w-full h-full">
-          <source media="(min-width: 1024px)" srcSet={desktopSrc} />
-          <source media="(min-width: 640px)" srcSet={tabletSrc} />
+          <source media="(min-width: 640px)" srcSet={desktopSrc} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={mobileSrc}
@@ -37,10 +51,10 @@ export function FestivalCtaCard() {
         {/* Satu-satunya komponen di atas banner: tombol CTA di pojok kanan bawah */}
         <div className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 md:bottom-5 md:right-5 z-10">
           <Link
-            href={FESTIVAL_CTA_BANNER.ctaHref}
+            href={FESTIVAL_BANNER_CTA_HREF}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 md:px-5 md:py-2.5 rounded-full bg-brand hover:bg-brand-dark text-white text-[11px] sm:text-xs md:text-sm font-semibold border border-white/20 shadow-[0_6px_20px_rgba(0,0,0,0.4)] transition-all hover:scale-[1.02] active:scale-[0.98]"
           >
-            <span>{FESTIVAL_CTA_BANNER.ctaText}</span>
+            <span>{config.ctaText || "Pelajari & Daftar"}</span>
             <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </Link>
         </div>

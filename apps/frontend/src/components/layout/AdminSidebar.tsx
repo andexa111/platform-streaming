@@ -90,7 +90,7 @@ export function AdminSidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }:
             </div>
 
             {/* Navigation Menu */}
-            <nav className="flex-1 space-y-2 relative">
+            <nav className="flex-1 space-y-2 relative overflow-y-auto pr-1 scrollbar-hide">
               {links.map((link) => {
                 const isActive = pathname === link.href;
                 const isReportLink = link.href.includes("/reports");
