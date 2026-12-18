@@ -19,6 +19,8 @@ function getStatusPillClass(status: SubmissionStatus): string {
       return "bg-[#E6F0FA] text-brand border-sky-200 dark:bg-brand/25 dark:text-[#9AC0FF] dark:border-brand/40";
     case "revisi":
       return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60";
+    case "ditolak":
+      return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60";
   }
 }
 
@@ -44,13 +46,46 @@ export default function KontributorHistoryPage() {
               ? "diterima"
               : s.status === "REVISION_REQUIRED"
               ? "revisi"
+              : s.status === "REJECTED"
+              ? "ditolak"
               : "submitted";
           const statusLabel =
             status === "diterima"
               ? "Diterima"
               : status === "revisi"
               ? "Revisi"
+              : status === "ditolak"
+              ? "Ditolak"
               : "Submitted";
+          const logs = Array.isArray(s.logs) && s.logs.length > 0
+            ? s.logs
+            : [
+                {
+                  id: `log-${s.id}-sub`,
+                  type: "submitted" as const,
+                  label: "Submitted",
+                  date: formattedDate,
+                  description: "Film berhasil dikirim ke sistem untuk ditinjau admin.",
+                },
+                ...(status !== "submitted"
+                  ? [
+                      {
+                        id: `log-${s.id}-${status}`,
+                        type: status,
+                        label: statusLabel,
+                        date: formattedDate,
+                        description:
+                          status === "diterima"
+                            ? "Lolos verifikasi dan menunggu jadwal tayang di Sinea."
+                            : status === "revisi"
+                            ? "Admin meminta perbaikan data atau berkas film."
+                            : "Submission ditolak oleh admin. Jatah slot film Anda tidak berkurang.",
+                        ...(s.revisionNote ? { note: s.revisionNote } : {}),
+                        ...(s.rejectionNote ? { note: s.rejectionNote } : {}),
+                      },
+                    ]
+                  : []),
+              ];
           return {
             id: String(s.id),
             code: `SUB-${new Date(s.submittedAt).getFullYear()}-${String(s.id).padStart(4, "0")}`,
@@ -63,19 +98,21 @@ export default function KontributorHistoryPage() {
             synopsis: s.synopsis || "",
             director: s.director || "-",
             fileName: s.gdriveUrl || "-",
-            steps: {
-              submitted: { date: formattedDate, stateLabel: "Terkirim" },
-              diterima: {
-                date: status === "diterima" ? formattedDate : "-",
-                stateLabel: status === "diterima" ? "Disetujui" : "Menunggu",
-              },
-            },
+            logs,
             ...(s.revisionNote
               ? {
                   revisionNote: {
                     round: 1,
                     date: formattedDate,
                     reason: s.revisionNote,
+                  },
+                }
+              : {}),
+            ...(s.rejectionNote
+              ? {
+                  rejectionNote: {
+                    date: formattedDate,
+                    reason: s.rejectionNote,
                   },
                 }
               : {}),

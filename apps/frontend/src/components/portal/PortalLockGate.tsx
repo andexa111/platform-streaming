@@ -20,7 +20,7 @@ export function PortalLockGate({
   children,
 }: PortalLockGateProps) {
   const pathname = usePathname();
-  const { user, previewStatus, setPreviewStatus } = usePortalAuthStore();
+  const { user, previewStatus } = usePortalAuthStore();
 
   const isAktivasiPage =
     pathname === `/${portal}/aktivasi` ||
@@ -37,44 +37,9 @@ export function PortalLockGate({
   const accentBtnClass = isPeserta
     ? "bg-peserta hover:bg-peserta-dark"
     : "bg-brand hover:bg-brand-dark";
-  const activeTabClass = isPeserta
-    ? "bg-peserta text-white"
-    : "bg-brand text-white";
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Status switcher untuk tim frontend/backend mengetes 3 kondisi di semua halaman */}
-      {!user && (
-        <div className="relative z-40 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-card border border-border/70 text-xs">
-          <span className="text-muted-foreground font-medium">
-            Simulasi status akun ({isPeserta ? "Peserta" : "Kontributor"}):
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "waiting_payment", label: "Locked" },
-                { id: "locked", label: "Menunggu Verifikasi" },
-                { id: "unlocked", label: "Unlocked" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPreviewStatus(opt.id)}
-                className={cn(
-                  "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-                  previewStatus === opt.id
-                    ? activeTabClass
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="relative">
         {isLocked && (
           <div

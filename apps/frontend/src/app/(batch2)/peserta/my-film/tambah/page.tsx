@@ -34,6 +34,7 @@ function TambahFilmPesertaContent() {
 
       <FilmFormWizard
         mode="my-film"
+        variant="peserta"
         editId={editId}
         storageKey="sinea_peserta_my_films_v1"
         agreementTitle="Form Agreement Peserta Festival Sinea"

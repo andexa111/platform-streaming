@@ -28,7 +28,11 @@ export interface MyFilmItem {
   language?: string;
   synopsis?: string;
   director?: string;
+  directors?: { name: string; photo_url: string }[];
+  producers?: { name: string; photo_url: string }[];
+  actors?: { name: string; role: string; photo_url?: string }[];
   productionHouse?: string;
+  productionHouseLogoUrl?: string;
   driveUrl?: string;
   updatedAt?: string;
 }
@@ -118,7 +122,6 @@ export default function KontributorMyFilmPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
   const [filmToDelete, setFilmToDelete] = useState<MyFilmItem | null>(null);
-  const [previewEmpty, setPreviewEmpty] = useState(false);
 
   useEffect(() => {
     try {
@@ -217,13 +220,7 @@ export default function KontributorMyFilmPage() {
     setFilmToDelete(null);
   };
 
-  const handleResetSample = () => {
-    persistFilms(INITIAL_FILMS);
-    setPreviewEmpty(false);
-    setSearchQuery("");
-  };
-
-  const showEmptyState = previewEmpty || (hydrated && films.length === 0);
+  const showEmptyState = hydrated && films.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -240,15 +237,6 @@ export default function KontributorMyFilmPage() {
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          {films.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setPreviewEmpty((v) => !v)}
-              className="px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-            >
-              {previewEmpty ? "Lihat Katalog" : "Preview Empty State"}
-            </button>
-          )}
           <Link
             href="/kontributor/my-film/tambah"
             className="inline-flex items-center gap-2 bg-brand hover:bg-brand-dark text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors"
@@ -281,15 +269,6 @@ export default function KontributorMyFilmPage() {
               <Plus className="w-4 h-4" />
               Tambah Film
             </Link>
-            {films.length === 0 && (
-              <button
-                type="button"
-                onClick={handleResetSample}
-                className="px-4 py-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-              >
-                Muat Data Contoh
-              </button>
-            )}
           </div>
         </div>
       ) : (

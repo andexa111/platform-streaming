@@ -28,6 +28,8 @@ export interface PortalUser {
   status: PortalAccountStatus;
   identityDocumentUrl?: string; // KTP atau Surat Pengantar Sekolah
   schoolName?: string;          // Khusus peserta_pelajar
+  productionHouseName?: string; // Khusus kontributor (Rumah Produksi)
+  productionHouseLogoUrl?: string;
   termsAcceptedAt?: string;
   submissionQuota: number;      // Kontributor: 2-3, Peserta: 1
   usedQuota: number;

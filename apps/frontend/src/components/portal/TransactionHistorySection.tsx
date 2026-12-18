@@ -130,7 +130,7 @@ export function TransactionHistorySection({
                 Riwayat Transaksi
               </h2>
               <p className="text-xs text-muted-foreground">
-                Catatan transaksi aktivasi akun dan penambahan kuota film via Midtrans.
+                Catatan transaksi aktivasi akun dan penambahan kuota film melalui penyedia layanan pembayaran resmi (payment gateway).
               </p>
             </div>
           </div>

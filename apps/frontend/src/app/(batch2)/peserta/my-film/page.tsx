@@ -102,7 +102,6 @@ export default function PesertaMyFilmPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
   const [filmToDelete, setFilmToDelete] = useState<MyFilmItem | null>(null);
-  const [previewEmpty, setPreviewEmpty] = useState(false);
 
   useEffect(() => {
     try {
@@ -201,13 +200,7 @@ export default function PesertaMyFilmPage() {
     setFilmToDelete(null);
   };
 
-  const handleResetSample = () => {
-    persistFilms(INITIAL_FILMS);
-    setPreviewEmpty(false);
-    setSearchQuery("");
-  };
-
-  const showEmptyState = previewEmpty || (hydrated && films.length === 0);
+  const showEmptyState = hydrated && films.length === 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -224,15 +217,6 @@ export default function PesertaMyFilmPage() {
         </div>
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          {films.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setPreviewEmpty((v) => !v)}
-              className="px-3.5 py-2.5 rounded-xl border border-border bg-card text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-            >
-              {previewEmpty ? "Lihat Katalog" : "Preview Empty State"}
-            </button>
-          )}
           <Link
             href="/peserta/my-film/tambah"
             className="inline-flex items-center gap-2 bg-peserta hover:bg-peserta-dark text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-colors"
@@ -265,15 +249,6 @@ export default function PesertaMyFilmPage() {
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Tambah Film</span>
             </Link>
-            {films.length === 0 && (
-              <button
-                type="button"
-                onClick={handleResetSample}
-                className="px-4 py-2.5 rounded-xl border border-border bg-card text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-              >
-                Muat Data Contoh
-              </button>
-            )}
           </div>
         </div>
       ) : (

@@ -34,6 +34,7 @@ function TambahFilmContent() {
 
       <FilmFormWizard
         mode="my-film"
+        variant="kontributor"
         editId={editId}
         onSaveComplete={(_, asDraft) => {
           if (!asDraft) {

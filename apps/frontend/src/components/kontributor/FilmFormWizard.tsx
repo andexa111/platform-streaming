@@ -1,21 +1,31 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowRight, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
 
 const STORAGE_KEY = "sinea_kontributor_my_films_v1";
 const CUSTOM_GENRES_KEY = "sinea_kontributor_custom_genres_v1";
+const KONTRIBUTOR_PH_STORAGE_KEY = "sinea_kontributor_ph_v1";
 
 const DEFAULT_GENRE_NAMES: string[] = Array.from(new Set([...SINEA_GENRES.map((g) => g.title), "Fiksi", "Comedy", "Romance", "Thriller", "Animation"]));
+
+interface CrewMemberRow {
+  id: string;
+  name: string;
+  photo_url: string;
+}
 
 interface ActorRow {
   id: string;
   name: string;
   role: string;
+  photo_url?: string;
 }
 
 interface FilmFormState {
@@ -26,7 +36,10 @@ interface FilmFormState {
   year: string;
   language: string;
   director: string;
+  directors: CrewMemberRow[];
+  producers: CrewMemberRow[];
   productionHouse: string;
+  productionHouseLogoUrl: string;
   actors: ActorRow[];
   driveUrl: string;
   posterFileName: string;
@@ -60,8 +73,11 @@ function createDefaultForm(): FilmFormState {
     year: "2026",
     language: "Bahasa Indonesia",
     director: "",
+    directors: [{ id: "dir-1", name: "", photo_url: "" }],
+    producers: [{ id: "prod-1", name: "", photo_url: "" }],
     productionHouse: "",
-    actors: [{ id: "actor-1", name: "", role: "" }],
+    productionHouseLogoUrl: "",
+    actors: [{ id: "actor-1", name: "", role: "", photo_url: "" }],
     driveUrl: "",
     posterFileName: "",
     posterPreviewUrl: "",
@@ -72,6 +88,7 @@ function createDefaultForm(): FilmFormState {
 
 export interface FilmFormWizardProps {
   mode: "my-film" | "submit";
+  variant?: "kontributor" | "peserta";
   editId?: string | null;
   storageKey?: string;
   agreementTitle?: string;
@@ -81,12 +98,17 @@ export interface FilmFormWizardProps {
 
 export function FilmFormWizard({
   mode,
+  variant = "kontributor",
   editId = null,
   storageKey = STORAGE_KEY,
   agreementTitle = "Form Agreement Kontributor Sinea",
   onSaveComplete,
   onCancel,
 }: FilmFormWizardProps) {
+  const { user } = usePortalAuthStore();
+  const isKontributor = variant === "kontributor";
+  const phStorageKey = isKontributor ? KONTRIBUTOR_PH_STORAGE_KEY : "sinea_peserta_ph_v1";
+  const profilePath = isKontributor ? "/kontributor/profile" : "/peserta/profile";
   const [step, setStep] = useState<number>(1);
   const [form, setForm] = useState<FilmFormState>(createDefaultForm);
   const [availableGenres, setAvailableGenres] = useState<string[]>(DEFAULT_GENRE_NAMES);
@@ -165,6 +187,36 @@ export function FilmFormWizard({
       if (targetGenres.length > 0) {
         setAvailableGenres((prev) => Array.from(new Set([...prev, ...targetGenres])));
       }
+      const targetDirectors: CrewMemberRow[] =
+        target.directors && target.directors.length > 0
+          ? target.directors.map((d, idx) => ({
+              id: `dir-${idx + 1}`,
+              name: d.name || "",
+              photo_url: d.photo_url || "",
+            }))
+          : target.director
+            ? [{ id: "dir-1", name: target.director, photo_url: "" }]
+            : [{ id: "dir-1", name: "", photo_url: "" }];
+
+      const targetProducers: CrewMemberRow[] =
+        target.producers && target.producers.length > 0
+          ? target.producers.map((p, idx) => ({
+              id: `prod-${idx + 1}`,
+              name: p.name || "",
+              photo_url: p.photo_url || "",
+            }))
+          : [{ id: "prod-1", name: "", photo_url: "" }];
+
+      const targetActors: ActorRow[] =
+        target.actors && target.actors.length > 0
+          ? target.actors.map((a, idx) => ({
+              id: `actor-${idx + 1}`,
+              name: a.name || "",
+              role: a.role || "",
+              photo_url: a.photo_url || "",
+            }))
+          : [{ id: "actor-1", name: "", role: "", photo_url: "" }];
+
       setForm((prev) => ({
         ...prev,
         title: target.title || "",
@@ -174,13 +226,40 @@ export function FilmFormWizard({
         year: String(target.year || 2025),
         language: target.language || "Bahasa Indonesia",
         director: target.director || "",
-        productionHouse: target.productionHouse || "",
+        directors: targetDirectors,
+        producers: targetProducers,
+        actors: targetActors,
+        productionHouse: target.productionHouse || prev.productionHouse || "",
+        productionHouseLogoUrl: target.productionHouseLogoUrl || prev.productionHouseLogoUrl || "",
         driveUrl: target.driveUrl || "",
       }));
     } catch {
       // Ignore storage errors
     }
   }, [editId]);
+
+  // Sync Rumah Produksi from user profile
+  useEffect(() => {
+    let phName = user?.productionHouseName || "";
+    let phLogo = user?.productionHouseLogoUrl || "";
+    try {
+      const raw = window.localStorage.getItem(phStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { name?: string; logoUrl?: string };
+        if (!phName && parsed.name) phName = parsed.name;
+        if (!phLogo && parsed.logoUrl) phLogo = parsed.logoUrl;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (phName || phLogo) {
+      setForm((prev) => ({
+        ...prev,
+        productionHouse: phName || prev.productionHouse,
+        productionHouseLogoUrl: phLogo || prev.productionHouseLogoUrl,
+      }));
+    }
+  }, [phStorageKey, user?.productionHouseName, user?.productionHouseLogoUrl]);
 
   useEffect(() => {
     if (!agreementModalOpen) return;
@@ -212,8 +291,9 @@ export function FilmFormWizard({
     if (form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
     if (durationMinutesNum >= 10) score += 1;
-    if (form.director.trim()) score += 1;
-    if (form.productionHouse.trim()) score += 1;
+    const hasDirector = form.directors.some((d) => d.name.trim());
+    if (hasDirector) score += 1;
+    score += 1; // Rumah produksi diambil dari profil
     if (form.actors.some((a) => a.name.trim())) score += 1;
     if (isValidDriveUrl(form.driveUrl)) score += 1;
     if (form.posterFileName) score += 1;
@@ -283,10 +363,31 @@ export function FilmFormWizard({
     }));
   };
 
+  const handleCrewPhotoUpload = async (file: File, onDone: (url: string) => void) => {
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api.post("/upload/image", fd);
+      if (res.data?.url) {
+        onDone(res.data.url);
+        return;
+      }
+    } catch {
+      // Fallback to local data URL for offline/preview mode
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        onDone(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const addActorRow = () => {
     setForm((prev) => ({
       ...prev,
-      actors: [...prev.actors, { id: `actor-${Date.now()}`, name: "", role: "" }],
+      actors: [...prev.actors, { id: `actor-${Date.now()}`, name: "", role: "", photo_url: "" }],
     }));
   };
 
@@ -297,7 +398,7 @@ export function FilmFormWizard({
     }));
   };
 
-  const updateActorRow = (id: string, field: "name" | "role", value: string) => {
+  const updateActorRow = (id: string, field: "name" | "role" | "photo_url", value: string) => {
     setForm((prev) => ({
       ...prev,
       actors: prev.actors.map((a) => (a.id === id ? { ...a, [field]: value } : a)),
@@ -306,6 +407,9 @@ export function FilmFormWizard({
 
   const saveFilmToStorage = async (asDraft: boolean) => {
     const selectedGenres = form.genres.length > 0 ? form.genres : ["Drama"];
+    const cleanDirectors = form.directors.filter((d) => d.name.trim() !== "").map(({ name, photo_url }) => ({ name: name.trim(), photo_url }));
+    const cleanProducers = form.producers.filter((p) => p.name.trim() !== "").map(({ name, photo_url }) => ({ name: name.trim(), photo_url }));
+    const cleanActors = form.actors.filter((a) => a.name.trim() !== "").map(({ name, role, photo_url }) => ({ name: name.trim(), role: role.trim(), photo_url }));
 
     const finalStatus: MyFilmItem["status"] = mode === "submit" && !asDraft ? "Sudah Disubmit" : asDraft ? "Draft" : completeness >= 90 ? "Lengkap" : "Draft";
 
@@ -320,8 +424,12 @@ export function FilmFormWizard({
       status: finalStatus,
       language: form.language,
       synopsis: form.synopsis.trim(),
-      director: form.director.trim() || undefined,
+      director: cleanDirectors.map((d) => d.name).join(", ") || undefined,
+      directors: cleanDirectors,
+      producers: cleanProducers,
+      actors: cleanActors,
       productionHouse: form.productionHouse.trim() || undefined,
+      productionHouseLogoUrl: form.productionHouseLogoUrl || undefined,
       driveUrl: form.driveUrl.trim() || undefined,
       updatedAt: "Baru saja",
     };
@@ -698,82 +806,283 @@ export function FilmFormWizard({
 
         {/* STEP 2: TIM PRODUKSI */}
         {step === 2 && (
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-6">
             <div className="border-b border-border pb-3.5">
               <h2 className="text-base sm:text-lg font-bold text-foreground">2. Tim Produksi</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Lengkapi informasi sutradara, rumah produksi, pemeran, dan kontak penanggung jawab.</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Lengkapi data sutradara, produser, dan pemeran beserta foto seperti format katalog Admin. Rumah produksi diambil otomatis dari profil Anda.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="director-name" className="text-sm font-semibold text-foreground">
-                  Sutradara / Tim
-                </label>
-                <input
-                  id="director-name"
-                  type="text"
-                  value={form.director}
-                  onChange={(e) => setForm((p) => ({ ...p, director: e.target.value }))}
-                  placeholder="Nama sutradara atau kolektif"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                />
-              </div>
+            <>
+                {/* Rumah Produksi (Otomatis dari Profil) */}
+                <div className="rounded-2xl border border-border bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {form.productionHouseLogoUrl ? (
+                      <div className="w-12 h-12 rounded-xl border border-border bg-card overflow-hidden shrink-0 flex items-center justify-center p-1">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={form.productionHouseLogoUrl}
+                          alt={`Logo ${form.productionHouse || "Rumah Produksi"}`}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl border border-dashed border-border bg-card flex items-center justify-center shrink-0 text-muted-foreground">
+                        <Building2 className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Rumah Produksi (Dari Profil)
+                      </p>
+                      <p className="text-sm font-bold text-foreground mt-0.5 truncate">
+                        {form.productionHouse || "Belum diatur di Profil"}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href={profilePath}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground shrink-0 transition-colors self-start sm:self-auto"
+                  >
+                    <span>Atur di Profil</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+                  </Link>
+                </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="production-house" className="text-sm font-semibold text-foreground">
-                  Rumah Produksi (PH)
-                </label>
-                <input
-                  id="production-house"
-                  type="text"
-                  value={form.productionHouse}
-                  onChange={(e) => setForm((p) => ({ ...p, productionHouse: e.target.value }))}
-                  placeholder="Nama rumah produksi / komunitas"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                />
-              </div>
-            </div>
+                {/* Sutradara (Maks. 2) */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-semibold text-foreground">Sutradara (Maks. 2)</label>
+                    {form.directors.length < 2 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((p) => ({
+                            ...p,
+                            directors: [...p.directors, { id: `dir-${Date.now()}`, name: "", photo_url: "" }],
+                          }))
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Tambah Sutradara
+                      </button>
+                    )}
+                  </div>
 
-            {/* Daftar Aktor */}
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-semibold text-foreground">Daftar Aktor</label>
-                <button type="button" onClick={addActorRow} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark transition-colors">
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Aktor
-                </button>
-              </div>
+                  <div className="space-y-3">
+                    {form.directors.map((director, idx) => (
+                      <div key={director.id} className="flex flex-col md:flex-row items-stretch md:items-center gap-3 p-3.5 bg-muted/25 border border-border rounded-2xl">
+                        <input
+                          type="text"
+                          value={director.name}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              directors: p.directors.map((d) => (d.id === director.id ? { ...d, name: e.target.value } : d)),
+                            }))
+                          }
+                          placeholder={`Nama sutradara ${idx + 1}`}
+                          className="flex-1 px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                        />
+                        <div className="flex items-center gap-2.5">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0">
+                            <ImageIcon className="w-4 h-4 text-brand" aria-hidden="true" />
+                            <span>{director.photo_url ? "Ganti Foto" : "Upload Foto"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  handleCrewPhotoUpload(file, (url) =>
+                                    setForm((p) => ({
+                                      ...p,
+                                      directors: p.directors.map((d) => (d.id === director.id ? { ...d, photo_url: url } : d)),
+                                    }))
+                                  );
+                                }
+                              }}
+                            />
+                          </label>
+                          {director.photo_url && (
+                            <div className="w-10 h-10 rounded-xl border border-border overflow-hidden bg-muted shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={director.photo_url} alt={`Foto ${director.name || "Sutradara"}`} className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          {form.directors.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((p) => ({
+                                  ...p,
+                                  directors: p.directors.filter((d) => d.id !== director.id),
+                                }))
+                              }
+                              title="Hapus sutradara"
+                              className="p-2.5 rounded-xl border border-border bg-background text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-              <div className="flex flex-col gap-2.5">
-                {form.actors.map((actor, idx) => (
-                  <div key={actor.id} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2.5 items-center">
-                    <input
-                      type="text"
-                      value={actor.name}
-                      onChange={(e) => updateActorRow(actor.id, "name", e.target.value)}
-                      placeholder={`Nama aktor ${idx + 1}`}
-                      className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                    />
-                    <input
-                      type="text"
-                      value={actor.role}
-                      onChange={(e) => updateActorRow(actor.id, "role", e.target.value)}
-                      placeholder="Peran / karakter"
-                      className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-                    />
+                {/* Produser */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-semibold text-foreground">Produser</label>
                     <button
                       type="button"
-                      onClick={() => removeActorRow(actor.id)}
-                      disabled={form.actors.length === 1}
-                      title="Hapus baris aktor"
-                      className="p-2.5 rounded-xl border border-border bg-background text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 disabled:opacity-40 disabled:pointer-events-none transition-colors justify-self-start sm:justify-self-auto"
+                      onClick={() =>
+                        setForm((p) => ({
+                          ...p,
+                          producers: [...p.producers, { id: `prod-${Date.now()}`, name: "", photo_url: "" }],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark transition-colors"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Produser
                     </button>
                   </div>
-                ))}
-              </div>
-            </div>
+
+                  <div className="space-y-3">
+                    {form.producers.map((producer, idx) => (
+                      <div key={producer.id} className="flex flex-col md:flex-row items-stretch md:items-center gap-3 p-3.5 bg-muted/25 border border-border rounded-2xl">
+                        <input
+                          type="text"
+                          value={producer.name}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              producers: p.producers.map((pr) => (pr.id === producer.id ? { ...pr, name: e.target.value } : pr)),
+                            }))
+                          }
+                          placeholder={`Nama produser ${idx + 1}`}
+                          className="flex-1 px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                        />
+                        <div className="flex items-center gap-2.5">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0">
+                            <ImageIcon className="w-4 h-4 text-brand" aria-hidden="true" />
+                            <span>{producer.photo_url ? "Ganti Foto" : "Upload Foto"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  handleCrewPhotoUpload(file, (url) =>
+                                    setForm((p) => ({
+                                      ...p,
+                                      producers: p.producers.map((pr) => (pr.id === producer.id ? { ...pr, photo_url: url } : pr)),
+                                    }))
+                                  );
+                                }
+                              }}
+                            />
+                          </label>
+                          {producer.photo_url && (
+                            <div className="w-10 h-10 rounded-xl border border-border overflow-hidden bg-muted shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={producer.photo_url} alt={`Foto ${producer.name || "Produser"}`} className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          {form.producers.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setForm((p) => ({
+                                  ...p,
+                                  producers: p.producers.filter((pr) => pr.id !== producer.id),
+                                }))
+                              }
+                              title="Hapus produser"
+                              className="p-2.5 rounded-xl border border-border bg-background text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Aktor / Pemeran */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-semibold text-foreground">Aktor / Pemeran</label>
+                    <button type="button" onClick={addActorRow} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Aktor
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {form.actors.map((actor, idx) => (
+                      <div key={actor.id} className="flex flex-col md:flex-row items-stretch md:items-center gap-3 p-3.5 bg-muted/25 border border-border rounded-2xl">
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <input
+                            type="text"
+                            value={actor.name}
+                            onChange={(e) => updateActorRow(actor.id, "name", e.target.value)}
+                            placeholder={`Nama aktor ${idx + 1}`}
+                            className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                          />
+                          <input
+                            type="text"
+                            value={actor.role}
+                            onChange={(e) => updateActorRow(actor.id, "role", e.target.value)}
+                            placeholder="Peran / karakter"
+                            className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0">
+                            <ImageIcon className="w-4 h-4 text-brand" aria-hidden="true" />
+                            <span>{actor.photo_url ? "Ganti Foto" : "Upload Foto"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  handleCrewPhotoUpload(file, (url) => updateActorRow(actor.id, "photo_url", url));
+                                }
+                              }}
+                            />
+                          </label>
+                          {actor.photo_url && (
+                            <div className="w-10 h-10 rounded-xl border border-border overflow-hidden bg-muted shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={actor.photo_url} alt={`Foto ${actor.name || "Aktor"}`} className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          {form.actors.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeActorRow(actor.id)}
+                              title="Hapus baris aktor"
+                              className="p-2.5 rounded-xl border border-border bg-background text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
           </div>
         )}
 
