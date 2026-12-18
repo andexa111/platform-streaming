@@ -42,6 +42,7 @@ import {
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
 import { GoogleFullNamePopup } from "@/components/portal/GoogleFullNamePopup";
 import { PortalOfficialDocsCard } from "@/components/portal/PortalOfficialDocsCard";
+import { printPortalInvoice } from "@/lib/official-docs";
 
 type FormPreviewState = "default" | "filled" | "error" | "uploading";
 type VerifikasiSubState = "form" | "waiting" | "rejected" | "verified";
@@ -60,13 +61,13 @@ export default function KontributorAktivasiPage() {
   const [verifikasiState, setVerifikasiState] =
     useState<VerifikasiSubState>("form");
   const [formPreviewState, setFormPreviewState] =
-    useState<FormPreviewState>("filled");
+    useState<FormPreviewState>("default");
 
   // Form fields (KTP Kontributor)
-  const [nama, setNama] = useState(user?.name || "Dimas Pratama");
-  const [whatsapp, setWhatsapp] = useState(user?.phone || "081234567890");
+  const [nama, setNama] = useState(user?.name || "");
+  const [whatsapp, setWhatsapp] = useState(user?.phone || "");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [docName, setDocName] = useState("ktp_dimas_pratama.jpg");
+  const [docName, setDocName] = useState("");
   const [submittingApi, setSubmittingApi] = useState(false);
   const [googleNamePopupOpen, setGoogleNamePopupOpen] = useState(false);
 
@@ -111,7 +112,7 @@ export default function KontributorAktivasiPage() {
         // fallback to local preview state if not authenticated
       });
   }, []);
-  const [docSize, setDocSize] = useState("1,4 MB");
+  const [docSize, setDocSize] = useState("");
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
     nama?: string;
@@ -1229,7 +1230,29 @@ export default function KontributorAktivasiPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Kontributor Sinea",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        packageName:
+                          "Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)",
+                        amount: PRICE_AMOUNT,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download
@@ -1322,7 +1345,29 @@ export default function KontributorAktivasiPage() {
                 <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Kontributor Sinea",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        packageName:
+                          "Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)",
+                        amount: PRICE_AMOUNT,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

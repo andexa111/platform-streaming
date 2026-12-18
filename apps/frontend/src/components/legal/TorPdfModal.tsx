@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, FileText, Download, X } from "lucide-react";
 import { DEFAULT_TOR_PDF_URL, getTorPdfUrl } from "@/lib/legal-docs";
 
@@ -11,17 +11,61 @@ interface TorPdfModalProps {
   onConfirmRead?: () => void;
 }
 
+const TOR_READABLE_SECTIONS = [
+  {
+    heading: "1. Ketentuan Umum Pendaftaran",
+    points: [
+      "Sinea.id membuka dua jalur pendaftaran resmi: Kontributor (penayangan karya di platform Sinea.id) dan Peserta Festival Film Anak Bangsa (FFAB).",
+      "Biaya pendaftaran: Kontributor Rp300.000 (kuota 2 film), Peserta Umum Rp200.000 (kuota 1 film), dan Peserta Pelajar Rp100.000 (kuota 1 film).",
+      "Setiap pendaftar wajib menggunakan nama lengkap resmi sesuai identitas untuk keperluan penerbitan Surat Pernyataan & Persetujuan serta Invoice.",
+    ],
+  },
+  {
+    heading: "2. Persyaratan Verifikasi Dokumen",
+    points: [
+      "Kontributor dan Peserta Umum wajib mengunggah foto/PDF KTP yang terbaca jelas.",
+      "Peserta Pelajar wajib mengunggah Surat Keterangan Kepala Sekolah / Kartu Pelajar resmi.",
+      "Seluruh dokumen verifikasi otomatis diberi watermark pelindung SINEA.ID dan disimpan pada penyimpanan privat terenkripsi.",
+    ],
+  },
+  {
+    heading: "3. Ketentuan Karya, Orisinalitas & Penayangan",
+    points: [
+      "Karya film wajib orisinal, tidak melanggar hak cipta musik/visual pihak mana pun, serta bebas unsur SARA, pornografi, atau ujaran kebencian.",
+      "Masa penayangan karya Kontributor berlaku pada periode Januari–September, sedangkan Peserta Festival pada periode Januari–Juli sesuai jadwal panitia.",
+      "Peserta dan Kontributor mengirimkan tautan Google Drive video master (akses dibuka untuk tim kurasi/admin) beserta poster resmi film.",
+    ],
+  },
+  {
+    heading: "4. Proses Kurasi & Penilaian",
+    points: [
+      "Film Peserta FFAB akan dinilai secara independen oleh 4 Kurator resmi dengan skala penilaian hingga 100 per kurator (skor maksimal 400).",
+      "Film Kontributor ditinjau kelengkapan metadata dan berkasnya oleh Admin Sinea; jika terdapat kekurangan, Kontributor dapat melakukan revisi melalui dashboard.",
+    ],
+  },
+];
+
 export function TorPdfModal({
   open,
   onClose,
-  title = "Terms of Reference (ToR) Sinea.id",
+  title = "Juknis & Terms of Reference (ToR) Sinea.id",
   onConfirmRead,
 }: TorPdfModalProps) {
   const [pdfUrl, setPdfUrl] = useState<string>(DEFAULT_TOR_PDF_URL);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [reachedBottom, setReachedBottom] = useState(false);
 
   useEffect(() => {
     if (open) {
       setPdfUrl(getTorPdfUrl());
+      setReachedBottom(false);
+      const timer = setTimeout(() => {
+        const el = scrollContainerRef.current;
+        if (el && el.scrollHeight <= el.clientHeight + 24) {
+          setReachedBottom(true);
+        }
+      }, 60);
+      return () => clearTimeout(timer);
     }
   }, [open]);
 
@@ -95,34 +139,63 @@ export function TorPdfModal({
           </div>
         </div>
 
-        <div className="flex-1 bg-muted/20 p-3 sm:p-4">
-          <iframe
-            src={pdfUrl}
-            title={title}
-            className="w-full h-full rounded-xl border border-border bg-white"
-          />
+        <div
+          ref={scrollContainerRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
+              setReachedBottom(true);
+            }
+          }}
+          className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-5 bg-background text-sm leading-relaxed"
+        >
+          <div className="rounded-xl border border-brand/25 bg-brand/5 px-4 py-3 text-xs text-muted-foreground">
+            Silakan baca ringkasan Juknis &amp; Terms of Reference (ToR) di bawah ini sampai selesai. Jika ingin menyimpan versi PDF lengkapnya, gunakan tombol{" "}
+            <strong className="text-foreground">Unduh</strong> di pojok kanan atas.
+          </div>
+
+          {TOR_READABLE_SECTIONS.map((sec) => (
+            <section key={sec.heading} className="space-y-2">
+              <h3 className="text-sm sm:text-base font-bold text-foreground">
+                {sec.heading}
+              </h3>
+              <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-muted-foreground">
+                {sec.points.map((pt) => (
+                  <li key={pt}>{pt}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
 
         {onConfirmRead && (
-          <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors"
-            >
-              Tutup
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onConfirmRead();
-                onClose();
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors"
-            >
-              <Check className="w-4 h-4" aria-hidden="true" />
-              <span>Selesai</span>
-            </button>
+          <div className="px-5 py-3.5 border-t border-border bg-muted/30 flex items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
+              {reachedBottom
+                ? "Dokumen selesai dibaca."
+                : "Scroll ke bawah untuk melanjutkan."}
+            </p>
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                disabled={!reachedBottom}
+                onClick={() => {
+                  onConfirmRead();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Check className="w-4 h-4" aria-hidden="true" />
+                <span>Selesai</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

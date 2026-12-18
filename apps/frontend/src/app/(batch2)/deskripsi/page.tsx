@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/lib/auth-store";
 import { ArrowLeft, ArrowUpRight, FileText, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PortalPatternBg } from "@/components/portal/PortalPatternBg";
@@ -87,30 +88,26 @@ export default function DeskripsiPage() {
   const [torModalOpen, setTorModalOpen] = useState(false);
 
   const handleBack = () => {
+    const isMainAuthenticated = useAuthStore.getState().isAuthenticated;
+    const homeFallback = isMainAuthenticated ? "/home" : "/";
+
     if (typeof window !== "undefined") {
       // 1. Jika ada query ?from=... (mis. dari web eksternal)
       const params = new URLSearchParams(window.location.search);
       const fromParam = params.get("from");
-      if (fromParam && /^https?:\/\//i.test(fromParam)) {
+      if (
+        fromParam &&
+        /^https?:\/\//i.test(fromParam) &&
+        !fromParam.includes("/kontributor") &&
+        !fromParam.includes("/peserta") &&
+        !fromParam.includes("/auth/")
+      ) {
         window.location.href = fromParam;
-        return;
-      }
-
-      // 2. Jika ada riwayat navigasi di tab yang sama (baik dari Sinea.id maupun web FFAB)
-      if (window.history.length > 1) {
-        window.history.back();
-        return;
-      }
-
-      // 3. Jika dibuka di tab baru tetapi browser membawa document.referrer
-      if (document.referrer) {
-        window.location.href = document.referrer;
         return;
       }
     }
 
-    // 4. Fallback default jika diakses langsung tanpa asal
-    router.push("/public");
+    router.push(homeFallback);
   };
 
   return (

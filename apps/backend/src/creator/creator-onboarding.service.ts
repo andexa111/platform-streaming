@@ -263,65 +263,94 @@ export class CreatorOnboardingService {
     };
 
     const invoiceHtml = `
-      <div style="font-family: Arial, Helvetica, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px; color: #111827; border: 1px solid #e5e7eb; border-radius: 12px;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 20px; margin-bottom: 24px;">
+      <div style="font-family: 'Segoe UI', Arial, Helvetica, sans-serif; max-width: 780px; margin: 0 auto; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden;">
+        <div style="background: linear-gradient(135deg, #0b1c30 0%, #024d94 100%); color: #ffffff; padding: 28px 32px; display: flex; justify-content: space-between; align-items: flex-start;">
           <div>
-            <h1 style="margin: 0; font-size: 24px; letter-spacing: 0.05em;">INVOICE</h1>
-            <p style="margin: 4px 0 0; font-size: 13px; color: #4b5563;">Nomor: <strong>${invoiceNumber}</strong></p>
-            <p style="margin: 2px 0 0; font-size: 12px; color: #6b7280;">Tanggal Terbit: ${issuedDate}</p>
-            ${paidDate ? `<p style="margin: 2px 0 0; font-size: 12px; color: #059669;">Tanggal Lunas: <strong>${paidDate}</strong></p>` : ''}
+            <div style="font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #93c5fd; font-weight: 700;">Official Payment Receipt &amp; Invoice</div>
+            <h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 800; letter-spacing: 0.04em;">INVOICE</h1>
+            <p style="margin: 6px 0 0; font-size: 13px; color: #e2e8f0;">No. Invoice: <strong style="color: #ffffff;">${invoiceNumber}</strong></p>
           </div>
           <div style="text-align: right;">
-            <span style="display: inline-block; padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: bold; background: ${isPaid ? '#d1fae5' : '#fef3c7'}; color: ${isPaid ? '#065f46' : '#92400e'};">
-              ${statusLabel}
-            </span>
+            <div style="font-size: 20px; font-weight: 800; letter-spacing: 0.08em;">${issuer.brandName}</div>
+            <div style="font-size: 12px; color: #cbd5e1; margin-top: 2px;">${issuer.companyName}</div>
+            <div style="margin-top: 12px;">
+              <span style="display: inline-block; padding: 6px 14px; border-radius: 9999px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; background: ${isPaid ? '#10b981' : '#f59e0b'}; color: #ffffff;">
+                ${statusLabel}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div style="display: flex; justify-content: space-between; gap: 24px; margin-bottom: 28px; font-size: 13px; line-height: 1.6;">
-          <div style="flex: 1;">
-            <p style="margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: bold;">Diterbitkan Oleh (Pihak Pertama)</p>
-            <p style="margin: 0; font-weight: bold; font-size: 14px;">${issuer.companyName}</p>
-            <p style="margin: 2px 0 0; color: #374151;">Platform Streaming ${issuer.brandName}</p>
-            <p style="margin: 4px 0 0; color: #4b5563; font-size: 12px;">${issuer.address}</p>
+        <div style="padding: 28px 32px;">
+          <div style="display: flex; justify-content: space-between; gap: 24px; padding-bottom: 22px; border-bottom: 1px solid #e2e8f0; margin-bottom: 24px; font-size: 13px; line-height: 1.6;">
+            <div style="flex: 1;">
+              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; font-weight: 700; margin-bottom: 6px;">Diterbitkan Oleh (Pihak Pertama)</div>
+              <div style="font-weight: 700; font-size: 14px; color: #0f172a;">${issuer.companyName}</div>
+              <div style="color: #334155; font-size: 12px; margin-top: 2px;">Pengelola Platform ${issuer.brandName}</div>
+              <div style="color: #475569; font-size: 12px; margin-top: 4px;">${issuer.address}</div>
+            </div>
+            <div style="flex: 1;">
+              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; font-weight: 700; margin-bottom: 6px;">Ditagihkan Kepada (Pihak Kedua)</div>
+              <div style="font-weight: 700; font-size: 14px; color: #0f172a;">${customerName}</div>
+              <div style="color: #334155; font-size: 12px; margin-top: 2px;">${profile.user.email}</div>
+              ${profile.phone ? `<div style="color: #475569; font-size: 12px; margin-top: 2px;">WhatsApp: ${profile.phone}</div>` : ''}
+              ${profile.schoolName ? `<div style="color: #475569; font-size: 12px; margin-top: 2px;">Instansi/Sekolah: ${profile.schoolName}</div>` : ''}
+            </div>
+            <div style="min-width: 170px; text-align: right;">
+              <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; font-weight: 700; margin-bottom: 6px;">Detail Tanggal</div>
+              <div style="font-size: 12px; color: #334155;">Tanggal Terbit:<br /><strong>${issuedDate}</strong></div>
+              ${paidDate ? `<div style="font-size: 12px; color: #047857; margin-top: 8px;">Tanggal Lunas:<br /><strong>${paidDate}</strong></div>` : ''}
+            </div>
           </div>
-          <div style="flex: 1;">
-            <p style="margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: bold;">Ditagihkan Kepada (Pihak Kedua)</p>
-            <p style="margin: 0; font-weight: bold; font-size: 14px;">${customerName}</p>
-            <p style="margin: 2px 0 0; color: #374151;">${profile.user.email}</p>
-            <p style="margin: 2px 0 0; color: #4b5563;">${profile.phone}</p>
-            ${profile.schoolName ? `<p style="margin: 2px 0 0; color: #4b5563;">Instansi/Sekolah: ${profile.schoolName}</p>` : ''}
+
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13px;">
+            <thead>
+              <tr style="background: #f8fafc; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;">
+                <th style="padding: 12px 14px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569;">Deskripsi Layanan / Paket</th>
+                <th style="padding: 12px 14px; text-align: center; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569;">Qty</th>
+                <th style="padding: 12px 14px; text-align: right; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569;">Harga Satuan</th>
+                <th style="padding: 12px 14px; text-align: right; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #475569;">Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0;">
+                  <div style="font-weight: 700; color: #0f172a;">${packageName}</div>
+                  <div style="font-size: 12px; color: #64748b; margin-top: 3px;">Biaya pendaftaran resmi &amp; aktivasi portal SINEA.ID</div>
+                </td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0; text-align: center;">1</td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0; text-align: right;">${formattedAmount}</td>
+                <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 700;">${formattedAmount}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-top: 12px;">
+            <div style="flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; font-size: 12px; color: #475569; line-height: 1.55;">
+              <strong style="color: #0f172a;">Catatan Pembayaran:</strong><br />
+              Pembayaran diproses secara elektronik melalui payment gateway resmi mitra SINEA.ID. Simpan invoice ini sebagai bukti transaksi yang sah.
+            </div>
+            <div style="width: 260px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; background: #f8fafc;">
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: #475569; margin-bottom: 8px;">
+                <span>Subtotal</span>
+                <span>${formattedAmount}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: #475569; padding-bottom: 10px; border-bottom: 1px solid #cbd5e1;">
+                <span>Biaya Admin</span>
+                <span>Rp 0</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; color: #024d94; padding-top: 10px;">
+                <span>TOTAL</span>
+                <span>${formattedAmount}</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 28px; padding-top: 16px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #64748b;">
+            <span>Dokumen ini diterbitkan secara elektronik oleh ${issuer.companyName} dan sah tanpa tanda tangan basah.</span>
+            <strong style="color: #0f172a;">${issuer.brandName}</strong>
           </div>
         </div>
-
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13px;">
-          <thead>
-            <tr style="background: #f3f4f6; text-align: left;">
-              <th style="padding: 12px; border-bottom: 1px solid #d1d5db;">Deskripsi Paket</th>
-              <th style="padding: 12px; border-bottom: 1px solid #d1d5db; text-align: center;">Qty</th>
-              <th style="padding: 12px; border-bottom: 1px solid #d1d5db; text-align: right;">Harga</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb;">
-                <strong>${packageName}</strong>
-              </td>
-              <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb; text-align: center;">1</td>
-              <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${formattedAmount}</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colspan="2" style="padding: 14px 12px; text-align: right; font-weight: bold; font-size: 14px;">TOTAL</td>
-              <td style="padding: 14px 12px; text-align: right; font-weight: bold; font-size: 16px;">${formattedAmount}</td>
-            </tr>
-          </tfoot>
-        </table>
-
-        <p style="margin: 24px 0 0; font-size: 12px; color: #6b7280; text-align: center;">
-          Invoice ini diterbitkan secara otomatis oleh sistem SINEA.ID (${issuer.companyName}) dan sah tanpa tanda tangan basah.
-        </p>
       </div>
     `.trim();
 

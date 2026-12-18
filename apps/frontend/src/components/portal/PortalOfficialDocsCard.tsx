@@ -4,6 +4,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import { FileCheck2, Receipt, Eye, Printer, X, Building2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
+import {
+  ISSUER_ADDRESS,
+  ISSUER_COMPANY,
+  buildProfessionalInvoiceHtml,
+  printOfficialDocument,
+} from "@/lib/official-docs";
 
 interface PortalOfficialDocsCardProps {
   portal: "kontributor" | "peserta";
@@ -38,9 +44,8 @@ interface InvoicePayload {
   invoiceHtml: string;
 }
 
-const ISSUER_COMPANY = "PT Gama Serta Terang";
-const ISSUER_ADDRESS =
-  "JALAN KELAPA SAWIT V/6, PERUM MEGAWON RT. 002 RW. 004, MEGAWON, JATI, KAB. KUDUS, JAWA TENGAH";
+const ISSUER_COMPANY_LOCAL = ISSUER_COMPANY;
+const ISSUER_ADDRESS_LOCAL = ISSUER_ADDRESS;
 
 function buildFallbackAgreement(
   portal: "kontributor" | "peserta",
@@ -116,61 +121,17 @@ function buildFallbackInvoice(
   const invoiceNumber = "INV-SINEA-2026-0001";
   const statusLabel = isPaid ? "PAID (LUNAS)" : "UNPAID (MENUNGGU PEMBAYARAN)";
 
-  const invoiceHtml = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px; color: #111827; border: 1px solid #e5e7eb; border-radius: 12px;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111827; padding-bottom: 20px; margin-bottom: 24px;">
-        <div>
-          <h1 style="margin: 0; font-size: 24px; letter-spacing: 0.05em;">INVOICE</h1>
-          <p style="margin: 4px 0 0; font-size: 13px; color: #4b5563;">Nomor: <strong>${invoiceNumber}</strong></p>
-          <p style="margin: 2px 0 0; font-size: 12px; color: #6b7280;">Tanggal Terbit: ${issuedDate}</p>
-          ${isPaid ? `<p style="margin: 2px 0 0; font-size: 12px; color: #059669;">Tanggal Lunas: <strong>${issuedDate}</strong></p>` : ""}
-        </div>
-        <div style="text-align: right;">
-          <span style="display: inline-block; padding: 6px 14px; border-radius: 9999px; font-size: 12px; font-weight: bold; background: ${isPaid ? "#d1fae5" : "#fef3c7"}; color: ${isPaid ? "#065f46" : "#92400e"};">
-            ${statusLabel}
-          </span>
-        </div>
-      </div>
-      <div style="display: flex; justify-content: space-between; gap: 24px; margin-bottom: 28px; font-size: 13px; line-height: 1.6;">
-        <div style="flex: 1;">
-          <p style="margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: bold;">Diterbitkan Oleh (Pihak Pertama)</p>
-          <p style="margin: 0; font-weight: bold; font-size: 14px;">${ISSUER_COMPANY}</p>
-          <p style="margin: 2px 0 0; color: #374151;">Platform Streaming SINEA.ID</p>
-          <p style="margin: 4px 0 0; color: #4b5563; font-size: 12px;">${ISSUER_ADDRESS}</p>
-        </div>
-        <div style="flex: 1;">
-          <p style="margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: bold;">Ditagihkan Kepada (Pihak Kedua)</p>
-          <p style="margin: 0; font-weight: bold; font-size: 14px;">${name}</p>
-          <p style="margin: 2px 0 0; color: #374151;">${email}</p>
-        </div>
-      </div>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13px;">
-        <thead>
-          <tr style="background: #f3f4f6; text-align: left;">
-            <th style="padding: 12px; border-bottom: 1px solid #d1d5db;">Deskripsi Paket</th>
-            <th style="padding: 12px; border-bottom: 1px solid #d1d5db; text-align: center;">Qty</th>
-            <th style="padding: 12px; border-bottom: 1px solid #d1d5db; text-align: right;">Harga</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb;"><strong>${packageName}</strong></td>
-            <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb; text-align: center;">1</td>
-            <td style="padding: 14px 12px; border-bottom: 1px solid #e5e7eb; text-align: right; font-weight: 600;">${formattedAmount}</td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="2" style="padding: 14px 12px; text-align: right; font-weight: bold; font-size: 14px;">TOTAL</td>
-            <td style="padding: 14px 12px; text-align: right; font-weight: bold; font-size: 16px;">${formattedAmount}</td>
-          </tr>
-        </tfoot>
-      </table>
-      <p style="margin: 24px 0 0; font-size: 12px; color: #6b7280; text-align: center;">
-        Invoice ini diterbitkan secara otomatis oleh sistem SINEA.ID (${ISSUER_COMPANY}) dan sah tanpa tanda tangan basah.
-      </p>
-    </div>
-  `.trim();
+  const invoiceHtml = buildProfessionalInvoiceHtml({
+    invoiceNumber,
+    status: isPaid ? "paid" : "pending",
+    statusLabel,
+    issuedDate,
+    paidDate: isPaid ? issuedDate : null,
+    customerName: name,
+    customerEmail: email,
+    packageName,
+    amount,
+  });
 
   return {
     invoiceNumber,
@@ -234,10 +195,7 @@ export function PortalOfficialDocsCard({ portal }: PortalOfficialDocsCardProps) 
     : "bg-brand/10 text-brand";
 
   const handlePrintHtml = (title: string, html: string) => {
-    const win = window.open("", "_blank", "width=860,height=900");
-    if (!win) return;
-    win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"/><title>${title}</title></head><body style="margin:24px;background:#fff;">${html}<script>window.onload=function(){window.print();}</script></body></html>`);
-    win.document.close();
+    printOfficialDocument(title, html);
   };
 
   return (
