@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import Cookies from 'js-cookie';
 import { PortalAccountStatus, PortalRole, PortalUser } from '@/types/portal';
+import { api } from '@/lib/api';
 
 const PORTAL_TOKEN_KEY = 'portal_token';
+const MAIN_TOKEN_KEY = 'token';
 
 interface PortalAuthState {
   user: PortalUser | null;
@@ -12,13 +14,14 @@ interface PortalAuthState {
   setPreviewStatus: (status: PortalAccountStatus) => void;
   setPortalAuth: (user: PortalUser, token: string) => void;
   updatePortalUser: (partial: Partial<PortalUser>) => void;
+  hydratePortalAuth: () => Promise<void>;
   logoutPortal: () => void;
   getDashboardBasePath: (role?: PortalRole) => string;
 }
 
 export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
   user: null,
-  isAuthenticated: !!Cookies.get(PORTAL_TOKEN_KEY),
+  isAuthenticated: !!(Cookies.get(PORTAL_TOKEN_KEY) || Cookies.get(MAIN_TOKEN_KEY)),
   isLoading: false,
   previewStatus: 'unlocked',
 
@@ -43,6 +46,64 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
       return;
     }
     set({ user: { ...current, ...partial } });
+  },
+
+  hydratePortalAuth: async () => {
+    const hasToken = !!(Cookies.get(PORTAL_TOKEN_KEY) || Cookies.get(MAIN_TOKEN_KEY));
+    if (!hasToken || get().isLoading) return;
+
+    set({ isLoading: true });
+    try {
+      const [profRes, onbRes] = await Promise.all([
+        api.get('/auth/profile'),
+        api.get('/onboarding/status').catch(() => null),
+      ]);
+      const p = profRes.data;
+      const onb = onbRes?.data;
+      const cp = onb?.started ? onb : p?.creatorProfile;
+      const rawRole = cp?.roleTarget || p?.role;
+
+      if (
+        rawRole === 'kontributor' ||
+        rawRole === 'peserta_umum' ||
+        rawRole === 'peserta_pelajar' ||
+        rawRole === 'kurator'
+      ) {
+        const onboardingStatus = cp?.onboardingStatus;
+        let status: PortalAccountStatus = 'waiting_payment';
+        if (
+          rawRole === 'kurator' ||
+          onboardingStatus === 'ACTIVE_UNLOCKED' ||
+          onboardingStatus === 'PAID_FILLING_FORM' ||
+          onboardingStatus === 'PENDING_FINAL_ACC'
+        ) {
+          status = 'unlocked';
+        } else if (onboardingStatus === 'PENDING_DOCS' || onboardingStatus === 'REJECTED') {
+          status = 'locked';
+        }
+
+        const defaultQuota = rawRole === 'kontributor' ? 2 : 1;
+        set({
+          user: {
+            id: p.id,
+            name: cp?.fullName || p.name,
+            email: p.email,
+            phone: cp?.phone || undefined,
+            schoolName: cp?.schoolName || undefined,
+            role: rawRole,
+            status,
+            submissionQuota: (cp?.submissionQuota ?? defaultQuota) + (cp?.extraSlots ?? 0),
+            usedQuota: p?.usedQuota ?? 0,
+          },
+          isAuthenticated: true,
+          isLoading: false,
+        });
+        return;
+      }
+    } catch {
+      // Ignore hydration errors (token expired handled by axios interceptor)
+    }
+    set({ isLoading: false });
   },
 
   logoutPortal: () => {
