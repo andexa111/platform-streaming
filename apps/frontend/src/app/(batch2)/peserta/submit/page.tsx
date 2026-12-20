@@ -26,7 +26,7 @@ interface SubmittedSlotFilm {
   durationMinutes: number;
   genres: string[];
   submittedAt: string;
-  statusLabel: "Submitted" | "Diterima";
+  statusLabel: "Submitted";
 }
 
 const MY_FILMS_STORAGE_KEY = "sinea_peserta_my_films_v1";
@@ -62,16 +62,11 @@ const SAMPLE_SLOT_1_FULL: SubmittedSlotFilm = {
   durationMinutes: 18,
   genres: ["Drama", "Fiksi"],
   submittedAt: "14 Okt 2026",
-  statusLabel: "Diterima",
+  statusLabel: "Submitted",
 };
 
-function getSlotStatusBadgeClass(status: SubmittedSlotFilm["statusLabel"]): string {
-  switch (status) {
-    case "Submitted":
-      return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
-    case "Diterima":
-      return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
-  }
+function getSlotStatusBadgeClass(_status: SubmittedSlotFilm["statusLabel"]): string {
+  return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
 }
 
 export default function PesertaSubmitPage() {
@@ -271,7 +266,7 @@ export default function PesertaSubmitPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Page Header + State Preview Switcher */}
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground">
@@ -280,29 +275,6 @@ export default function PesertaSubmitPage() {
           <p className="text-sm text-muted-foreground mt-1">
             Ajukan 1 karya film terbaik Anda untuk mengikuti seleksi festival.
           </p>
-        </div>
-
-        {/* Interactive State Switcher */}
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border self-start sm:self-auto">
-          {(
-            [
-              { id: "available", label: "Kuota Tersedia" },
-              { id: "full", label: "Sudah Submit" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleModeSwitch(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                viewMode === item.id
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -623,6 +595,7 @@ export default function PesertaSubmitPage() {
                 <div role="tabpanel">
                   <FilmFormWizard
                     mode="submit"
+                    variant="peserta"
                     storageKey={MY_FILMS_STORAGE_KEY}
                     agreementTitle="Form Agreement Peserta Festival Sinea"
                     onSaveComplete={(film) => handleSubmitFromWizard(film)}

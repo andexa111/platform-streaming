@@ -27,7 +27,7 @@ interface SubmittedSlotFilm {
   durationMinutes: number;
   genres: string[];
   submittedAt: string;
-  statusLabel: "Submitted" | "Revisi" | "Diterima";
+  statusLabel: "Submitted" | "Revisi" | "Diterima" | "Ditolak";
 }
 
 const MY_FILMS_STORAGE_KEY = "sinea_kontributor_my_films_v1";
@@ -85,6 +85,8 @@ function getSlotStatusBadgeClass(status: SubmittedSlotFilm["statusLabel"]): stri
       return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
     case "Revisi":
       return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60";
+    case "Ditolak":
+      return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60";
   }
 }
 
@@ -167,7 +169,13 @@ export default function KontributorSubmitPage() {
 
   const effectiveSlot2 =
     viewMode === "full" ? submittedSlot2 || SAMPLE_SLOT_2_FULL : submittedSlot2;
-  const isFullState = viewMode === "full" || Boolean(submittedSlot2);
+  const activeSlotsList = [INITIAL_SLOT_1, ...(effectiveSlot2 ? [effectiveSlot2] : [])];
+  // Submission berstatus Ditolak tidak mengurangi jatah slot kontributor
+  const usedSlotsCount = activeSlotsList.filter(
+    (slot) => slot.statusLabel !== "Ditolak"
+  ).length;
+  const totalSlotsCount = 2;
+  const isFullState = viewMode === "full" || usedSlotsCount >= totalSlotsCount;
 
   const handleModeSwitch = (mode: SubmitPageViewMode) => {
     setFeedbackError(null);
@@ -287,7 +295,7 @@ export default function KontributorSubmitPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Page Header + State Preview Switcher */}
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground">
@@ -296,29 +304,6 @@ export default function KontributorSubmitPage() {
           <p className="text-sm text-muted-foreground mt-1">
             Ajukan film Anda ke kuota tayang resmi Sinea.id.
           </p>
-        </div>
-
-        {/* Interactive State Switcher */}
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border self-start sm:self-auto">
-          {(
-            [
-              { id: "available", label: "Kuota Tersedia" },
-              { id: "full", label: "Kuota Penuh" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleModeSwitch(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                viewMode === item.id
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -349,15 +334,18 @@ export default function KontributorSubmitPage() {
               </div>
               <p className="text-sm sm:text-base text-white/95 tabular-nums">
                 Slot terpakai{" "}
-                <strong>{isFullState ? "2 dari 2" : "1 dari 2"}</strong>
+                <strong>{usedSlotsCount} dari {totalSlotsCount}</strong>
               </p>
               <div className="w-full max-w-md h-2.5 rounded-full bg-white/25 overflow-hidden mt-1">
                 <div
                   className={`h-full rounded-full bg-white transition-all duration-300 ${
-                    isFullState ? "w-full" : "w-1/2"
+                    usedSlotsCount >= totalSlotsCount ? "w-full" : "w-1/2"
                   }`}
                 />
               </div>
+              <p className="text-xs text-white/80 mt-0.5">
+                Film yang berstatus Ditolak tidak mengurangi jatah slot Anda.
+              </p>
             </div>
 
             <button
@@ -691,6 +679,7 @@ export default function KontributorSubmitPage() {
                 <div role="tabpanel">
                   <FilmFormWizard
                     mode="submit"
+                    variant="kontributor"
                     onSaveComplete={(film) => handleSubmitFromWizard(film)}
                     onCancel={() => {
                       setSubmitModalOpen(false);

@@ -102,11 +102,10 @@ export function TambahKuotaModal({
       quotaAdded: quotaCount,
       amount: totalPrice,
       status: "pending",
-      paymentMethod: "Midtrans (VA / QRIS / E-Wallet)",
+      paymentMethod: "Payment Gateway (VA / QRIS / E-Wallet)",
       createdAt: formatNowWib(),
     });
     setPaymentStatus("pending");
-    setViewMode("snap");
   };
 
   const handleMidtransCallback = (status: "paid" | "pending" | "failed" | "expired") => {
@@ -120,7 +119,7 @@ export function TambahKuotaModal({
       quotaAdded: quotaCount,
       amount: totalPrice,
       status,
-      paymentMethod: "Midtrans (VA / QRIS / E-Wallet)",
+      paymentMethod: "Payment Gateway (VA / QRIS / E-Wallet)",
       createdAt: formatNowWib(),
       paidAt: status === "paid" ? formatNowWib() : undefined,
     });
@@ -216,7 +215,7 @@ export function TambahKuotaModal({
                     </p>
                     <p className="opacity-90 mt-0.5">
                       {paymentStatus === "pending"
-                        ? "Selesaikan pembayaran melalui Midtrans sebelum batas waktu 72 jam."
+                        ? "Selesaikan pembayaran melalui penyedia layanan pembayaran resmi (payment gateway) sebelum batas waktu 72 jam."
                         : "Tagihan melewati batas waktu 72 jam. Klik Buat Tagihan Ulang untuk membayar."}
                     </p>
                   </div>
@@ -396,7 +395,7 @@ export function TambahKuotaModal({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-border">
                 <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <ShieldCheck className={cn("w-4 h-4 shrink-0", accentText)} aria-hidden="true" />
-                  <span>Midtrans (VA, QRIS, E-Wallet, Kartu)</span>
+                  <span>Penyedia layanan pembayaran resmi (VA, QRIS, E-Wallet, Kartu)</span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
@@ -438,74 +437,7 @@ export function TambahKuotaModal({
             </div>
           )}
 
-          {/* VIEW 2: SIMULASI MIDTRANS SNAP */}
-          {viewMode === "snap" && (
-            <div className="overflow-hidden rounded-3xl">
-              <div className={cn("text-white px-5 py-4 flex items-center justify-between gap-3", isPeserta ? "bg-peserta" : "bg-brand")}>
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-white/80 font-semibold">
-                    Midtrans Snap (Simulasi)
-                  </p>
-                  <h3 className="text-base font-bold">
-                    {formatRupiah(totalPrice)} · +{quotaCount} Kuota Film
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("checkout")}
-                  aria-label="Kembali ke checkout"
-                  className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="p-5 space-y-4">
-                <div className="rounded-xl bg-muted/50 border border-border p-3.5 text-xs space-y-1 text-muted-foreground">
-                  <p>
-                    <strong className="text-foreground">Invoice:</strong> {invoiceNo}
-                  </p>
-                  <p>
-                    <strong className="text-foreground">Metode:</strong> Virtual Account, QRIS, GoPay, OVO, DANA, ShopeePay, Kartu.
-                  </p>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Pilih hasil transaksi untuk simulasi callback Midtrans:
-                </p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleMidtransCallback("paid")}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
-                  >
-                    Berhasil (Paid)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMidtransCallback("pending")}
-                    className={cn("px-4 py-2.5 rounded-xl text-white text-xs font-semibold transition-colors", accentBg)}
-                  >
-                    Pending
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMidtransCallback("failed")}
-                    className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
-                  >
-                    Gagal (Failed)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMidtransCallback("expired")}
-                    className="px-4 py-2.5 rounded-xl bg-slate-600 hover:bg-slate-700 text-white text-xs font-semibold transition-colors"
-                  >
-                    Expired
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* VIEW 3: MODAL HASIL PAID */}
+          {/* VIEW 2: MODAL HASIL PAID */}
           {viewMode === "paid" && (
             <div className="p-6 sm:p-7 flex flex-col items-center text-center gap-4 relative">
               <button
@@ -524,7 +456,7 @@ export function TambahKuotaModal({
                   Pembayaran Berhasil
                 </h3>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Pembayaran <strong className="text-foreground">{formatRupiah(totalPrice)}</strong> ({invoiceNo}) terkonfirmasi Midtrans. Kuota film Anda bertambah{" "}
+                  Pembayaran <strong className="text-foreground">{formatRupiah(totalPrice)}</strong> ({invoiceNo}) telah terkonfirmasi oleh penyedia layanan pembayaran resmi (payment gateway). Kuota film Anda bertambah{" "}
                   <strong className="text-foreground">+{quotaCount} film</strong>.
                 </p>
               </div>
@@ -568,7 +500,7 @@ export function TambahKuotaModal({
                   Pembayaran Gagal
                 </h3>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Transaksi tidak dapat diproses oleh Midtrans. Saldo Anda tidak terpotong, silakan coba lagi.
+                  Transaksi tidak dapat diproses oleh penyedia layanan pembayaran resmi (payment gateway). Saldo Anda tidak terpotong, silakan coba lagi.
                 </p>
               </div>
               <div className="w-full grid grid-cols-2 gap-2.5 pt-2">

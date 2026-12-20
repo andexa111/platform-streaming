@@ -1,4 +1,12 @@
-export type PesertaSubmissionStatus = "submitted" | "diterima";
+export type PesertaSubmissionStatus = "submitted";
+
+export interface PesertaSubmissionLogEntry {
+  id: string;
+  type: PesertaSubmissionStatus;
+  label: string;
+  date: string;
+  description: string;
+}
 
 export interface PesertaSubmissionItem {
   id: string;
@@ -9,13 +17,11 @@ export interface PesertaSubmissionItem {
   submittedDate: string;
   status: PesertaSubmissionStatus;
   statusLabel: string;
+  completeness: number;
   synopsis: string;
   director: string;
   fileName: string;
-  steps: {
-    submitted: { date: string; stateLabel: string };
-    diterima: { date: string; stateLabel: string };
-  };
+  logs: PesertaSubmissionLogEntry[];
 }
 
 export const PESERTA_SUBMISSION_ITEMS: PesertaSubmissionItem[] = [
@@ -26,16 +32,23 @@ export const PESERTA_SUBMISSION_ITEMS: PesertaSubmissionItem[] = [
     genre: "Fiksi",
     durationMinutes: 18,
     submittedDate: "14 Okt 2026",
-    status: "diterima",
-    statusLabel: "Diterima",
+    status: "submitted",
+    statusLabel: "Submitted",
+    completeness: 100,
     synopsis:
       "Seorang nelayan muda di pesisir selatan harus memilih antara mempertahankan perahu warisan ayahnya atau merantau ke kota demi membiayai pengobatan adiknya.",
     director: "Dimas Pratama",
     fileName: "layar_di_ujung_senja_1080p.mp4",
-    steps: {
-      submitted: { date: "14 Okt 2026", stateLabel: "Selesai" },
-      diterima: { date: "20 Okt 2026", stateLabel: "Menunggu Tayang di Sinea" },
-    },
+    logs: [
+      {
+        id: "plog-1-1",
+        type: "submitted",
+        label: "Submitted",
+        date: "14 Okt 2026",
+        description:
+          "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+      },
+    ],
   },
   {
     id: "psub-2",
@@ -46,14 +59,21 @@ export const PESERTA_SUBMISSION_ITEMS: PesertaSubmissionItem[] = [
     submittedDate: "09 Okt 2026",
     status: "submitted",
     statusLabel: "Submitted",
+    completeness: 85,
     synopsis:
       "Potret keseharian buruh angkut di Pelabuhan Tanjung Mas yang membangun sekolah darurat bagi anak-anak pekerja malam di sela waktu bongkar muat kapal.",
     director: "Dimas Pratama",
     fileName: "langkah_kecil_pelabuhan_1080p.mp4",
-    steps: {
-      submitted: { date: "09 Okt 2026", stateLabel: "Ditinjau Panitia" },
-      diterima: { date: "Menunggu Tinjauan", stateLabel: "Menunggu" },
-    },
+    logs: [
+      {
+        id: "plog-2-1",
+        type: "submitted",
+        label: "Submitted",
+        date: "09 Okt 2026",
+        description:
+          "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+      },
+    ],
   },
   {
     id: "psub-3",
@@ -62,16 +82,23 @@ export const PESERTA_SUBMISSION_ITEMS: PesertaSubmissionItem[] = [
     genre: "Drama",
     durationMinutes: 20,
     submittedDate: "02 Okt 2026",
-    status: "diterima",
-    statusLabel: "Diterima",
+    status: "submitted",
+    statusLabel: "Submitted",
+    completeness: 95,
     synopsis:
       "Pertemuan tak terduga antara musisi jalanan lanjut usia dan mahasiswa arsitektur di sudut kota tua membuka kembali kenangan tentang gedung bioskop lama.",
     director: "Dimas Pratama",
     fileName: "senandung_kota_tua_1080p.mp4",
-    steps: {
-      submitted: { date: "02 Okt 2026", stateLabel: "Selesai" },
-      diterima: { date: "07 Okt 2026", stateLabel: "Menunggu Tayang di Sinea" },
-    },
+    logs: [
+      {
+        id: "plog-3-1",
+        type: "submitted",
+        label: "Submitted",
+        date: "02 Okt 2026",
+        description:
+          "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+      },
+    ],
   },
   {
     id: "psub-4",
@@ -80,15 +107,22 @@ export const PESERTA_SUBMISSION_ITEMS: PesertaSubmissionItem[] = [
     genre: "Eksperimental",
     durationMinutes: 15,
     submittedDate: "25 Sep 2026",
-    status: "diterima",
-    statusLabel: "Diterima",
+    status: "submitted",
+    statusLabel: "Submitted",
+    completeness: 75,
     synopsis:
       "Eksplorasi visual dan lanskap suara di lereng Gunung Merapi saat kabut pagi turun menyelimuti ladang warga pasca-erupsi.",
     director: "Dimas Pratama",
     fileName: "kabut_pagi_merapi_1080p.mp4",
-    steps: {
-      submitted: { date: "25 Sep 2026", stateLabel: "Selesai" },
-      diterima: { date: "28 Sep 2026", stateLabel: "Menunggu Tayang di Sinea" },
-    },
+    logs: [
+      {
+        id: "plog-4-1",
+        type: "submitted",
+        label: "Submitted",
+        date: "25 Sep 2026",
+        description:
+          "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+      },
+    ],
   },
 ];

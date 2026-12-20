@@ -2,8 +2,10 @@
 
 import React, { useState } from "react";
 import {
+  Building2,
   Check,
   Film,
+  Image as ImageIcon,
   LockOpen,
   Pencil,
   PlusCircle,
@@ -12,20 +14,42 @@ import {
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { TambahKuotaModal } from "@/components/portal/TambahKuotaModal";
 
+const KONTRIBUTOR_PH_STORAGE_KEY = "sinea_kontributor_ph_v1";
+
 interface ProfileData {
   name: string;
   email: string;
   whatsapp: string;
   city: string;
+  productionHouseName: string;
+  productionHouseLogoUrl: string;
 }
 
 export default function KontributorProfilePage() {
-  const { user } = usePortalAuthStore();
-  const [profile, setProfile] = useState<ProfileData>({
-    name: user?.name || "Dimas Pratama",
-    email: user?.email || "dimas.pratama@gmail.com",
-    whatsapp: "+62 812-3456-7890",
-    city: "Yogyakarta",
+  const { user, updatePortalUser } = usePortalAuthStore();
+  const [profile, setProfile] = useState<ProfileData>(() => {
+    let savedPhName = user?.productionHouseName || "";
+    let savedPhLogo = user?.productionHouseLogoUrl || "";
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(KONTRIBUTOR_PH_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { name?: string; logoUrl?: string };
+          if (!savedPhName && parsed.name) savedPhName = parsed.name;
+          if (!savedPhLogo && parsed.logoUrl) savedPhLogo = parsed.logoUrl;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      name: user?.name || "Dimas Pratama",
+      email: user?.email || "dimas.pratama@gmail.com",
+      whatsapp: user?.phone || "+62 812-3456-7890",
+      city: "Yogyakarta",
+      productionHouseName: savedPhName || "Pesisir Sinema",
+      productionHouseLogoUrl: savedPhLogo || "",
+    };
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
@@ -46,13 +70,48 @@ export default function KontributorProfilePage() {
     setIsEditing(true);
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (result) {
+        setDraft((p) => ({ ...p, productionHouseLogoUrl: result }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSaveEdit = () => {
-    setProfile({
+    const nextProfile: ProfileData = {
       name: draft.name.trim() || profile.name,
       email: draft.email.trim() || profile.email,
       whatsapp: draft.whatsapp.trim() || profile.whatsapp,
       city: draft.city.trim() || profile.city,
-    });
+      productionHouseName: draft.productionHouseName.trim(),
+      productionHouseLogoUrl: draft.productionHouseLogoUrl,
+    };
+    setProfile(nextProfile);
+    if (user) {
+      updatePortalUser({
+        name: nextProfile.name,
+        phone: nextProfile.whatsapp,
+        productionHouseName: nextProfile.productionHouseName,
+        productionHouseLogoUrl: nextProfile.productionHouseLogoUrl,
+      });
+    }
+    try {
+      window.localStorage.setItem(
+        KONTRIBUTOR_PH_STORAGE_KEY,
+        JSON.stringify({
+          name: nextProfile.productionHouseName,
+          logoUrl: nextProfile.productionHouseLogoUrl,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
     setIsEditing(false);
   };
 
@@ -159,6 +218,30 @@ export default function KontributorProfilePage() {
                   {profile.city}
                 </dd>
               </div>
+              <div className="bg-muted/50 border border-border/60 rounded-xl p-4 sm:col-span-2 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    Rumah Produksi (Production House)
+                  </dt>
+                  <dd className="text-sm font-bold text-foreground mt-1 truncate">
+                    {profile.productionHouseName || "Belum diisi"}
+                  </dd>
+                </div>
+                {profile.productionHouseLogoUrl ? (
+                  <div className="w-12 h-12 rounded-xl border border-border bg-card overflow-hidden shrink-0 flex items-center justify-center p-1">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={profile.productionHouseLogoUrl}
+                      alt={`Logo ${profile.productionHouseName || "Rumah Produksi"}`}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-12 h-12 rounded-xl border border-dashed border-border bg-card flex items-center justify-center shrink-0 text-muted-foreground">
+                    <Building2 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                )}
+              </div>
             </dl>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -229,6 +312,54 @@ export default function KontributorProfilePage() {
                   }
                   className="px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand"
                 />
+              </div>
+
+              <div className="flex flex-col gap-2 sm:col-span-2 pt-2 border-t border-border/70">
+                <label
+                  htmlFor="profile-edit-ph-name"
+                  className="text-xs font-semibold text-muted-foreground"
+                >
+                  Nama Rumah Produksi (Production House)
+                </label>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <input
+                    id="profile-edit-ph-name"
+                    type="text"
+                    value={draft.productionHouseName}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        productionHouseName: e.target.value,
+                      }))
+                    }
+                    placeholder="Contoh: Pesisir Sinema"
+                    className="flex-1 px-3 py-2 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand"
+                  />
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors">
+                      <ImageIcon className="w-3.5 h-3.5 text-brand" aria-hidden="true" />
+                      <span>
+                        {draft.productionHouseLogoUrl ? "Ganti Logo" : "Upload Logo"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleLogoUpload}
+                      />
+                    </label>
+                    {draft.productionHouseLogoUrl && (
+                      <div className="w-10 h-10 rounded-xl border border-border bg-card overflow-hidden flex items-center justify-center p-1">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={draft.productionHouseLogoUrl}
+                          alt="Preview Logo PH"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}

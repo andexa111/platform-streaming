@@ -11,13 +11,8 @@ import {
 import { TablePagination } from "@/components/portal/TablePagination";
 import { api } from "@/lib/api";
 
-function getStatusPillClass(status: PesertaSubmissionStatus): string {
-  switch (status) {
-    case "diterima":
-      return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60";
-    case "submitted":
-      return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
-  }
+function getStatusPillClass(_status: PesertaSubmissionStatus): string {
+  return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
 }
 
 export default function PesertaHistoryPage() {
@@ -37,9 +32,20 @@ export default function PesertaHistoryPage() {
             month: "short",
             year: "numeric",
           });
-          const status: PesertaSubmissionStatus =
-            s.status === "ACCEPTED" || s.status === "PUBLISHED" ? "diterima" : "submitted";
-          const statusLabel = status === "diterima" ? "Diterima" : "Submitted";
+          const status: PesertaSubmissionStatus = "submitted";
+          const statusLabel = "Submitted";
+          const logs = Array.isArray(s.logs) && s.logs.length > 0
+            ? s.logs
+            : [
+                {
+                  id: `plog-${s.id}-sub`,
+                  type: "submitted" as const,
+                  label: "Submitted",
+                  date: formattedDate,
+                  description:
+                    "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+                },
+              ];
           return {
             id: String(s.id),
             code: `PES-${new Date(s.submittedAt).getFullYear()}-${String(s.id).padStart(4, "0")}`,
@@ -49,16 +55,11 @@ export default function PesertaHistoryPage() {
             submittedDate: formattedDate,
             status,
             statusLabel,
+            completeness: typeof s.completeness === "number" ? s.completeness : 90,
             synopsis: s.synopsis || "",
             director: s.director || "-",
             fileName: s.gdriveUrl || "-",
-            steps: {
-              submitted: { date: formattedDate, stateLabel: "Terkirim" },
-              diterima: {
-                date: status === "diterima" ? formattedDate : "-",
-                stateLabel: status === "diterima" ? "Disetujui" : "Menunggu",
-              },
-            },
+            logs,
           };
         });
         setItems(mapped);

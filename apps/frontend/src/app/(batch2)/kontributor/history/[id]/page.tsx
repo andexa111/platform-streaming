@@ -1,24 +1,30 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Building2,
   Check,
   ClipboardCheck,
   ExternalLink,
   Film,
+  Image as ImageIcon,
   Link2,
   Lock,
   Pencil,
   PlayCircle,
+  Plus,
   Send,
+  Trash2,
   UploadCloud,
+  XCircle,
 } from "lucide-react";
 import {
   SUBMISSION_HISTORY_ITEMS,
+  type SubmissionLogEntry,
   type SubmissionStatus,
 } from "@/lib/kontributor-submissions";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
@@ -37,11 +43,12 @@ export default function KontributorSubmissionDetailPage() {
     [params?.id]
   );
 
-  // Status lokal agar frontend/backend bisa simulasi: Verifikasi -> Perlu Revisi -> Ajukan Ulang -> Tayang
+  // Status lokal agar frontend/backend bisa simulasi alur dinamis per film
   const [status, setStatus] = useState<SubmissionStatus>(submission.status);
+  const [logs, setLogs] = useState<SubmissionLogEntry[]>(submission.logs);
   const [resubmitNotice, setResubmitNotice] = useState<string | null>(null);
 
-  // Semua informasi film (read-only saat Verifikasi/Tayang, langsung terbuka untuk edit saat Perlu Revisi)
+  // Semua informasi film (read-only saat Verifikasi/Tayang/Ditolak, langsung terbuka untuk edit saat Perlu Revisi)
   const [formData, setFormData] = useState({
     title: submission.title,
     genre: submission.genre,
@@ -49,14 +56,81 @@ export default function KontributorSubmissionDetailPage() {
     durationMinutes: String(submission.durationMinutes),
     language: "Bahasa Indonesia",
     synopsis: submission.synopsis,
-    director: submission.director,
-    productionHouse: "Sinea Indie Studio",
-    actors: "Raka Pratama (Pemeran Utama), Nadia Putri (Pemeran Pendukung)",
+    directors: [
+      {
+        id: "dir-1",
+        name: submission.director,
+        photoUrl: "/production-house-placeholder.png",
+      },
+    ],
+    producers: [
+      {
+        id: "prod-1",
+        name: "Raka Mahendra",
+        photoUrl: "/production-house-placeholder.png",
+      },
+    ],
+    actors: [
+      {
+        id: "act-1",
+        name: "Raka Pratama",
+        role: "Pemeran Utama",
+        photoUrl: "/production-house-placeholder.png",
+      },
+      {
+        id: "act-2",
+        name: "Nadia Putri",
+        role: "Pemeran Pendukung",
+        photoUrl: "/production-house-placeholder.png",
+      },
+    ],
+    productionHouse: user?.productionHouseName || "Sinea Indie Studio",
+    productionHouseLogoUrl: user?.productionHouseLogoUrl || "/production-house-placeholder.png",
     driveUrl: "https://drive.google.com/drive/folders/1sineaFilmFullAndTrailerDemo",
     posterFileName: "poster_resmi_film.jpg",
     posterPreviewUrl: "/production-house-placeholder.png",
   });
   const posterInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("sinea_kontributor_ph_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { name?: string; logoUrl?: string };
+        setFormData((p) => ({
+          ...p,
+          productionHouse: parsed.name || user?.productionHouseName || p.productionHouse,
+          productionHouseLogoUrl:
+            parsed.logoUrl || user?.productionHouseLogoUrl || p.productionHouseLogoUrl,
+        }));
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (user?.productionHouseName || user?.productionHouseLogoUrl) {
+      setFormData((p) => ({
+        ...p,
+        productionHouse: user.productionHouseName || p.productionHouse,
+        productionHouseLogoUrl: user.productionHouseLogoUrl || p.productionHouseLogoUrl,
+      }));
+    }
+  }, [user?.productionHouseName, user?.productionHouseLogoUrl]);
+
+  const handlePersonPhotoChange = (
+    group: "directors" | "producers" | "actors",
+    id: string,
+    file?: File
+  ) => {
+    if (!file || !isEditable) return;
+    const objectUrl = URL.createObjectURL(file);
+    setFormData((prev) => ({
+      ...prev,
+      [group]: prev[group].map((item) =>
+        item.id === id ? { ...item, photoUrl: objectUrl } : item
+      ),
+    }));
+  };
 
   const handlePosterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -72,22 +146,96 @@ export default function KontributorSubmissionDetailPage() {
   const isDiterima = status === "diterima";
   const isSubmitted = status === "submitted";
   const isRevisi = status === "revisi";
+  const isDitolak = status === "ditolak";
   const isEditable = isRevisi;
 
   const statusLabel = isDiterima
     ? "Diterima"
     : isRevisi
       ? "Revisi"
-      : "Submitted";
+      : isDitolak
+        ? "Ditolak"
+        : "Submitted";
 
   const revisionReason =
     submission.revisionNote?.reason ||
     "Audio dialog pada menit 04:12-05:30 mengalami distorsi dan folder Google Drive belum menyertakan file trailer. Silakan perbaiki lalu ajukan ulang.";
 
+  const rejectionReason =
+    submission.rejectionNote?.reason ||
+    "Materi film tidak memenuhi ketentuan kurasi/teknis Sinea.id. Jatah slot film Anda tidak berkurang dan dapat digunakan kembali untuk mengajukan film lain.";
+
+  const handleSimulateStatus = (nextStatus: SubmissionStatus) => {
+    setStatus(nextStatus);
+    setResubmitNotice(null);
+
+    if (nextStatus === submission.status) {
+      setLogs(submission.logs);
+      return;
+    }
+
+    const baseSubmitted: SubmissionLogEntry = submission.logs[0] || {
+      id: `log-sim-sub`,
+      type: "submitted",
+      label: "Submitted",
+      date: submission.submittedDate,
+      description: "Film berhasil dikirim ke sistem untuk ditinjau admin.",
+    };
+
+    if (nextStatus === "submitted") {
+      setLogs([baseSubmitted]);
+    } else if (nextStatus === "revisi") {
+      setLogs([
+        baseSubmitted,
+        {
+          id: `log-sim-rev-${Date.now()}`,
+          type: "revisi",
+          label: "Revisi",
+          date: "Hari ini",
+          description: "Admin meminta perbaikan berkas sebelum proses verifikasi dilanjutkan.",
+          note: revisionReason,
+        },
+      ]);
+    } else if (nextStatus === "diterima") {
+      setLogs([
+        baseSubmitted,
+        {
+          id: `log-sim-acc-${Date.now()}`,
+          type: "diterima",
+          label: "Diterima",
+          date: "Hari ini",
+          description: "Lolos verifikasi dan menunggu jadwal tayang di Sinea.",
+        },
+      ]);
+    } else if (nextStatus === "ditolak") {
+      setLogs([
+        baseSubmitted,
+        {
+          id: `log-sim-rej-${Date.now()}`,
+          type: "ditolak",
+          label: "Ditolak",
+          date: "Hari ini",
+          description: "Submission ditolak oleh admin. Jatah slot film Anda tidak berkurang.",
+          note: rejectionReason,
+        },
+      ]);
+    }
+  };
+
   const handleResubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isEditable) return;
     setStatus("submitted");
+    setLogs((prev) => [
+      ...prev,
+      {
+        id: `log-resubmit-${Date.now()}`,
+        type: "submitted",
+        label: "Submitted Ulang",
+        date: "Baru saja",
+        description: "Data revisi dikirim kembali untuk ditinjau ulang oleh admin.",
+      },
+    ]);
     setResubmitNotice(
       "Revisi berhasil diajukan ulang. Status kembali ke Submitted untuk ditinjau admin dan data kembali terkunci."
     );
@@ -95,8 +243,8 @@ export default function KontributorSubmissionDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Bar: Back + Simulasi Status untuk tim frontend/backend */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Top Bar: Back */}
+      <div>
         <Link
           href="/kontributor/history"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-dark transition-colors"
@@ -104,38 +252,6 @@ export default function KontributorSubmissionDetailPage() {
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Kembali ke History</span>
         </Link>
-
-        <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-border/70 text-xs">
-          <span className="text-muted-foreground font-medium mr-1">
-            Simulasi Status:
-          </span>
-          {(
-            [
-              { id: "submitted", label: "Submitted" },
-              { id: "revisi", label: "Revisi" },
-              { id: "diterima", label: "Diterima" },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                setStatus(opt.id);
-                setResubmitNotice(null);
-              }}
-              className={cn(
-                "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-                status === opt.id
-                  ? opt.id === "revisi"
-                    ? "bg-amber-500 text-white"
-                    : "bg-brand text-white"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Header Card */}
@@ -167,7 +283,9 @@ export default function KontributorSubmissionDetailPage() {
                 ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
                 : isRevisi
                   ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60"
-                  : "bg-[#E6F0FA] text-brand border-sky-200 dark:bg-brand/20 dark:text-[#9AC0FF] dark:border-brand/40"
+                  : isDitolak
+                    ? "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60"
+                    : "bg-[#E6F0FA] text-brand border-sky-200 dark:bg-brand/20 dark:text-[#9AC0FF] dark:border-brand/40"
             )}
           >
             {statusLabel}
@@ -175,132 +293,108 @@ export default function KontributorSubmissionDetailPage() {
         </div>
       </section>
 
-      {/* Non-Clickable 2-Step Horizontal Timeline: Submitted (+ Cabang Revisi) -> Diterima */}
+      {/* Dynamic Activity Log Timeline */}
       <section
-        aria-label="Progres Submission"
-        className="bg-card border border-border rounded-2xl p-6 shadow-sm"
+        aria-label="Riwayat Status Submission"
+        className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-5"
       >
-        <div className="max-w-2xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-0 items-start relative">
-          {/* Step 1: Submitted (+ Cabang Revisi ke bawah saat status Revisi) */}
-          <div className="flex flex-col items-center text-center relative">
-            {isDiterima ? (
-              <div
-                className="hidden md:block absolute top-6 left-1/2 w-full h-1 bg-brand z-0"
-                aria-hidden="true"
-              />
-            ) : (
-              <div
-                className="hidden md:block absolute top-6 left-1/2 w-full border-t-2 border-dashed border-border z-0"
-                aria-hidden="true"
-              />
-            )}
-
-            <div
-              aria-current={isSubmitted || isRevisi ? "step" : undefined}
-              className={cn(
-                "relative z-10 rounded-full text-white flex items-center justify-center shadow-sm",
-                isRevisi
-                  ? "w-14 h-14 -mt-1 bg-amber-500 ring-4 ring-amber-500/20 shadow-[0_0_0_8px_rgba(245,158,11,0.12)]"
-                  : isSubmitted
-                    ? "w-14 h-14 -mt-1 bg-brand ring-4 ring-brand/20 shadow-[0_0_0_8px_rgba(2,77,148,0.12)]"
-                    : "w-12 h-12 bg-brand"
-              )}
-            >
-              {isRevisi ? (
-                <AlertTriangle className="w-6 h-6" aria-hidden="true" />
-              ) : isSubmitted ? (
-                <ClipboardCheck className="w-6 h-6" aria-hidden="true" />
-              ) : (
-                <Check className="w-5 h-5" aria-hidden="true" />
-              )}
-            </div>
-            <div className="mt-3 flex flex-col items-center gap-0.5">
-              <span
-                className={cn(
-                  "text-sm font-bold",
-                  isRevisi
-                    ? "text-amber-600 dark:text-amber-400"
-                    : isSubmitted
-                      ? "text-brand"
-                      : "text-foreground"
-                )}
-              >
-                Submitted
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {submission.steps.submitted.date}
-              </span>
-              <span
-                className={cn(
-                  "text-[11px] font-semibold px-2.5 py-0.5 rounded-full mt-1",
-                  isRevisi
-                    ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-                    : "bg-sky-50 text-brand dark:bg-sky-950/50 dark:text-sky-300"
-                )}
-              >
-                {isRevisi
-                  ? "Diminta Revisi"
-                  : isDiterima
-                    ? "Selesai"
-                    : "Ditinjau Admin"}
-              </span>
-            </div>
-
-            {/* Cabang vertikal ke bawah saat status Revisi */}
-            {isRevisi && (
-              <div className="flex flex-col items-center mt-2">
-                <div
-                  className="w-0.5 h-6 bg-amber-400 dark:bg-amber-500/70"
-                  aria-hidden="true"
-                />
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
-                  <Pencil className="w-3 h-3" aria-hidden="true" />
-                  <span>Revisi Diminta Admin</span>
-                </span>
-              </div>
-            )}
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-foreground">
+              Log Status Submission
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Riwayat tahapan peninjauan film berjalan secara dinamis sesuai proses yang dilalui.
+            </p>
           </div>
-
-          {/* Step 2: Diterima */}
-          <div className="flex flex-col items-center text-center relative">
-            <div
-              aria-current={isDiterima ? "step" : undefined}
-              className={cn(
-                "relative z-10 rounded-full flex items-center justify-center",
-                isDiterima
-                  ? "w-14 h-14 -mt-1 bg-emerald-600 text-white ring-4 ring-emerald-500/20 shadow-[0_0_0_8px_rgba(16,185,129,0.12)]"
-                  : "w-12 h-12 bg-muted text-muted-foreground"
-              )}
-            >
-              <PlayCircle className="w-6 h-6" aria-hidden="true" />
-            </div>
-            <div className="mt-3 flex flex-col items-center gap-0.5">
-              <span
-                className={cn(
-                  "text-sm font-bold",
-                  isDiterima
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-muted-foreground"
-                )}
-              >
-                Diterima
-              </span>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {isDiterima ? submission.steps.diterima.date : "Menunggu Tinjauan"}
-              </span>
-              <span
-                className={cn(
-                  "text-[11px] font-semibold px-2.5 py-0.5 rounded-full mt-1",
-                  isDiterima
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                    : "bg-muted text-muted-foreground"
-                )}
-              >
-                {isDiterima ? "Menunggu Tayang di Sinea" : "Menunggu"}
-              </span>
-            </div>
-          </div>
+          <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+            {logs.length} tahap
+          </span>
         </div>
+
+        <ol className="relative space-y-0">
+          {logs.map((entry, idx) => {
+            const isLast = idx === logs.length - 1;
+            const iconBg =
+              entry.type === "diterima"
+                ? "bg-emerald-600 text-white"
+                : entry.type === "revisi"
+                  ? "bg-amber-500 text-white"
+                  : entry.type === "ditolak"
+                    ? "bg-rose-600 text-white"
+                    : "bg-brand text-white";
+            const ringClass = isLast
+              ? entry.type === "diterima"
+                ? "ring-4 ring-emerald-500/20"
+                : entry.type === "revisi"
+                  ? "ring-4 ring-amber-500/20"
+                  : entry.type === "ditolak"
+                    ? "ring-4 ring-rose-500/20"
+                    : "ring-4 ring-brand/20"
+              : "";
+
+            return (
+              <li key={entry.id} className="relative flex gap-4 pb-6 last:pb-0">
+                {!isLast && (
+                  <span
+                    className="absolute left-[17px] top-9 bottom-0 w-0.5 bg-border"
+                    aria-hidden="true"
+                  />
+                )}
+                <div
+                  className={cn(
+                    "relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 shadow-sm",
+                    iconBg,
+                    ringClass
+                  )}
+                >
+                  {entry.type === "diterima" ? (
+                    <PlayCircle className="w-4 h-4" aria-hidden="true" />
+                  ) : entry.type === "revisi" ? (
+                    <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+                  ) : entry.type === "ditolak" ? (
+                    <XCircle className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 pt-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground">
+                        {entry.label}
+                      </span>
+                      {isLast && (
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-muted text-foreground">
+                          Status Saat Ini
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {entry.date}
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                    {entry.description}
+                  </p>
+                  {entry.note && (
+                    <div
+                      className={cn(
+                        "mt-2 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed",
+                        entry.type === "ditolak"
+                          ? "bg-rose-50/70 border-rose-200 text-rose-900 dark:bg-rose-950/30 dark:border-rose-800/60 dark:text-rose-200"
+                          : "bg-amber-50/70 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800/60 dark:text-amber-200"
+                      )}
+                    >
+                      {entry.note}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </section>
 
       {/* Catatan Admin (HANYA muncul saat status Perlu Revisi) */}
@@ -324,11 +418,41 @@ export default function KontributorSubmissionDetailPage() {
               </div>
             </div>
             <span className="text-xs font-medium text-amber-800/80 dark:text-amber-200/80 tabular-nums">
-              {submission.revisionNote?.date || submission.steps.submitted.date}
+              {submission.revisionNote?.date || submission.submittedDate}
             </span>
           </div>
           <p className="text-sm text-amber-950 dark:text-amber-100 leading-relaxed">
             {revisionReason}
+          </p>
+        </section>
+      )}
+
+      {/* Catatan Penolakan Admin (HANYA muncul saat status Ditolak) */}
+      {isDitolak && (
+        <section
+          aria-live="polite"
+          className="bg-rose-50/70 dark:bg-rose-950/30 border border-rose-300/80 dark:border-rose-700/70 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center justify-center shrink-0">
+                <XCircle className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-rose-900 dark:text-rose-100">
+                  Submission Ditolak
+                </h2>
+                <p className="text-xs text-rose-800/80 dark:text-rose-200/80">
+                  Jatah slot film Anda tidak berkurang dan dapat digunakan untuk film lain.
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-medium text-rose-800/80 dark:text-rose-200/80 tabular-nums">
+              {submission.rejectionNote?.date || submission.submittedDate}
+            </span>
+          </div>
+          <p className="text-sm text-rose-950 dark:text-rose-100 leading-relaxed">
+            {rejectionReason}
           </p>
         </section>
       )}
@@ -478,53 +602,347 @@ export default function KontributorSubmissionDetailPage() {
         </div>
 
         {/* Bagian 2: Tim Produksi & Kontak Kontributor */}
-        <div className="space-y-4 border-t border-border pt-5">
+        <div className="space-y-5 border-t border-border pt-5">
           <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             2. Tim Produksi &amp; Data Kontributor
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label htmlFor="detail-director" className="text-xs font-semibold text-foreground">
-                Sutradara
-              </label>
-              <input
-                id="detail-director"
-                type="text"
-                disabled={!isEditable}
-                value={formData.director}
-                onChange={(e) => setFormData((p) => ({ ...p, director: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-              />
-            </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="detail-ph" className="text-xs font-semibold text-foreground">
-                Production House / Komunitas
-              </label>
-              <input
-                id="detail-ph"
-                type="text"
-                disabled={!isEditable}
-                value={formData.productionHouse}
-                onChange={(e) => setFormData((p) => ({ ...p, productionHouse: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-              />
+          {/* Rumah Produksi (Otomatis dari Profil Kontributor) */}
+          <div className="rounded-xl border border-border bg-muted/30 p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              {formData.productionHouseLogoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={formData.productionHouseLogoUrl}
+                  alt={formData.productionHouse || "Logo Rumah Produksi"}
+                  className="w-12 h-12 rounded-xl object-cover border border-border bg-background shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-xl border border-border bg-background flex items-center justify-center text-muted-foreground shrink-0">
+                  <Building2 className="w-5 h-5" aria-hidden="true" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Rumah Produksi (dari Profil)
+                </p>
+                <p className="text-sm font-bold text-foreground truncate">
+                  {formData.productionHouse || "Belum diisi"}
+                </p>
+              </div>
             </div>
+            <Link
+              href="/kontributor/profile"
+              className="text-xs font-semibold text-brand hover:underline shrink-0"
+            >
+              Profil
+            </Link>
+          </div>
 
-            <div className="space-y-1.5 md:col-span-2">
-              <label htmlFor="detail-actors" className="text-xs font-semibold text-foreground">
-                Daftar Pemeran / Aktor
-              </label>
-              <input
-                id="detail-actors"
-                type="text"
-                disabled={!isEditable}
-                value={formData.actors}
-                onChange={(e) => setFormData((p) => ({ ...p, actors: e.target.value }))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-              />
+          {/* Sutradara (Maks. 2) dengan Foto */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground">
+                Sutradara (Maks. 2)
+              </span>
+              {isEditable && formData.directors.length < 2 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((p) => ({
+                      ...p,
+                      directors: [
+                        ...p.directors,
+                        { id: `dir-${Date.now()}`, name: "", photoUrl: "" },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tambah Sutradara</span>
+                </button>
+              )}
             </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {formData.directors.map((dir, idx) => (
+                <div
+                  key={dir.id}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-muted/20"
+                >
+                  <label
+                    className={cn(
+                      "relative w-12 h-12 rounded-full border border-border bg-muted flex items-center justify-center overflow-hidden shrink-0",
+                      isEditable ? "cursor-pointer hover:opacity-85" : "cursor-default"
+                    )}
+                    title={isEditable ? "Ganti foto sutradara" : dir.name}
+                  >
+                    {dir.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={dir.photoUrl}
+                        alt={dir.name || `Sutradara ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    {isEditable && (
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handlePersonPhotoChange("directors", dir.id, e.target.files?.[0])
+                        }
+                      />
+                    )}
+                  </label>
+                  <div className="flex-1 min-w-0">
+                    <input
+                      type="text"
+                      disabled={!isEditable}
+                      value={dir.name}
+                      onChange={(e) =>
+                        setFormData((p) => ({
+                          ...p,
+                          directors: p.directors.map((item) =>
+                            item.id === dir.id ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder={`Nama Sutradara ${idx + 1}`}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                  </div>
+                  {isEditable && formData.directors.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((p) => ({
+                          ...p,
+                          directors: p.directors.filter((item) => item.id !== dir.id),
+                        }))
+                      }
+                      className="p-1.5 text-muted-foreground hover:text-rose-600 transition-colors"
+                      aria-label="Hapus sutradara"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
 
+          {/* Produser dengan Foto */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground">
+                Produser
+              </span>
+              {isEditable && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((p) => ({
+                      ...p,
+                      producers: [
+                        ...p.producers,
+                        { id: `prod-${Date.now()}`, name: "", photoUrl: "" },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tambah Produser</span>
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {formData.producers.map((prod, idx) => (
+                <div
+                  key={prod.id}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-muted/20"
+                >
+                  <label
+                    className={cn(
+                      "relative w-12 h-12 rounded-full border border-border bg-muted flex items-center justify-center overflow-hidden shrink-0",
+                      isEditable ? "cursor-pointer hover:opacity-85" : "cursor-default"
+                    )}
+                    title={isEditable ? "Ganti foto produser" : prod.name}
+                  >
+                    {prod.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={prod.photoUrl}
+                        alt={prod.name || `Produser ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    {isEditable && (
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handlePersonPhotoChange("producers", prod.id, e.target.files?.[0])
+                        }
+                      />
+                    )}
+                  </label>
+                  <div className="flex-1 min-w-0">
+                    <input
+                      type="text"
+                      disabled={!isEditable}
+                      value={prod.name}
+                      onChange={(e) =>
+                        setFormData((p) => ({
+                          ...p,
+                          producers: p.producers.map((item) =>
+                            item.id === prod.id ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder={`Nama Produser ${idx + 1}`}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                  </div>
+                  {isEditable && formData.producers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((p) => ({
+                          ...p,
+                          producers: p.producers.filter((item) => item.id !== prod.id),
+                        }))
+                      }
+                      className="p-1.5 text-muted-foreground hover:text-rose-600 transition-colors"
+                      aria-label="Hapus produser"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Aktor / Pemeran dengan Foto */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground">
+                Aktor / Pemeran
+              </span>
+              {isEditable && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((p) => ({
+                      ...p,
+                      actors: [
+                        ...p.actors,
+                        { id: `act-${Date.now()}`, name: "", role: "", photoUrl: "" },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Tambah Aktor</span>
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {formData.actors.map((actor, idx) => (
+                <div
+                  key={actor.id}
+                  className="flex items-center gap-3 p-3 rounded-xl border border-border bg-muted/20"
+                >
+                  <label
+                    className={cn(
+                      "relative w-12 h-12 rounded-full border border-border bg-muted flex items-center justify-center overflow-hidden shrink-0",
+                      isEditable ? "cursor-pointer hover:opacity-85" : "cursor-default"
+                    )}
+                    title={isEditable ? "Ganti foto aktor" : actor.name}
+                  >
+                    {actor.photoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={actor.photoUrl}
+                        alt={actor.name || `Aktor ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ImageIcon className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
+                    )}
+                    {isEditable && (
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          handlePersonPhotoChange("actors", actor.id, e.target.files?.[0])
+                        }
+                      />
+                    )}
+                  </label>
+                  <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      disabled={!isEditable}
+                      value={actor.name}
+                      onChange={(e) =>
+                        setFormData((p) => ({
+                          ...p,
+                          actors: p.actors.map((item) =>
+                            item.id === actor.id ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder={`Nama Aktor ${idx + 1}`}
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                    <input
+                      type="text"
+                      disabled={!isEditable}
+                      value={actor.role}
+                      onChange={(e) =>
+                        setFormData((p) => ({
+                          ...p,
+                          actors: p.actors.map((item) =>
+                            item.id === actor.id ? { ...item, role: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Peran"
+                      className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground disabled:bg-muted/50 disabled:text-muted-foreground disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                  </div>
+                  {isEditable && formData.actors.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((p) => ({
+                          ...p,
+                          actors: p.actors.filter((item) => item.id !== actor.id),
+                        }))
+                      }
+                      className="p-1.5 text-muted-foreground hover:text-rose-600 transition-colors"
+                      aria-label="Hapus aktor"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
             <div className="space-y-1.5">
               <label htmlFor="detail-kontributor-name" className="text-xs font-semibold text-foreground">
                 Nama Kontributor <span className="text-muted-foreground font-normal">(dari Profil)</span>
