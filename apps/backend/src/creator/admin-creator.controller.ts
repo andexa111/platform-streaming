@@ -28,6 +28,26 @@ export class AdminCreatorController {
     return this.portalService.adminListRegistrations(status);
   }
 
+  @Get('manual-access-users')
+  listManualAccessUsers(@Query('search') search?: string) {
+    return this.portalService.adminListManualAccessUsers(search);
+  }
+
+  @Post('manual-access')
+  grantManualAccess(
+    @Req() req: any,
+    @Body()
+    body: {
+      userId: number;
+      roleTarget?: 'kontributor' | 'peserta_umum' | 'peserta_pelajar';
+      action?: 'unlock' | 'lock';
+      extraSlots?: number;
+    },
+  ) {
+    const adminId = req.user.id || req.user.sub;
+    return this.portalService.adminSetManualAccess(adminId, body);
+  }
+
   @Get('registrations/:id/documents')
   @Roles('kurator', 'admin', 'superadmin')
   getDocumentUrls(@Param('id', ParseIntPipe) id: number) {

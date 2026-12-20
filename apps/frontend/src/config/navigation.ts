@@ -24,6 +24,7 @@ export const NAV_LINKS = {
     { name: "Banner Ads", href: "/admin/banner-ads", icon: "ads" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check" },
     { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 
@@ -43,6 +44,7 @@ export const NAV_LINKS = {
     { name: "Discounts", href: "/superadmin/discounts", icon: "tag" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/superadmin/users", icon: "users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check" },
     { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 
@@ -58,6 +60,7 @@ export const NAV_LINKS = {
     { name: "Ads", href: "/admin/ads", icon: "ads" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check" },
     { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 };

@@ -8,6 +8,7 @@ import {
   CreatorProfile,
   FilmSourceType,
   OnboardingStatus,
+  PaymentStatus,
   Role,
   SubmissionStatus,
 } from '@prisma/client';
@@ -437,6 +438,172 @@ export class CreatorPortalService {
     );
 
     return { message: 'Akun resmi diaktifkan (Unlocked).', profile: updated };
+  }
+
+  async adminListManualAccessUsers(search?: string) {
+    const q = (search || '').trim();
+    return this.prisma.user.findMany({
+      where: {
+        role: {
+          in: [Role.user, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar],
+        },
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { email: { contains: q, mode: 'insensitive' } },
+                { creatorProfile: { fullName: { contains: q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        creatorProfile: {
+          select: {
+            id: true,
+            roleTarget: true,
+            fullName: true,
+            phone: true,
+            schoolName: true,
+            onboardingStatus: true,
+            submissionQuota: true,
+            extraSlots: true,
+            payments: {
+              where: { paymentType: 'registration' },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async adminSetManualAccess(
+    adminId: number,
+    body: {
+      userId: number;
+      roleTarget?: 'kontributor' | 'peserta_umum' | 'peserta_pelajar';
+      action?: 'unlock' | 'lock';
+      extraSlots?: number;
+    },
+  ) {
+    const userId = Number(body.userId);
+    if (!userId) {
+      throw new BadRequestException('userId wajib diisi.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { creatorProfile: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User tidak ditemukan.');
+    }
+
+    const targetRoleStr =
+      body.roleTarget ||
+      (user.creatorProfile?.roleTarget as string) ||
+      (user.role === 'peserta_pelajar' || user.role === 'peserta_umum' || user.role === 'kontributor'
+        ? user.role
+        : 'kontributor');
+    const roleTarget = targetRoleStr as Role;
+    const action = body.action === 'lock' ? 'lock' : 'unlock';
+    const defaultQuota = roleTarget === Role.kontributor ? 2 : 1;
+    const amount =
+      roleTarget === Role.kontributor
+        ? 300000
+        : roleTarget === Role.peserta_pelajar
+        ? 100000
+        : 200000;
+
+    if (action === 'lock') {
+      if (user.creatorProfile) {
+        await this.prisma.creatorProfile.update({
+          where: { id: user.creatorProfile.id },
+          data: { onboardingStatus: OnboardingStatus.APPROVED_FOR_PAYMENT },
+        });
+      }
+      return { message: `Akses ${user.email} dikembalikan ke status terkunci (menunggu pembayaran).` };
+    }
+
+    const now = new Date();
+    const updatedProfile = await this.prisma.$transaction(async (tx) => {
+      const profile = await tx.creatorProfile.upsert({
+        where: { userId },
+        create: {
+          userId,
+          roleTarget,
+          fullName: user.name,
+          phone: '-',
+          submissionQuota: defaultQuota,
+          extraSlots: Math.max(0, Number(body.extraSlots || 0)),
+          onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+          tosAcceptedAt: now,
+          verifiedDocsBy: adminId,
+          verifiedDocsAt: now,
+          finalApprovedBy: adminId,
+          finalApprovedAt: now,
+        },
+        update: {
+          roleTarget,
+          submissionQuota: defaultQuota,
+          ...(body.extraSlots !== undefined && { extraSlots: Math.max(0, Number(body.extraSlots)) }),
+          onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+          verifiedDocsBy: user.creatorProfile?.verifiedDocsBy ?? adminId,
+          verifiedDocsAt: user.creatorProfile?.verifiedDocsAt ?? now,
+          finalApprovedBy: adminId,
+          finalApprovedAt: now,
+          rejectionReason: null,
+        },
+      });
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { role: roleTarget },
+      });
+
+      const existingPaid = await tx.registrationPayment.findFirst({
+        where: { creatorId: profile.id, paymentType: 'registration', status: PaymentStatus.paid },
+      });
+      if (!existingPaid) {
+        await tx.registrationPayment.create({
+          data: {
+            order_id: `MANUAL-${Date.now()}-U${userId}`,
+            creatorId: profile.id,
+            userId,
+            paymentType: 'registration',
+            amount,
+            status: PaymentStatus.paid,
+            paidAt: now,
+          },
+        });
+      }
+
+      return profile;
+    });
+
+    try {
+      await this.mail.sendCreatorFinalUnlockedEmail(
+        user.email,
+        updatedProfile.fullName || user.name,
+        String(roleTarget),
+      );
+    } catch {
+      // Ignore email errors during manual backdoor unlock
+    }
+
+    return {
+      message: `Akses manual (${roleTarget}) berhasil diberikan untuk ${user.email}.`,
+      profile: updatedProfile,
+    };
   }
 
   async adminListContributorSubmissions() {
