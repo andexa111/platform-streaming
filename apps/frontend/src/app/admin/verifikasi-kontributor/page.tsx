@@ -567,19 +567,38 @@ export default function AdminVerifikasiKontributorPage() {
                   <p className="text-xs font-bold text-foreground truncate">
                     Dokumen KTP ({selectedItem.ktpFileName})
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setKtpLightboxOpen(true)}
-                    aria-label="Perbesar foto KTP"
-                    className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedItem.ktpPreviewUrl}
-                      alt={`KTP ${selectedItem.fullName}`}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                    />
-                  </button>
+                  {selectedItem.ktpPreviewUrl.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                    <div className="space-y-2">
+                      <iframe
+                        src={selectedItem.ktpPreviewUrl}
+                        title={`KTP ${selectedItem.fullName}`}
+                        className="w-full h-[300px] rounded-2xl border border-border bg-white"
+                      />
+                      <a
+                        href={selectedItem.ktpPreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Buka PDF KTP di Tab Baru</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setKtpLightboxOpen(true)}
+                      aria-label="Perbesar foto KTP"
+                      className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={selectedItem.ktpPreviewUrl}
+                        alt={`KTP ${selectedItem.fullName}`}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
 

@@ -622,19 +622,38 @@ export default function KuratorVerifikasiPesertaPage() {
                   <p className="text-xs font-bold text-foreground truncate">
                     {selectedItem.documentLabel} ({selectedItem.documentFileName})
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setDocLightboxOpen(true)}
-                    aria-label={`Lihat penuh ${selectedItem.documentLabel} ${selectedItem.fullName}`}
-                    className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedItem.documentPreviewUrl}
-                      alt={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
-                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                    />
-                  </button>
+                  {selectedItem.documentPreviewUrl.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                    <div className="space-y-2">
+                      <iframe
+                        src={selectedItem.documentPreviewUrl}
+                        title={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                        className="w-full h-[300px] rounded-2xl border border-border bg-white"
+                      />
+                      <a
+                        href={selectedItem.documentPreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-peserta hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Buka PDF Dokumen di Tab Baru</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDocLightboxOpen(true)}
+                      aria-label={`Lihat penuh ${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                      className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={selectedItem.documentPreviewUrl}
+                        alt={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
 
