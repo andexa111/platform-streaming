@@ -29,11 +29,18 @@ export class AdminCreatorController {
   }
 
   @Get('manual-access-users')
-  listManualAccessUsers(@Query('search') search?: string) {
-    return this.portalService.adminListManualAccessUsers(search);
+  @Roles('kurator', 'admin', 'superadmin')
+  listManualAccessUsers(
+    @Req() req: any,
+    @Query('search') search?: string,
+    @Query('portal') portal?: 'kontributor' | 'peserta',
+  ) {
+    const callerRole = req.user.role;
+    return this.portalService.adminListManualAccessUsers(search, portal, callerRole);
   }
 
   @Post('manual-access')
+  @Roles('kurator', 'admin', 'superadmin')
   grantManualAccess(
     @Req() req: any,
     @Body()
@@ -45,7 +52,8 @@ export class AdminCreatorController {
     },
   ) {
     const adminId = req.user.id || req.user.sub;
-    return this.portalService.adminSetManualAccess(adminId, body);
+    const callerRole = req.user.role;
+    return this.portalService.adminSetManualAccess(adminId, body, callerRole);
   }
 
   @Get('registrations/:id/documents')

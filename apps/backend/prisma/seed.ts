@@ -269,6 +269,35 @@ async function seedCoinPackages() {
   console.log(`   ✅ ${coinPackages.length} coin packages seeded`);
 }
 
+async function seedKurators() {
+  console.log('🎬 Seeding kurator1 s/d kurator4...');
+
+  const password = 'Kurator@2026';
+  const hashedPassword = await bcrypt.hash(password, 10);
+  const kurators = [
+    { email: 'kurator1@sinea.id', name: 'Kurator 1' },
+    { email: 'kurator2@sinea.id', name: 'Kurator 2' },
+    { email: 'kurator3@sinea.id', name: 'Kurator 3' },
+    { email: 'kurator4@sinea.id', name: 'Kurator 4' },
+  ];
+
+  for (const k of kurators) {
+    await prisma.user.upsert({
+      where: { email: k.email },
+      update: { role: 'kurator' },
+      create: {
+        name: k.name,
+        email: k.email,
+        password: hashedPassword,
+        role: 'kurator',
+        email_verified_at: new Date(),
+      },
+    });
+  }
+
+  console.log('   ✅ Kurator 1-4 seeded (kurator1@sinea.id s/d kurator4@sinea.id)');
+}
+
 // ==================== MAIN ====================
 
 async function main() {
@@ -278,6 +307,7 @@ async function main() {
   await seedCategories();
   await seedSuperAdmin();
   await seedAdmin();
+  await seedKurators();
   await seedMembershipPlans();
   await seedCoinPackages();
   await seedDummyUsers();
@@ -287,6 +317,7 @@ async function main() {
   console.log('📋 Akun yang tersedia:');
   console.log('   Super Admin : superadmin@sinea.id / SuperAdmin@2026');
   console.log('   Admin Biasa : admin@sinea.id / Admin@2026');
+  console.log('   Kurator 1-4 : kurator1@sinea.id s/d kurator4@sinea.id / Kurator@2026');
   console.log('   Dummy Users : dummy.sinea1@gmail.com (dummysinea1) s/d dummy.sinea10@gmail.com (dummysinea10)');
 }
 

@@ -440,13 +440,29 @@ export class CreatorPortalService {
     return { message: 'Akun resmi diaktifkan (Unlocked).', profile: updated };
   }
 
-  async adminListManualAccessUsers(search?: string) {
+  async adminListManualAccessUsers(
+    search?: string,
+    portal?: 'kontributor' | 'peserta',
+    callerRole?: string,
+  ) {
     const q = (search || '').trim();
-    return this.prisma.user.findMany({
+    const effectivePortal =
+      callerRole === 'kurator'
+        ? 'peserta'
+        : callerRole === 'admin'
+        ? 'kontributor'
+        : portal;
+
+    const allowedRoles =
+      effectivePortal === 'kontributor'
+        ? [Role.user, Role.kontributor]
+        : effectivePortal === 'peserta'
+        ? [Role.user, Role.peserta_umum, Role.peserta_pelajar]
+        : [Role.user, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar];
+
+    const users = await this.prisma.user.findMany({
       where: {
-        role: {
-          in: [Role.user, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar],
-        },
+        role: { in: allowedRoles },
         ...(q
           ? {
               OR: [
@@ -484,6 +500,21 @@ export class CreatorPortalService {
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
+
+    if (effectivePortal === 'kontributor') {
+      return users.filter(
+        (u) => !u.creatorProfile || u.creatorProfile.roleTarget === Role.kontributor,
+      );
+    }
+    if (effectivePortal === 'peserta') {
+      return users.filter(
+        (u) =>
+          !u.creatorProfile ||
+          u.creatorProfile.roleTarget === Role.peserta_umum ||
+          u.creatorProfile.roleTarget === Role.peserta_pelajar,
+      );
+    }
+    return users;
   }
 
   async adminSetManualAccess(
@@ -494,6 +525,7 @@ export class CreatorPortalService {
       action?: 'unlock' | 'lock';
       extraSlots?: number;
     },
+    callerRole?: string,
   ) {
     const userId = Number(body.userId);
     if (!userId) {
@@ -508,12 +540,27 @@ export class CreatorPortalService {
       throw new NotFoundException('User tidak ditemukan.');
     }
 
+    const fallbackRole =
+      callerRole === 'kurator'
+        ? 'peserta_umum'
+        : callerRole === 'admin'
+        ? 'kontributor'
+        : user.role === 'peserta_pelajar' || user.role === 'peserta_umum' || user.role === 'kontributor'
+        ? user.role
+        : 'kontributor';
+
     const targetRoleStr =
       body.roleTarget ||
       (user.creatorProfile?.roleTarget as string) ||
-      (user.role === 'peserta_pelajar' || user.role === 'peserta_umum' || user.role === 'kontributor'
-        ? user.role
-        : 'kontributor');
+      fallbackRole;
+
+    if (callerRole === 'kurator' && targetRoleStr === 'kontributor') {
+      throw new ForbiddenException('Admin Kurator hanya dapat mengelola akses Peserta FFAB.');
+    }
+    if (callerRole === 'admin' && targetRoleStr !== 'kontributor') {
+      throw new ForbiddenException('Admin Sinea hanya dapat mengelola akses Kontributor.');
+    }
+
     const roleTarget = targetRoleStr as Role;
     const action = body.action === 'lock' ? 'lock' : 'unlock';
     const defaultQuota = roleTarget === Role.kontributor ? 2 : 1;
