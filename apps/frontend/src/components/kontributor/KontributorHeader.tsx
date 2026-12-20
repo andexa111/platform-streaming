@@ -42,7 +42,7 @@ export function KontributorHeader({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
-  const displayName = user?.name || "Dimas Pratama";
+  const displayName = user?.name || "Kontributor Sinea";
   const displayRole = "Kontributor";
   const initials = displayName
     .split(" ")

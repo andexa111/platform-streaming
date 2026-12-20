@@ -117,7 +117,7 @@ function getCompletenessBarClass(completeness: number): string {
 }
 
 export default function KontributorMyFilmPage() {
-  const [films, setFilms] = useState<MyFilmItem[]>(INITIAL_FILMS);
+  const [films, setFilms] = useState<MyFilmItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -132,11 +132,9 @@ export default function KontributorMyFilmPage() {
         if (Array.isArray(parsed)) {
           setFilms(parsed);
         }
-      } else {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_FILMS));
       }
     } catch {
-      // Ignore storage errors and keep initial films
+      // Ignore storage errors
     }
     api
       .get("/creator/my-films")

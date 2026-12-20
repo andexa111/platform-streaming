@@ -96,10 +96,8 @@ export default function KontributorSubmitPage() {
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
 
-  const [myFilms, setMyFilms] = useState<MyFilmItem[]>(DEFAULT_MY_FILMS);
-  const [selectedFilmId, setSelectedFilmId] = useState<string>(
-    DEFAULT_MY_FILMS[0].id
-  );
+  const [myFilms, setMyFilms] = useState<MyFilmItem[]>([]);
+  const [selectedFilmId, setSelectedFilmId] = useState<string>("");
 
   // Submission state
   const [submittedSlot2, setSubmittedSlot2] =

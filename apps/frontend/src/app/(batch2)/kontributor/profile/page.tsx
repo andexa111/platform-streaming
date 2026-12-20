@@ -43,16 +43,27 @@ export default function KontributorProfilePage() {
       }
     }
     return {
-      name: user?.name || "Dimas Pratama",
-      email: user?.email || "dimas.pratama@gmail.com",
-      whatsapp: user?.phone || "+62 812-3456-7890",
-      city: "Yogyakarta",
-      productionHouseName: savedPhName || "Pesisir Sinema",
+      name: user?.name || "",
+      email: user?.email || "",
+      whatsapp: user?.phone || "",
+      city: "",
+      productionHouseName: savedPhName || "",
       productionHouseLogoUrl: savedPhLogo || "",
     };
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
+
+  React.useEffect(() => {
+    if (!user) return;
+    setProfile((prev) => ({
+      ...prev,
+      name: user.name || prev.name,
+      email: user.email || prev.email,
+      whatsapp: user.phone || prev.whatsapp,
+      productionHouseName: user.productionHouseName || prev.productionHouseName,
+    }));
+  }, [user]);
 
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 2);

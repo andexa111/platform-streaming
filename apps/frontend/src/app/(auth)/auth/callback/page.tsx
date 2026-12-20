@@ -57,10 +57,11 @@ function CallbackContent() {
               ? "peserta_pelajar"
               : "peserta_umum";
 
-          let portalStatus: "locked" | "waiting_payment" | "unlocked" = "waiting_payment";
+          let portalStatus: "locked" | "waiting_payment" | "unlocked" = "locked";
           let submissionQuota = portalRole === "kontributor" ? 2 : 1;
           let onboardingStarted = false;
           let onboardingState: string | null = null;
+          let fullNameFromProfile = profile.name;
 
           try {
             const onbRes = await api.get("/onboarding/status", {
@@ -71,22 +72,27 @@ function CallbackContent() {
               onboardingStarted = true;
               onboardingState = onb.onboardingStatus;
               submissionQuota = onb.submissionQuota ?? submissionQuota;
-              if (onb.onboardingStatus === "ACTIVE_UNLOCKED") {
+              if (onb.fullName) fullNameFromProfile = onb.fullName;
+              if (
+                onb.onboardingStatus === "ACTIVE_UNLOCKED" ||
+                onb.onboardingStatus === "PAID_FILLING_FORM" ||
+                onb.onboardingStatus === "PENDING_FINAL_ACC"
+              ) {
                 portalStatus = "unlocked";
-              } else if (onb.onboardingStatus === "PENDING_DOCS" || onb.onboardingStatus === "REJECTED") {
-                portalStatus = "locked";
               } else if (onb.onboardingStatus === "APPROVED_FOR_PAYMENT") {
                 portalStatus = "waiting_payment";
+              } else {
+                portalStatus = "locked";
               }
             }
           } catch {
-            // Keep default waiting state if onboarding status check fails
+            // Keep default locked state if onboarding status check fails
           }
 
           usePortalAuthStore.getState().setPortalAuth(
             {
               id: profile.id,
-              name: profile.name,
+              name: fullNameFromProfile,
               email: profile.email,
               role: portalRole,
               status: portalStatus,
@@ -98,9 +104,15 @@ function CallbackContent() {
 
           const base = portalRole === "kontributor" ? "/kontributor" : "/peserta";
           const dest =
-            onboardingState === "ACTIVE_UNLOCKED"
+            portalStatus === "unlocked"
               ? `${base}/dashboard`
-              : `${base}/aktivasi${!onboardingStarted ? "?google=1" : ""}`;
+              : `${base}/aktivasi${
+                  !onboardingStarted
+                    ? "?google=1"
+                    : onboardingState === "APPROVED_FOR_PAYMENT"
+                    ? "?tab=pembayaran"
+                    : ""
+                }`;
           window.location.replace(dest);
           return;
         }

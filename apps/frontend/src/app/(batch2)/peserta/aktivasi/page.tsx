@@ -75,6 +75,12 @@ export default function PesertaAktivasiPage() {
   }, []);
 
   useEffect(() => {
+    if (user?.name && !nama) setNama(user.name);
+    if (user?.phone && !whatsapp) setWhatsapp(user.phone);
+    if (user?.schoolName && !sekolah) setSekolah(user.schoolName);
+  }, [user, nama, whatsapp, sekolah]);
+
+  useEffect(() => {
     api
       .get('/onboarding/status')
       .then((res) => {
@@ -89,22 +95,26 @@ export default function PesertaAktivasiPage() {
         if (d.onboardingStatus === 'PENDING_DOCS') {
           setStep(2);
           setVerifikasiState('waiting');
+          updatePortalUser({ status: 'locked' });
         } else if (d.onboardingStatus === 'REJECTED') {
           setStep(2);
           setVerifikasiState('rejected');
+          updatePortalUser({ status: 'locked' });
         } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
           setVerifikasiState('verified');
+          updatePortalUser({ status: 'waiting_payment' });
           setStep(3);
         } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
           setVerifikasiState('verified');
           setPaymentStatus('paid');
+          updatePortalUser({ status: 'unlocked' });
           setStep(3);
         } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
           updatePortalUser({ status: 'unlocked' });
         }
       })
       .catch(() => {
-        // fallback to local preview state
+        // fallback if unauthenticated
       });
   }, []);
   const [docSize, setDocSize] = useState('');
@@ -169,18 +179,6 @@ export default function PesertaAktivasiPage() {
   const handleSelectJalur = (next: JalurPeserta) => {
     setJalur(next);
     setFieldErrors({});
-    if (next === 'pelajar') {
-      setNama(formPreviewState === 'default' ? '' : 'Nadia Kusuma');
-      setWhatsapp(formPreviewState === 'default' ? '' : '081298765432');
-      setSekolah(formPreviewState === 'default' ? '' : 'SMA Negeri 3 Yogyakarta');
-      setDocName(formPreviewState === 'default' ? '' : 'surat_keterangan_sman3_yk.pdf');
-      setDocSize(formPreviewState === 'default' ? '' : '840 KB');
-    } else {
-      setNama(formPreviewState === 'default' ? '' : 'Dimas Pratama');
-      setWhatsapp(formPreviewState === 'default' ? '' : '081234567890');
-      setDocName(formPreviewState === 'default' ? '' : 'ktp_dimas_pratama.jpg');
-      setDocSize(formPreviewState === 'default' ? '' : '1,4 MB');
-    }
   };
 
   const applyFormPreviewState = (state: FormPreviewState) => {
@@ -198,18 +196,9 @@ export default function PesertaAktivasiPage() {
     }
 
     if (state === 'filled') {
-      if (jalur === 'pelajar') {
-        setNama('Nadia Kusuma');
-        setSekolah('SMA Negeri 3 Yogyakarta');
-        setWhatsapp('081298765432');
-        setDocName('surat_keterangan_sman3_yk.pdf');
-        setDocSize('840 KB');
-      } else {
-        setNama('Dimas Pratama');
-        setWhatsapp('081234567890');
-        setDocName('ktp_dimas_pratama.jpg');
-        setDocSize('1,4 MB');
-      }
+      setNama(user?.name || '');
+      setWhatsapp(user?.phone || '');
+      setSekolah(user?.schoolName || '');
       return;
     }
 
@@ -226,11 +215,6 @@ export default function PesertaAktivasiPage() {
       return;
     }
 
-    // uploading
-    setNama(jalur === 'pelajar' ? 'Nadia Kusuma' : 'Dimas Pratama');
-    setWhatsapp(jalur === 'pelajar' ? '081298765432' : '081234567890');
-    setDocName(jalur === 'pelajar' ? 'surat_keterangan_sman3_yk.pdf' : 'ktp_dimas_pratama.jpg');
-    setDocSize(jalur === 'pelajar' ? '840 KB' : '1,4 MB');
     setUploadProgress(68);
   };
 
@@ -408,12 +392,16 @@ export default function PesertaAktivasiPage() {
       {/* Top Bar Back Link + Page Title */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/peserta/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Dashboard</span>
-          </Link>
+          {user?.status === 'unlocked' ? (
+            <Link href="/peserta/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Kembali ke Dashboard</span>
+            </Link>
+          ) : (
+            <div />
+          )}
 
-          {/* Switcher Jalur cepat agar mudah dicek backend/tim */}
+          {/* Switcher Jalur cepat */}
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border">
             <button
               type="button"
@@ -452,22 +440,37 @@ export default function PesertaAktivasiPage() {
             { id: 2 as const, label: 'Verifikasi Data' },
             { id: 3 as const, label: 'Pembayaran' },
           ].map((item) => {
+            const isPaymentStep = item.id === 3;
+            const isLockedStep = isPaymentStep && verifikasiState !== 'verified';
             const isActive = step === item.id;
-            const isDone = step > item.id;
+            const isDone = step > item.id || (item.id === 2 && verifikasiState === 'verified');
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setStep(item.id)}
+                disabled={isLockedStep}
+                onClick={() => {
+                  if (!isLockedStep) setStep(item.id);
+                }}
+                title={isLockedStep ? 'Dokumen harus diverifikasi Admin Kurator terlebih dahulu' : undefined}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl p-3 text-left transition-colors',
-                  isActive ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-peserta text-peserta' : isDone ? 'bg-muted/50 text-foreground' : 'bg-muted/35 text-muted-foreground hover:text-foreground',
+                  'flex items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors',
+                  isLockedStep
+                    ? 'bg-muted/25 text-muted-foreground/60 cursor-not-allowed'
+                    : isActive
+                    ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-peserta text-peserta'
+                    : isDone
+                    ? 'bg-muted/50 text-foreground'
+                    : 'bg-muted/35 text-muted-foreground hover:text-foreground',
                 )}
               >
-                <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-peserta text-white' : 'bg-muted text-muted-foreground')}>
-                  {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                <span className="flex items-center gap-3">
+                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-peserta text-white' : 'bg-muted text-muted-foreground')}>
+                    {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
                 </span>
-                <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
+                {isLockedStep && <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />}
               </button>
             );
           })}

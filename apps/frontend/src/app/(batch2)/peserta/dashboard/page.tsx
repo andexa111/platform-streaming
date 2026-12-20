@@ -63,7 +63,7 @@ export default function PesertaDashboardPage() {
   const { user, previewStatus, updatePortalUser } = usePortalAuthStore();
   const [showTambahKuota, setShowTambahKuota] = useState(false);
   const [extraQuota, setExtraQuota] = useState(0);
-  const [submissions, setSubmissions] = useState<SubmissionRow[]>(MOCK_SUBMISSIONS);
+  const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 

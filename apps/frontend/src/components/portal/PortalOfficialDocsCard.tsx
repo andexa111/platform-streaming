@@ -172,8 +172,9 @@ export function PortalOfficialDocsCard({ portal }: PortalOfficialDocsCardProps) 
     });
   }, []);
 
-  const displayName = user?.name || "Dimas Pratama";
-  const displayEmail = user?.email || "kreator@sinea.id";
+  const displayName =
+    user?.name || (portal === "peserta" ? "Peserta FFAB" : "Kontributor Sinea");
+  const displayEmail = user?.email || "-";
   const accountStatus = user?.status ?? previewStatus;
 
   const effectiveAgreement = useMemo(

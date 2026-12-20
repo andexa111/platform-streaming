@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, Video, FileUp, History, LogOut } from "lucide-react";
+import { Home, Video, FileUp, History, LogOut, ShieldCheck, CreditCard, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { PortalPatternBg } from "@/components/portal/PortalPatternBg";
@@ -13,6 +13,11 @@ const NAV_ITEMS = [
   { label: "My Film", href: "/kontributor/my-film", icon: Video },
   { label: "Submit Film", href: "/kontributor/submit", icon: FileUp },
   { label: "History", href: "/kontributor/history", icon: History },
+];
+
+const ONBOARDING_ITEMS = [
+  { id: "verifikasi", label: "Verifikasi Dokumen", href: "/kontributor/aktivasi", icon: ShieldCheck },
+  { id: "pembayaran", label: "Pembayaran & Invoice", href: "/kontributor/aktivasi?tab=pembayaran", icon: CreditCard },
 ];
 
 interface KontributorSidebarProps {
@@ -28,12 +33,37 @@ export function KontributorSidebar({
 }: KontributorSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { logoutPortal } = usePortalAuthStore();
+  const { user, previewStatus, logoutPortal } = usePortalAuthStore();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [isPaymentTab, setIsPaymentTab] = useState(false);
 
-  const activeIdx = NAV_ITEMS.findIndex(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
-  );
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      setIsPaymentTab(params.get("tab") === "pembayaran");
+    }
+  }, [pathname]);
+
+  const accountStatus = user?.status ?? previewStatus;
+  const isUnlocked = accountStatus === "unlocked";
+  const canAccessPayment = accountStatus === "waiting_payment" || isUnlocked;
+
+  const visibleItems = isUnlocked
+    ? NAV_ITEMS
+    : ONBOARDING_ITEMS.map((item) => ({
+        ...item,
+        locked: item.id === "pembayaran" && !canAccessPayment,
+      }));
+
+  const activeIdx = isUnlocked
+    ? NAV_ITEMS.findIndex(
+        (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+      )
+    : pathname.startsWith("/kontributor/aktivasi")
+    ? isPaymentTab && canAccessPayment
+      ? 1
+      : 0
+    : 0;
   const indicatorIdx = hoveredIdx !== null ? hoveredIdx : activeIdx;
 
   const handleLogout = () => {
@@ -54,14 +84,35 @@ export function KontributorSidebar({
         )}
       >
         <nav aria-label="Menu Kontributor Mobile" className="flex flex-col gap-1.5 px-4 py-3.5">
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item, idx) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const isLocked = "locked" in item && item.locked;
+            const isActive = idx === activeIdx;
+            if (isLocked) {
+              return (
+                <div
+                  key={item.href}
+                  title="Selesaikan verifikasi dokumen terlebih dahulu"
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white/45 cursor-not-allowed"
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </div>
+              );
+            }
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => onCloseMobile?.()}
+                onClick={() => {
+                  if (!isUnlocked) {
+                    setIsPaymentTab(item.href.includes("tab=pembayaran"));
+                  }
+                  onCloseMobile?.();
+                }}
                 className={cn(
                   "flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-200",
                   isActive ? "bg-white text-brand shadow-sm" : "text-white/90 hover:bg-white/10"
@@ -97,15 +148,20 @@ export function KontributorSidebar({
 
         <div className="relative z-10">
           {/* Sidebar Header */}
-          <div className={cn("mb-8 flex items-center", collapsed ? "justify-center" : "pr-4")}>
+          <div className={cn("mb-8 flex flex-col gap-2", collapsed ? "items-center" : "pr-4")}>
             <Link
-              href="/kontributor/dashboard"
-              className={cn("inline-flex items-center justify-center rounded-full bg-white/95 shadow-sm transition-all duration-300 ease-out", collapsed ? "w-11 h-11 p-2" : "px-5 py-2.5")}
+              href={isUnlocked ? "/kontributor/dashboard" : "/kontributor/aktivasi"}
+              className={cn("inline-flex items-center justify-center rounded-full bg-white/95 shadow-sm transition-all duration-300 ease-out", collapsed ? "w-11 h-11 p-2" : "px-5 py-2.5 self-start")}
               aria-label="SINEA Dashboard"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={collapsed ? "/sinea-logo-mark.png" : "/sinea-logo-horizontal.png"} alt="SINEA" className={cn("object-contain shrink-0", collapsed ? "w-7 h-7" : "h-8 w-auto")} />
             </Link>
+            {!collapsed && !isUnlocked && (
+              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-200/80 pl-2">
+                Tahap Aktivasi Akun
+              </span>
+            )}
           </div>
 
           {/* Navigation with liquid sliding indicator */}
@@ -130,16 +186,38 @@ export function KontributorSidebar({
               </span>
             )}
 
-            {NAV_ITEMS.map((item, idx) => {
+            {visibleItems.map((item, idx) => {
               const Icon = item.icon;
+              const isLocked = "locked" in item && item.locked;
               const isActive = idx === activeIdx;
-              const isHighlighted = idx === indicatorIdx;
+              const isHighlighted = !isLocked && idx === indicatorIdx;
+
+              if (isLocked) {
+                return (
+                  <div
+                    key={item.href}
+                    title="Selesaikan verifikasi dokumen terlebih dahulu"
+                    className="relative flex items-center justify-between gap-2 h-12 pl-4 pr-5 text-[13px] font-semibold text-white/40 cursor-not-allowed"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-out", collapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100")}>{item.label}</span>
+                    </span>
+                    {!collapsed && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                  </div>
+                );
+              }
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onMouseEnter={() => setHoveredIdx(idx)}
+                  onClick={() => {
+                    if (!isUnlocked) {
+                      setIsPaymentTab(item.href.includes("tab=pembayaran"));
+                    }
+                  }}
                   aria-current={isActive ? "page" : undefined}
                   title={collapsed ? item.label : undefined}
                   className={cn(

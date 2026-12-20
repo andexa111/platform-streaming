@@ -28,18 +28,33 @@ interface ProfileData {
 
 export default function PesertaProfilePage() {
   const { user } = usePortalAuthStore();
-  const [jalur, setJalur] = useState<JalurPeserta>("pelajar");
+  const [jalur, setJalur] = useState<JalurPeserta>(
+    user?.role === "peserta_pelajar" ? "pelajar" : "umum"
+  );
 
   const [profile, setProfile] = useState<ProfileData>({
-    name: user?.name || "Dimas Pratama",
-    email: user?.email || "peserta@sinea.id",
-    whatsapp: "+62 812-3456-7890",
-    city: "Yogyakarta",
-    schoolName: "SMA Negeri 3 Yogyakarta",
+    name: user?.name || "",
+    email: user?.email || "",
+    whatsapp: user?.phone || "",
+    city: "",
+    schoolName: user?.schoolName || "",
     schoolLevel: "SMA",
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
+
+  React.useEffect(() => {
+    if (!user) return;
+    if (user.role === "peserta_pelajar") setJalur("pelajar");
+    if (user.role === "peserta_umum") setJalur("umum");
+    setProfile((prev) => ({
+      ...prev,
+      name: user.name || prev.name,
+      email: user.email || prev.email,
+      whatsapp: user.phone || prev.whatsapp,
+      schoolName: user.schoolName || prev.schoolName,
+    }));
+  }, [user]);
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 1);
   const usedQuota = user?.usedQuota ?? 1;

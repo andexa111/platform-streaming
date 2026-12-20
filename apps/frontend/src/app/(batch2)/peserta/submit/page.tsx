@@ -74,10 +74,8 @@ export default function PesertaSubmitPage() {
   const [sourceTab, setSourceTab] = useState<SubmitSourceTab>("myfilm");
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
 
-  const [myFilms, setMyFilms] = useState<MyFilmItem[]>(DEFAULT_MY_FILMS);
-  const [selectedFilmId, setSelectedFilmId] = useState<string>(
-    DEFAULT_MY_FILMS[0].id
-  );
+  const [myFilms, setMyFilms] = useState<MyFilmItem[]>([]);
+  const [selectedFilmId, setSelectedFilmId] = useState<string>("");
 
   const [submittedSlot1, setSubmittedSlot1] =
     useState<SubmittedSlotFilm | null>(null);

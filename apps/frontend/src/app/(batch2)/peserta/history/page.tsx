@@ -16,7 +16,7 @@ function getStatusPillClass(_status: PesertaSubmissionStatus): string {
 }
 
 export default function PesertaHistoryPage() {
-  const [items, setItems] = useState<PesertaSubmissionItem[]>(PESERTA_SUBMISSION_ITEMS);
+  const [items, setItems] = useState<PesertaSubmissionItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;

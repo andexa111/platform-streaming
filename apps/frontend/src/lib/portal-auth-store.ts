@@ -23,7 +23,7 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
   user: null,
   isAuthenticated: !!(Cookies.get(PORTAL_TOKEN_KEY) || Cookies.get(MAIN_TOKEN_KEY)),
   isLoading: false,
-  previewStatus: 'unlocked',
+  previewStatus: 'locked',
 
   setPreviewStatus: (status) => set({ previewStatus: status }),
 
@@ -70,7 +70,7 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
         rawRole === 'kurator'
       ) {
         const onboardingStatus = cp?.onboardingStatus;
-        let status: PortalAccountStatus = 'waiting_payment';
+        let status: PortalAccountStatus = 'locked';
         if (
           rawRole === 'kurator' ||
           onboardingStatus === 'ACTIVE_UNLOCKED' ||
@@ -78,8 +78,8 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
           onboardingStatus === 'PENDING_FINAL_ACC'
         ) {
           status = 'unlocked';
-        } else if (onboardingStatus === 'PENDING_DOCS' || onboardingStatus === 'REJECTED') {
-          status = 'locked';
+        } else if (onboardingStatus === 'APPROVED_FOR_PAYMENT') {
+          status = 'waiting_payment';
         }
 
         const defaultQuota = rawRole === 'kontributor' ? 2 : 1;
@@ -90,10 +90,11 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
             email: p.email,
             phone: cp?.phone || undefined,
             schoolName: cp?.schoolName || undefined,
+            productionHouseName: cp?.phName || undefined,
             role: rawRole,
             status,
             submissionQuota: (cp?.submissionQuota ?? defaultQuota) + (cp?.extraSlots ?? 0),
-            usedQuota: p?.usedQuota ?? 0,
+            usedQuota: cp?.usedQuota ?? p?.usedQuota ?? 0,
           },
           isAuthenticated: true,
           isLoading: false,
