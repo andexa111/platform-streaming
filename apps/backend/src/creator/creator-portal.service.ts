@@ -305,9 +305,30 @@ export class CreatorPortalService {
 
   // ==================== ADMIN: 2-STAGE VERIFICATION & FILM REVIEW ====================
 
-  async adminListRegistrations(status?: string) {
+  async adminListRegistrations(
+    status?: string,
+    portal?: 'kontributor' | 'peserta',
+    callerRole?: string,
+  ) {
+    const effectivePortal =
+      callerRole === 'kurator'
+        ? 'peserta'
+        : callerRole === 'admin'
+        ? 'kontributor'
+        : portal;
+
+    const roleFilter =
+      effectivePortal === 'kontributor'
+        ? { roleTarget: Role.kontributor }
+        : effectivePortal === 'peserta'
+        ? { roleTarget: { in: [Role.peserta_umum, Role.peserta_pelajar] } }
+        : {};
+
     return this.prisma.creatorProfile.findMany({
-      where: status ? { onboardingStatus: status as OnboardingStatus } : undefined,
+      where: {
+        ...(status ? { onboardingStatus: status as OnboardingStatus } : {}),
+        ...roleFilter,
+      },
       include: {
         user: { select: { id: true, name: true, email: true, role: true } },
         payments: { orderBy: { createdAt: 'desc' }, take: 3 },

@@ -36,7 +36,6 @@ import { cn } from '@/lib/utils';
 import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModal';
 import { TorPdfModal } from '@/components/legal/TorPdfModal';
 import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
-import { PortalOfficialDocsCard } from '@/components/portal/PortalOfficialDocsCard';
 import { printPortalInvoice } from '@/lib/official-docs';
 
 type JalurPeserta = 'umum' | 'pelajar';
@@ -50,8 +49,8 @@ export default function PesertaAktivasiPage() {
   const { user, updatePortalUser } = usePortalAuthStore();
   const { upsertTransaction } = usePortalTransactionStore();
 
-  // Default langsung di Step 2 (Verifikasi Data - Umum) sesuai alur awal setelah daftar
-  const [step, setStep] = useState<1 | 2 | 3>(2);
+  // Mulai dari Step 1 (Pilih Jalur) sesuai alur
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [jalur, setJalur] = useState<JalurPeserta>('umum');
   const [verifikasiState, setVerifikasiState] = useState<VerifikasiSubState>('form');
   const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('default');
@@ -81,42 +80,51 @@ export default function PesertaAktivasiPage() {
   }, [user, nama, whatsapp, sekolah]);
 
   useEffect(() => {
-    api
-      .get('/onboarding/status')
-      .then((res) => {
-        const d = res.data;
-        if (!d?.started) return;
-        if (d.fullName) setNama(d.fullName);
-        if (d.phone) setWhatsapp(d.phone);
-        if (d.schoolName) setSekolah(d.schoolName);
-        if (d.roleTarget === 'peserta_pelajar') setJalur('pelajar');
-        if (d.roleTarget === 'peserta_umum') setJalur('umum');
+    const syncStatus = () => {
+      api
+        .get('/onboarding/status')
+        .then((res) => {
+          const d = res.data;
+          if (!d?.started) return;
+          if (d.fullName) setNama(d.fullName);
+          if (d.phone) setWhatsapp(d.phone);
+          if (d.schoolName) setSekolah(d.schoolName);
+          if (d.roleTarget === 'peserta_pelajar') setJalur('pelajar');
+          if (d.roleTarget === 'peserta_umum') setJalur('umum');
 
-        if (d.onboardingStatus === 'PENDING_DOCS') {
-          setStep(2);
-          setVerifikasiState('waiting');
-          updatePortalUser({ status: 'locked' });
-        } else if (d.onboardingStatus === 'REJECTED') {
-          setStep(2);
-          setVerifikasiState('rejected');
-          updatePortalUser({ status: 'locked' });
-        } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
-          setVerifikasiState('verified');
-          updatePortalUser({ status: 'waiting_payment' });
-          setStep(3);
-        } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
-          setVerifikasiState('verified');
-          setPaymentStatus('paid');
-          updatePortalUser({ status: 'unlocked' });
-          setStep(3);
-        } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
-          updatePortalUser({ status: 'unlocked' });
-        }
-      })
-      .catch(() => {
-        // fallback if unauthenticated
-      });
-  }, []);
+          if (d.onboardingStatus === 'PENDING_DOCS') {
+            setStep(2);
+            setVerifikasiState('waiting');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'REJECTED') {
+            setStep(2);
+            setVerifikasiState('rejected');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
+            setVerifikasiState('verified');
+            updatePortalUser({ status: 'waiting_payment' });
+            setStep(3);
+          } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+            setStep(3);
+          } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+          }
+        })
+        .catch(() => {
+          // fallback if unauthenticated
+        });
+    };
+
+    syncStatus();
+    if (user?.status === 'unlocked') return;
+    const timer = setInterval(syncStatus, 8000);
+    return () => clearInterval(timer);
+  }, [user?.status]);
   const [docSize, setDocSize] = useState('');
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -221,6 +229,14 @@ export default function PesertaAktivasiPage() {
   const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        doc: 'Ukuran file maksimal 1 MB. Silakan kompres file terlebih dahulu.',
+      }));
+      e.target.value = '';
+      return;
+    }
     if (uploadTimerRef.current) clearInterval(uploadTimerRef.current);
 
     const sizeText = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
@@ -391,34 +407,14 @@ export default function PesertaAktivasiPage() {
       <Script src={MIDTRANS_SNAP_SCRIPT_URL} data-client-key={MIDTRANS_CLIENT_KEY} strategy="lazyOnload" />
       {/* Top Bar Back Link + Page Title */}
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {user?.status === 'unlocked' ? (
+        {user?.status === 'unlocked' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <Link href="/peserta/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Kembali ke Dashboard</span>
             </Link>
-          ) : (
-            <div />
-          )}
-
-          {/* Switcher Jalur cepat */}
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border">
-            <button
-              type="button"
-              onClick={() => handleSelectJalur('umum')}
-              className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors', jalur === 'umum' ? 'bg-peserta text-white shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-            >
-              Jalur Umum
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectJalur('pelajar')}
-              className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors', jalur === 'pelajar' ? 'bg-peserta text-white shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-            >
-              Jalur Pelajar
-            </button>
           </div>
-        </div>
+        )}
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -1261,12 +1257,6 @@ export default function PesertaAktivasiPage() {
               </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="mt-6">
-          <PortalOfficialDocsCard portal="peserta" />
         </div>
       )}
 

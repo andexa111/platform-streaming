@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 
-export const ISSUER_COMPANY = "PT Gama Serta Terang";
+export const ISSUER_COMPANY = "PT. GARAM SERTA TERANG";
 export const ISSUER_BRAND = "SINEA.ID";
 export const ISSUER_ADDRESS =
   "JALAN KELAPA SAWIT V/6, PERUM MEGAWON RT. 002 RW. 004, MEGAWON, JATI, KAB. KUDUS, JAWA TENGAH";

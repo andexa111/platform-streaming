@@ -24,8 +24,12 @@ export class AdminCreatorController {
 
   @Get('registrations')
   @Roles('kurator', 'admin', 'superadmin')
-  listRegistrations(@Query('status') status?: string) {
-    return this.portalService.adminListRegistrations(status);
+  listRegistrations(
+    @Req() req: any,
+    @Query('status') status?: string,
+    @Query('portal') portal?: 'kontributor' | 'peserta',
+  ) {
+    return this.portalService.adminListRegistrations(status, portal, req.user.role);
   }
 
   @Get('manual-access-users')

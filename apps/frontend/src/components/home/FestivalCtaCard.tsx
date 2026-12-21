@@ -10,6 +10,7 @@ import {
   loadFestivalBannerConfig,
   type FestivalBannerConfig,
 } from "@/lib/festival-banner-store";
+import { api } from "@/lib/api";
 
 export function FestivalCtaCard() {
   const [config, setConfig] = useState<FestivalBannerConfig>(
@@ -17,8 +18,20 @@ export function FestivalCtaCard() {
   );
 
   useEffect(() => {
-    const sync = () => setConfig(loadFestivalBannerConfig());
-    sync();
+    const fetchFromServer = () => {
+      api
+        .get("/banner-ad/festival")
+        .then((res) => {
+          if (res.data) {
+            setConfig({ ...DEFAULT_FESTIVAL_BANNER, ...res.data });
+          }
+        })
+        .catch(() => {
+          setConfig(loadFestivalBannerConfig());
+        });
+    };
+    fetchFromServer();
+    const sync = () => fetchFromServer();
     window.addEventListener(FESTIVAL_BANNER_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {

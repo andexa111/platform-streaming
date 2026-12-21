@@ -31,40 +31,6 @@ interface SubmittedSlotFilm {
 
 const MY_FILMS_STORAGE_KEY = "sinea_peserta_my_films_v1";
 
-const DEFAULT_MY_FILMS: MyFilmItem[] = [
-  {
-    id: "pfilm-1",
-    title: "Layar di Ujung Senja",
-    genre: "Drama",
-    genres: ["Drama", "Fiksi"],
-    year: 2026,
-    durationMinutes: 18,
-    completeness: 100,
-    status: "Lengkap",
-  },
-  {
-    id: "pfilm-3",
-    title: "Kabut Pagi di Lereng Merapi",
-    genre: "Horror",
-    genres: ["Horror", "Mystery"],
-    year: 2025,
-    durationMinutes: 15,
-    completeness: 70,
-    status: "Draft",
-  },
-];
-
-const SAMPLE_SLOT_1_FULL: SubmittedSlotFilm = {
-  id: "psub-1",
-  slotNumber: 1,
-  title: "Senja di Pelabuhan Sunda",
-  year: 2026,
-  durationMinutes: 18,
-  genres: ["Drama", "Fiksi"],
-  submittedAt: "14 Okt 2026",
-  statusLabel: "Submitted",
-};
-
 function getSlotStatusBadgeClass(_status: SubmittedSlotFilm["statusLabel"]): string {
   return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
 }
@@ -77,10 +43,41 @@ export default function PesertaSubmitPage() {
   const [myFilms, setMyFilms] = useState<MyFilmItem[]>([]);
   const [selectedFilmId, setSelectedFilmId] = useState<string>("");
 
+  const [existingSubmissions, setExistingSubmissions] = useState<SubmittedSlotFilm[]>([]);
   const [submittedSlot1, setSubmittedSlot1] =
     useState<SubmittedSlotFilm | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) return;
+        const s = res.data[0];
+        setExistingSubmissions([
+          {
+            id: String(s.id),
+            slotNumber: 1,
+            title: s.title,
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 0,
+            genres: s.genre
+              ? String(s.genre).split(",").map((g: string) => g.trim()).filter(Boolean)
+              : ["Fiksi"],
+            submittedAt: new Date(s.submittedAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            }),
+            statusLabel: "Submitted",
+          },
+        ]);
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   useEffect(() => {
     api
@@ -142,9 +139,8 @@ export default function PesertaSubmitPage() {
     [myFilms, selectedFilmId]
   );
 
-  const effectiveSlot1 =
-    viewMode === "full" ? submittedSlot1 || SAMPLE_SLOT_1_FULL : submittedSlot1;
-  const isFullState = viewMode === "full" || Boolean(submittedSlot1);
+  const effectiveSlot1 = submittedSlot1 || existingSubmissions[0] || null;
+  const isFullState = Boolean(effectiveSlot1);
 
   const handleModeSwitch = (mode: SubmitPageViewMode) => {
     setFeedbackError(null);

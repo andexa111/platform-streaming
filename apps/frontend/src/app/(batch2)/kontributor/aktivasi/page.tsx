@@ -11,7 +11,6 @@ import { formatNowWib, usePortalTransactionStore } from '@/lib/portal-transactio
 import { cn } from '@/lib/utils';
 import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModal';
 import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
-import { PortalOfficialDocsCard } from '@/components/portal/PortalOfficialDocsCard';
 import { printPortalInvoice } from '@/lib/official-docs';
 
 type FormPreviewState = 'default' | 'filled' | 'error' | 'uploading';
@@ -54,42 +53,47 @@ export default function KontributorAktivasiPage() {
   }, [user, nama, whatsapp]);
 
   useEffect(() => {
-    const wantsPayment =
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('tab') === 'pembayaran';
+    const syncStatus = () => {
+      api
+        .get('/onboarding/status')
+        .then((res) => {
+          const d = res.data;
+          if (!d?.started) return;
+          if (d.fullName) setNama(d.fullName);
+          if (d.phone) setWhatsapp(d.phone);
+          if (d.onboardingStatus === 'PENDING_DOCS') {
+            setStep(1);
+            setVerifikasiState('waiting');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'REJECTED') {
+            setStep(1);
+            setVerifikasiState('rejected');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
+            setVerifikasiState('verified');
+            updatePortalUser({ status: 'waiting_payment' });
+            setStep(2);
+          } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+            setStep(2);
+          } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+          }
+        })
+        .catch(() => {
+          // fallback if unauthenticated
+        });
+    };
 
-    api
-      .get('/onboarding/status')
-      .then((res) => {
-        const d = res.data;
-        if (!d?.started) return;
-        if (d.fullName) setNama(d.fullName);
-        if (d.phone) setWhatsapp(d.phone);
-        if (d.onboardingStatus === 'PENDING_DOCS') {
-          setStep(1);
-          setVerifikasiState('waiting');
-          updatePortalUser({ status: 'locked' });
-        } else if (d.onboardingStatus === 'REJECTED') {
-          setStep(1);
-          setVerifikasiState('rejected');
-          updatePortalUser({ status: 'locked' });
-        } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
-          setVerifikasiState('verified');
-          updatePortalUser({ status: 'waiting_payment' });
-          setStep(2);
-        } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
-          setVerifikasiState('verified');
-          setPaymentStatus('paid');
-          updatePortalUser({ status: 'unlocked' });
-          setStep(wantsPayment ? 2 : 2);
-        } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
-          updatePortalUser({ status: 'unlocked' });
-        }
-      })
-      .catch(() => {
-        // fallback if unauthenticated
-      });
-  }, []);
+    syncStatus();
+    if (user?.status === 'unlocked') return;
+    const timer = setInterval(syncStatus, 8000);
+    return () => clearInterval(timer);
+  }, [user?.status]);
   const [docSize, setDocSize] = useState('');
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
@@ -175,10 +179,6 @@ export default function KontributorAktivasiPage() {
     }
 
     if (state === 'uploading') {
-      setNama('Dimas Pratama');
-      setWhatsapp('081234567890');
-      setDocName('ktp_dimas_pratama.jpg');
-      setDocSize('1,4 MB');
       setUploadProgress(68);
     }
   };
@@ -186,6 +186,14 @@ export default function KontributorAktivasiPage() {
   const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        doc: 'Ukuran file maksimal 1 MB. Silakan kompres file terlebih dahulu.',
+      }));
+      e.target.value = '';
+      return;
+    }
     if (uploadTimerRef.current) clearInterval(uploadTimerRef.current);
 
     const sizeText = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
@@ -1059,12 +1067,6 @@ export default function KontributorAktivasiPage() {
               </div>
             </div>
           </div>
-        </div>
-      )}
-
-      {step === 2 && (
-        <div className="mt-6">
-          <PortalOfficialDocsCard portal="kontributor" />
         </div>
       )}
 

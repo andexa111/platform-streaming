@@ -288,10 +288,11 @@ export class AuthService {
 
   // ==================== OAUTH LOGIN ====================
 
-  async validateOAuthLogin(profile: any) {
+  async validateOAuthLogin(profile: any, portal?: 'kontributor' | 'peserta') {
     try {
       let user = await this.prisma.user.findUnique({
         where: { email: profile.email },
+        include: { creatorProfile: true },
       });
 
       // Beta Test Mode OAuth restriction
@@ -307,17 +308,40 @@ export class AuthService {
         }
       }
 
+      if (user && portal) {
+        const effectiveRole = user.creatorProfile?.roleTarget || user.role;
+        if (
+          portal === 'kontributor' &&
+          (effectiveRole === 'peserta_umum' || effectiveRole === 'peserta_pelajar')
+        ) {
+          throw new ForbiddenException(
+            'Akun Anda telah terdaftar sebagai Peserta. Silakan gunakan akun lain untuk mendaftar sebagai Kontributor.',
+          );
+        }
+        if (portal === 'peserta' && effectiveRole === 'kontributor') {
+          throw new ForbiddenException(
+            'Akun Anda telah terdaftar sebagai Kontributor. Silakan gunakan akun lain untuk mendaftar sebagai Peserta.',
+          );
+        }
+      }
+
       if (!user) {
-        // Buat user baru, langsung aktif sbg 'user' biasa
+        const initialRole =
+          portal === 'kontributor'
+            ? 'kontributor'
+            : portal === 'peserta'
+            ? 'peserta_umum'
+            : 'user';
         user = await this.prisma.user.create({
           data: {
             email: profile.email,
             name: profile.name,
             avatar_url: profile.avatar_url,
-            role: 'user',
+            role: initialRole,
           },
+          include: { creatorProfile: true },
         });
-        this.logger.log(`New user created via OAuth: ${user.email}`);
+        this.logger.log(`New user created via OAuth (${initialRole}): ${user.email}`);
       }
 
       this.logger.log(`User logged in via OAuth: ${user.email}`);
@@ -326,7 +350,7 @@ export class AuthService {
       const payload = { sub: user.id, email: user.email, role: user.role };
       const access_token = await this.jwtService.signAsync(payload);
 
-      const { password: _, ...userWithoutPassword } = user;
+      const { password: _, creatorProfile: _cp, ...userWithoutPassword } = user;
       return {
         status: 'approved',
         message: 'Login sukses via Google',
@@ -334,6 +358,9 @@ export class AuthService {
         user: userWithoutPassword,
       };
     } catch (err) {
+      if (err instanceof ForbiddenException) {
+        throw err;
+      }
       this.logger.error('OAuth login failed', err);
       throw new BadRequestException('OAuth login failed');
     }

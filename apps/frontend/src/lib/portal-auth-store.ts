@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import Cookies from 'js-cookie';
 import { PortalAccountStatus, PortalRole, PortalUser } from '@/types/portal';
 import { api } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 
 const PORTAL_TOKEN_KEY = 'portal_token';
 const MAIN_TOKEN_KEY = 'token';
@@ -110,11 +111,18 @@ export const usePortalAuthStore = create<PortalAuthState>((set, get) => ({
   logoutPortal: () => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
     const cookieOptions: Cookies.CookieAttributes = { path: '/' };
-    if (hostname.endsWith('sinea.id')) {
-      cookieOptions.domain = '.sinea.id';
-    }
     Cookies.remove(PORTAL_TOKEN_KEY, cookieOptions);
-    set({ user: null, isAuthenticated: false, isLoading: false });
+    Cookies.remove(MAIN_TOKEN_KEY, cookieOptions);
+    if (hostname.endsWith('sinea.id')) {
+      Cookies.remove(PORTAL_TOKEN_KEY, { path: '/', domain: '.sinea.id' });
+      Cookies.remove(MAIN_TOKEN_KEY, { path: '/', domain: '.sinea.id' });
+    }
+    try {
+      useAuthStore.getState().logout();
+    } catch {
+      // ignore if main auth store is empty
+    }
+    set({ user: null, isAuthenticated: false, isLoading: false, previewStatus: 'locked' });
   },
 
   getDashboardBasePath: (role) => {

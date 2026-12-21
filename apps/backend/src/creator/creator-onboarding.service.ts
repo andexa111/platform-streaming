@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { R2Service } from '../r2/r2.service';
@@ -12,7 +12,7 @@ const ALLOWED_DOC_MIMES = new Set([
   'image/webp',
   'application/pdf',
 ]);
-const MAX_DOC_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_DOC_BYTES = 1 * 1024 * 1024; // 1 MB
 
 @Injectable()
 export class CreatorOnboardingService {
@@ -67,9 +67,25 @@ export class CreatorOnboardingService {
 
     const defaultQuota = dto.roleTarget === 'kontributor' ? 2 : 1;
 
+    const existingUser = await this.prisma.user.findUnique({ where: { id: userId } });
     const existing = await this.prisma.creatorProfile.findUnique({
       where: { userId },
     });
+
+    const lockedRole = existing?.roleTarget || existingUser?.role;
+    if (lockedRole === Role.kontributor && dto.roleTarget !== 'kontributor') {
+      throw new ForbiddenException(
+        'Akun Anda telah terdaftar sebagai Kontributor. Silakan gunakan akun lain untuk mendaftar sebagai Peserta.',
+      );
+    }
+    if (
+      (lockedRole === Role.peserta_umum || lockedRole === Role.peserta_pelajar) &&
+      dto.roleTarget === 'kontributor'
+    ) {
+      throw new ForbiddenException(
+        'Akun Anda telah terdaftar sebagai Peserta. Silakan gunakan akun lain untuk mendaftar sebagai Kontributor.',
+      );
+    }
 
     if (existing && existing.onboardingStatus === OnboardingStatus.ACTIVE_UNLOCKED) {
       throw new BadRequestException('Akun Anda sudah aktif dan terverifikasi penuh.');
@@ -141,7 +157,7 @@ export class CreatorOnboardingService {
         <p style="text-align: center; font-size: 13px; margin-top: 0;">Nomor: <strong>${agreementNumber}</strong></p>
         <hr style="margin: 20px 0;" />
         <p>Pada hari ini, tanggal <strong>${dateFormatted}</strong>, kedua belah pihak sepakat mengikatkan diri dalam perjanjian berikut:</p>
-        <p><strong>PIHAK PERTAMA:</strong> <strong>PT Gama Serta Terang</strong> (Pengelola Platform Streaming <strong>SINEA.ID</strong>), berkedudukan di JALAN KELAPA SAWIT V/6, PERUM MEGAWON RT. 002 RW. 004, MEGAWON, JATI, KAB. KUDUS, JAWA TENGAH.</p>
+        <p><strong>PIHAK PERTAMA:</strong> <strong>PT. GARAM SERTA TERANG</strong> (Pengelola Platform Streaming <strong>SINEA.ID</strong>), berkedudukan di JALAN KELAPA SAWIT V/6, PERUM MEGAWON RT. 002 RW. 004, MEGAWON, JATI, KAB. KUDUS, JAWA TENGAH.</p>
         <p><strong>PIHAK KEDUA:</strong> <strong>${partyName}</strong> (${profile.user.email}${profile.phone ? ` / ${profile.phone}` : ''}${profile.schoolName ? ` / ${profile.schoolName}` : profile.phName ? ` / ${profile.phName}` : ''}), bertindak sebagai <strong>${roleLabel}</strong>.</p>
         <ol>
           <li>Pihak Kedua menjamin bahwa seluruh dokumen verifikasi (KTP / Surat Keterangan Kepala Sekolah) dan karya film yang diajukan adalah asli serta tidak melanggar hak cipta pihak mana pun.</li>
@@ -152,7 +168,7 @@ export class CreatorOnboardingService {
         <div style="display: flex; justify-content: space-between; margin-top: 40px;">
           <div>
             <p><strong>PIHAK PERTAMA</strong></p>
-            <p style="margin-top: 40px;"><strong>PT Gama Serta Terang</strong><br /><span style="font-size: 12px;">Manajemen Sinea.id</span></p>
+            <p style="margin-top: 40px;"><strong>PT. GARAM SERTA TERANG</strong><br /><span style="font-size: 12px;">Manajemen Sinea.id</span></p>
           </div>
           <div>
             <p><strong>PIHAK KEDUA</strong></p>
@@ -256,7 +272,7 @@ export class CreatorOnboardingService {
     const formattedAmount = `Rp ${amount.toLocaleString('id-ID')}`;
 
     const issuer = {
-      companyName: 'PT Gama Serta Terang',
+      companyName: 'PT. GARAM SERTA TERANG',
       brandName: 'SINEA.ID',
       address:
         'JALAN KELAPA SAWIT V/6, PERUM MEGAWON RT. 002 RW. 004, MEGAWON, JATI, KAB. KUDUS, JAWA TENGAH',
@@ -479,7 +495,7 @@ export class CreatorOnboardingService {
       throw new BadRequestException(`${label} harus berformat JPG, PNG, WebP, atau PDF.`);
     }
     if (file.size > MAX_DOC_BYTES) {
-      throw new BadRequestException(`Ukuran ${label} maksimal 5 MB.`);
+      throw new BadRequestException(`Ukuran ${label} maksimal 1 MB.`);
     }
   }
 }

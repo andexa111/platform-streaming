@@ -74,14 +74,14 @@ const INITIAL_TRANSACTIONS: PortalTransaction[] = [
 ];
 
 function loadTransactions(): PortalTransaction[] {
-  if (typeof window === "undefined") return INITIAL_TRANSACTIONS;
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_TRANSACTIONS;
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as PortalTransaction[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_TRANSACTIONS;
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return INITIAL_TRANSACTIONS;
+    return [];
   }
 }
 

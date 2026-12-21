@@ -89,14 +89,19 @@ export class AuthController {
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
   async googleAuthRedirect(@Request() req: any, @Res() res: express.Response) {
-    const loginResult = await this.authService.validateOAuthLogin(req.user);
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     const rawState = typeof req.query?.state === 'string' ? req.query.state : '';
-    const portalParam =
-      rawState === 'kontributor' || rawState === 'peserta' ? `&portal=${rawState}` : '';
+    const portal = rawState === 'kontributor' || rawState === 'peserta' ? rawState : undefined;
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
-    // User approved, redirect dengan token
-    return res.redirect(`${frontendUrl}/auth/callback?token=${loginResult.access_token}${portalParam}`);
+    try {
+      const loginResult = await this.authService.validateOAuthLogin(req.user, portal);
+      const portalParam = portal ? `&portal=${portal}` : '';
+      return res.redirect(`${frontendUrl}/auth/callback?token=${loginResult.access_token}${portalParam}`);
+    } catch (err: any) {
+      const msg = encodeURIComponent(err?.message || 'Login Google gagal.');
+      const portalParam = portal ? `&portal=${portal}` : '';
+      return res.redirect(`${frontendUrl}/auth/callback?error=${msg}${portalParam}`);
+    }
   }
 
 

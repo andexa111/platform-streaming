@@ -14,13 +14,21 @@ function CallbackContent() {
   const token = searchParams.get("token");
   const status = searchParams.get("status");
   const portal = searchParams.get("portal");
+  const errorParam = searchParams.get("error");
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
 
   const [state, setState] = useState<"loading" | "pending" | "success" | "error">("loading");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   useEffect(() => {
+    if (errorParam) {
+      setErrorMessage(errorParam);
+      setState("error");
+      return;
+    }
+
     if (isAuthenticated && !token) {
       window.location.replace("/home");
       return;
@@ -135,13 +143,14 @@ function CallbackContent() {
         }
 
         window.location.replace("/home");
-      } catch {
+      } catch (err: any) {
+        setErrorMessage(err?.response?.data?.message || null);
         setState("error");
       }
     };
 
     authenticate();
-  }, [token, status, portal, isAuthenticated, setAuth]);
+  }, [token, status, portal, errorParam, isAuthenticated, setAuth]);
 
   if (isAuthenticated && !token) return null;
 
@@ -171,12 +180,14 @@ function CallbackContent() {
             <Icon name="x" className="w-10 h-10 text-red-500" />
           </div>
           <h2 className="text-2xl font-bold text-foreground">Login Gagal</h2>
-          <p className="text-sm text-muted-foreground">Token tidak valid atau terjadi kesalahan.</p>
+          <p className="text-sm text-muted-foreground">
+            {errorMessage || "Token tidak valid atau terjadi kesalahan."}
+          </p>
           <Button
             className="mt-4 h-12 px-8 rounded-xl bg-brand text-white font-bold"
-            onClick={() => router.push("/login")}
+            onClick={() => router.push(portal ? "/deskripsi" : "/login")}
           >
-            Coba Login Lagi
+            {portal ? "Kembali ke Pilihan Jalur" : "Coba Login Lagi"}
           </Button>
         </>
       )}
