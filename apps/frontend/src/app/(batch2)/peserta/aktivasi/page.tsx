@@ -622,12 +622,6 @@ export default function PesertaAktivasiPage() {
               <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-foreground">{jalur === 'umum' ? 'Foto KTP' : 'Surat Keterangan Sekolah'}</span>
-                  {jalur === 'pelajar' && (
-                    <button type="button" onClick={() => alert('Template Surat Keterangan Sekolah akan diunduh dari backend.')} className="inline-flex items-center gap-1 text-xs font-semibold text-peserta hover:underline">
-                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Unduh Template</span>
-                    </button>
-                  )}
                 </div>
 
                 <input ref={docInputRef} type="file" accept=".pdf,image/*" onChange={handleDocUpload} className="hidden" />
