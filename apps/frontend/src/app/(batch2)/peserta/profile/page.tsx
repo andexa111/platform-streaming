@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { api } from "@/lib/api";
 import {
   Check,
   Film,
@@ -57,7 +58,39 @@ export default function PesertaProfilePage() {
   }, [user]);
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 1);
-  const usedQuota = user?.usedQuota ?? 1;
+  const [usedQuota, setUsedQuota] = useState(user?.usedQuota ?? 0);
+  const [activatedAt, setActivatedAt] = useState<string>("-");
+
+  React.useEffect(() => {
+    api
+      .get("/creator/profile")
+      .then((res) => {
+        const d = res.data;
+        if (!d) return;
+        if (d.roleTarget === "peserta_pelajar") setJalur("pelajar");
+        if (d.roleTarget === "peserta_umum") setJalur("umum");
+        if (d.totalQuota !== undefined) setTotalQuota(d.totalQuota);
+        if (d.usedQuota !== undefined) setUsedQuota(d.usedQuota);
+        if (d.activatedAt) {
+          setActivatedAt(
+            new Date(d.activatedAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          );
+        }
+        setProfile((prev) => ({
+          ...prev,
+          name: d.fullName || prev.name,
+          whatsapp: d.phone && d.phone !== "-" ? d.phone : prev.whatsapp,
+          schoolName: d.schoolName || prev.schoolName,
+        }));
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   const initials = profile.name
     .split(" ")
@@ -85,38 +118,6 @@ export default function PesertaProfilePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Preview switcher Jalur Pelajar / Umum */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-card/70 border border-border/60 text-xs">
-        <span className="text-muted-foreground font-medium">
-          Preview Jalur Peserta:
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setJalur("pelajar")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-              jalur === "pelajar"
-                ? "bg-peserta text-white"
-                : "bg-muted text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Peserta Pelajar
-          </button>
-          <button
-            type="button"
-            onClick={() => setJalur("umum")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-              jalur === "umum"
-                ? "bg-peserta text-white"
-                : "bg-muted text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Peserta Umum
-          </button>
-        </div>
-      </div>
 
       {/* Top Profile Card */}
       <section
@@ -364,7 +365,7 @@ export default function PesertaProfilePage() {
                 Tanggal Aktivasi
               </p>
               <p className="text-sm font-bold text-foreground mt-1.5 tabular-nums">
-                10 Okt 2026
+                {activatedAt}
               </p>
             </div>
           </div>

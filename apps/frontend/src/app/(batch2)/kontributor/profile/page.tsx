@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { api } from "@/lib/api";
 import {
   Building2,
   Check,
@@ -67,7 +68,37 @@ export default function KontributorProfilePage() {
 
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 2);
-  const usedQuota = user?.usedQuota ?? 1;
+  const [usedQuota, setUsedQuota] = useState(user?.usedQuota ?? 0);
+  const [activatedAt, setActivatedAt] = useState<string>("-");
+
+  React.useEffect(() => {
+    api
+      .get("/creator/profile")
+      .then((res) => {
+        const d = res.data;
+        if (!d) return;
+        if (d.totalQuota !== undefined) setTotalQuota(d.totalQuota);
+        if (d.usedQuota !== undefined) setUsedQuota(d.usedQuota);
+        if (d.activatedAt) {
+          setActivatedAt(
+            new Date(d.activatedAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          );
+        }
+        setProfile((prev) => ({
+          ...prev,
+          name: d.fullName || prev.name,
+          whatsapp: d.phone && d.phone !== "-" ? d.phone : prev.whatsapp,
+          productionHouseName: d.phName || prev.productionHouseName,
+        }));
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   const initials = profile.name
     .split(" ")
@@ -414,7 +445,7 @@ export default function KontributorProfilePage() {
                 Tanggal Aktivasi
               </p>
               <p className="text-sm font-bold text-foreground mt-1.5 tabular-nums">
-                10 Okt 2026
+                {activatedAt}
               </p>
             </div>
           </div>

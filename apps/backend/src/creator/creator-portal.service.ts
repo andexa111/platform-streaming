@@ -64,6 +64,7 @@ export class CreatorPortalService {
       totalQuota,
       usedQuota,
       remainingQuota: Math.max(0, totalQuota - usedQuota),
+      activatedAt: profile.finalApprovedAt || profile.verifiedDocsAt || profile.createdAt,
     };
   }
 
