@@ -63,11 +63,10 @@ function LegalTable({ data, caption }: { data: TableData; caption?: string }) {
               {row.map((cell, cIdx) => (
                 <td
                   key={cIdx}
-                  className={`px-4 py-3 align-top text-muted-foreground leading-relaxed ${
-                    cIdx === 0
+                  className={`px-4 py-3 align-top text-muted-foreground leading-relaxed ${cIdx === 0
                       ? "font-semibold text-foreground whitespace-nowrap"
                       : ""
-                  }`}
+                    }`}
                 >
                   {cell}
                 </td>
@@ -175,11 +174,8 @@ export function LegalDocumentView({
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white mb-4">
             {title}
           </h1>
-          <p className="text-sm sm:text-base text-slate-200/90 max-w-2xl leading-relaxed mb-3">
+          <p className="text-sm sm:text-base text-slate-200/90 max-w-2xl leading-relaxed">
             {subtitle}
-          </p>
-          <p className="text-xs sm:text-sm text-sky-200/80 font-medium">
-            Tanggal Efektif: {SINEA_COMPANY.lastUpdated}
           </p>
         </div>
 
@@ -213,11 +209,10 @@ export function LegalDocumentView({
                   key={item.id}
                   type="button"
                   onClick={() => handleJump(item.id)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
-                    isActive
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${isActive
                       ? "bg-[#024D94] text-white border-[#024D94]"
                       : "bg-card text-muted-foreground border-border hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </button>
@@ -241,11 +236,10 @@ export function LegalDocumentView({
                       <button
                         type="button"
                         onClick={() => handleJump(item.id)}
-                        className={`w-full text-left pl-4 pr-2 py-1.5 text-xs uppercase tracking-wide transition-colors border-l-2 -ml-px ${
-                          isActive
+                        className={`w-full text-left pl-4 pr-2 py-1.5 text-xs uppercase tracking-wide transition-colors border-l-2 -ml-px ${isActive
                             ? "border-[#0284c7] text-[#0284c7] dark:text-sky-400 dark:border-sky-400 font-bold"
                             : "border-transparent text-muted-foreground hover:text-foreground hover:border-border font-medium"
-                        }`}
+                          }`}
                       >
                         {item.label}
                       </button>
