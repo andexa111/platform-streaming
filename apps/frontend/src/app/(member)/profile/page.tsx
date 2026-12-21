@@ -1,19 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/Input";
 import { useAuthStore } from "@/lib/auth-store";
 
 export default function ProfilePage() {
-  const { user: authUser } = useAuthStore();
-  
-  // Gunakan data dummy jika user belum login (untuk keperluan preview UI)
-  const user = authUser || {
-    name: "Pengguna Demo",
-    email: "pengguna.demo@example.com",
-    avatar_url: null,
-  };
+  const router = useRouter();
+  const { user: authUser, isLoading } = useAuthStore();
+  const [name, setName] = useState("");
+
+  useEffect(() => {
+    if (authUser?.name) {
+      setName(authUser.name);
+    }
+  }, [authUser?.name]);
+
+  useEffect(() => {
+    if (!isLoading && !authUser) {
+      router.replace("/login");
+    }
+  }, [isLoading, authUser, router]);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -46,6 +54,16 @@ export default function ProfilePage() {
     setNewPassword("");
     setConfirmPassword("");
   };
+
+  if (isLoading || !authUser) {
+    return (
+      <div className="container mx-auto py-24 px-6 max-w-4xl flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const user = authUser;
 
   return (
     <div className="container mx-auto py-24 px-6 max-w-4xl">
@@ -89,14 +107,15 @@ export default function ProfilePage() {
           <div className="space-y-3">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1">Nama Lengkap</label>
             <Input 
-              defaultValue={user.name} 
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               className="h-14 bg-background dark:bg-neutral-950/50 border-border rounded-2xl text-foreground focus:border-brand/50 focus:ring-1 focus:ring-brand/20 transition-all px-6"
             />
           </div>
           <div className="space-y-3">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em] ml-1">Alamat Email</label>
             <Input 
-              defaultValue={user.email} 
+              value={user.email} 
               disabled 
               className="h-14 bg-muted/50 border-border rounded-2xl text-muted-foreground cursor-not-allowed px-6" 
             />
