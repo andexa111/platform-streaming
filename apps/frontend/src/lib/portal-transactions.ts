@@ -19,59 +19,7 @@ export interface PortalTransaction {
 
 const STORAGE_KEY = "sinea_portal_transactions_v1";
 
-const INITIAL_TRANSACTIONS: PortalTransaction[] = [
-  {
-    id: "tx-peserta-1",
-    invoiceNo: "INV-SINEA-2026-091",
-    portal: "peserta",
-    type: "aktivasi",
-    title: "Aktivasi Akun - Peserta Pelajar",
-    quotaAdded: 1,
-    amount: 100000,
-    status: "paid",
-    paymentMethod: "QRIS (Payment Gateway)",
-    createdAt: "10 Okt 2026, 14:15 WIB",
-    paidAt: "10 Okt 2026, 14:17 WIB",
-  },
-  {
-    id: "tx-peserta-2",
-    invoiceNo: "INV-KUOTA-2026-104",
-    portal: "peserta",
-    type: "tambah_kuota",
-    title: "Tambah Kuota (+1 Film)",
-    quotaAdded: 1,
-    amount: 100000,
-    status: "pending",
-    paymentMethod: "BCA Virtual Account",
-    createdAt: "12 Okt 2026, 09:40 WIB",
-  },
-  {
-    id: "tx-kontributor-1",
-    invoiceNo: "INV-SINEA-2026-084",
-    portal: "kontributor",
-    type: "aktivasi",
-    title: "Aktivasi Akun - Kontributor",
-    quotaAdded: 2,
-    amount: 300000,
-    status: "paid",
-    paymentMethod: "Mandiri Virtual Account",
-    createdAt: "10 Okt 2026, 11:05 WIB",
-    paidAt: "10 Okt 2026, 11:08 WIB",
-  },
-  {
-    id: "tx-kontributor-2",
-    invoiceNo: "INV-KUOTA-2026-208",
-    portal: "kontributor",
-    type: "tambah_kuota",
-    title: "Tambah Kuota (+1 Film)",
-    quotaAdded: 1,
-    amount: 100000,
-    status: "paid",
-    paymentMethod: "GoPay (E-Wallet)",
-    createdAt: "14 Okt 2026, 16:22 WIB",
-    paidAt: "14 Okt 2026, 16:23 WIB",
-  },
-];
+const INITIAL_TRANSACTIONS: PortalTransaction[] = [];
 
 function loadTransactions(): PortalTransaction[] {
   if (typeof window === "undefined") return [];

@@ -21,37 +21,6 @@ interface SubmissionRow {
   actionLabel: string;
 }
 
-const MOCK_SUBMISSIONS: SubmissionRow[] = [
-  {
-    id: 'sub-1',
-    title: 'Layar di Ujung Senja',
-    date: '14 Okt 2026',
-    status: 'Diterima',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-2',
-    title: 'Langkah Kecil di Pelabuhan',
-    date: '09 Okt 2026',
-    status: 'Submitted',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-3',
-    title: 'Senandung Kota Tua',
-    date: '02 Okt 2026',
-    status: 'Diterima',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-4',
-    title: 'Kabut Pagi di Lereng Merapi',
-    date: '25 Sep 2026',
-    status: 'Revisi',
-    actionLabel: 'Perbaiki',
-  },
-];
-
 const STATUS_BADGE_MAP: Record<SubmissionRowStatus, { dot: string; pill: string }> = {
   Diterima: {
     dot: 'bg-[#00A572]',
@@ -105,7 +74,7 @@ export default function KontributorDashboardPage() {
 
   const accountStatus: PortalAccountStatus = user?.status ?? previewStatus;
   const totalQuota = (user?.submissionQuota ?? 2) + extraQuota;
-  const usedQuota = user?.usedQuota ?? 1;
+  const usedQuota = user?.usedQuota ?? 0;
 
   const statusCardMeta = {
     unlocked: {

@@ -33,8 +33,8 @@ import { cn } from "@/lib/utils";
 export default function KontributorSubmissionDetailPage() {
   const params = useParams<{ id: string }>();
   const { user } = usePortalAuthStore();
-  const kontributorName = user?.name || "Dimas Pratama";
-  const kontributorWhatsapp = "+62 812-3456-7890";
+  const kontributorName = user?.name || "-";
+  const kontributorWhatsapp = user?.phone || "-";
 
   const submission = useMemo(
     () =>
