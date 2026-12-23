@@ -102,8 +102,9 @@ export function MovieBanner({ movies, autoPlayInterval = 5000, basePath = "/watc
   const currentMovie = movies[currentIndex];
 
   return (
-    <section className="relative w-full h-[60vh] md:h-[80vh] overflow-hidden group bg-background">
-      {/* Background Slides */}
+    <section className="relative w-full pt-20 md:pt-0 md:h-[80vh] overflow-hidden group bg-background">
+      {/* Background Slides: 16:9 utuh di mobile (<md), full-bleed di desktop (>=md) */}
+      <div className="relative w-full aspect-video md:aspect-auto md:absolute md:inset-0">
       {movies.map((movie, index) => (
         <div
           key={movie.id}
@@ -142,13 +143,15 @@ export function MovieBanner({ movies, autoPlayInterval = 5000, basePath = "/watc
           )}
           
           {/* Overlays */}
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent z-10" />
-          <div className="absolute inset-0 bg-gradient-to-r from-background/60 via-transparent to-transparent z-10" />
+          <div className="hidden md:block absolute inset-0 bg-gradient-to-t from-background via-background/40 to-transparent z-10" />
+          <div className="absolute inset-x-0 -bottom-px h-10 md:h-16 bg-gradient-to-t from-background via-background/80 to-transparent z-10 pointer-events-none" />
+          <div className="hidden md:block absolute inset-0 bg-gradient-to-r from-background/60 via-transparent to-transparent z-10" />
         </div>
       ))}
+      </div>
 
       {/* Content Section */}
-      <div className="relative z-20 h-full max-w-7xl mx-auto px-6 flex flex-col justify-end pb-12 md:pb-20">
+      <div className="relative z-20 md:h-full max-w-7xl mx-auto px-4 md:px-6 flex flex-col justify-end pt-4 pb-8 md:pt-0 md:pb-20">
         <div className="max-w-xl space-y-4 md:space-y-6 animate-in fade-in slide-in-from-bottom-8 duration-700">
           <div className="space-y-2">
             {/* Production House Info */}

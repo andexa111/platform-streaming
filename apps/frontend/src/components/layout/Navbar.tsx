@@ -123,12 +123,12 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
       <nav className={cn("fixed top-0 w-full z-50 transition-all duration-500", isScrolled ? "bg-background border-b border-border h-20 shadow-sm" : "bg-transparent h-24")}>
         <div className="max-w-7xl mx-auto px-6 h-full flex items-center justify-between relative">
           {/* Left Section: Mobile Hamburger & Desktop Logo */}
-          <div className="flex items-center flex-1 md:flex-none">
-            <button className="md:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+          <div className="flex items-center flex-1 min-[880px]:flex-none">
+            <button className="min-[880px]:hidden p-2 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
               <Icon name={isMobileMenuOpen ? "x" : "menu"} className="w-6 h-6" />
             </button>
 
-            <Link href={variant === "member" ? "/home" : "/"} className="hidden md:flex items-center gap-2 group">
+            <Link href={variant === "member" ? "/home" : "/"} className="hidden min-[880px]:flex items-center gap-2 group">
               <img
                 src="/SINEA - Logo Horisontal.webp?v=3"
                 alt="SINEA"
@@ -140,7 +140,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
           {/* Center Section: Desktop Menu & Mobile Logo */}
           <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center">
             {/* Mobile Logo */}
-            <Link href={variant === "member" ? "/home" : "/"} className="md:hidden flex items-center gap-2">
+            <Link href={variant === "member" ? "/home" : "/"} className="min-[880px]:hidden flex items-center gap-2">
               <img
                 src="/SINEA - Logo Horisontal.webp?v=3"
                 alt="SINEA"
@@ -149,7 +149,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
             </Link>
 
             {/* Desktop Menu */}
-            <div className="hidden md:flex items-center gap-6 text-sm font-medium">
+            <div className="hidden min-[880px]:flex items-center gap-6 text-sm font-medium">
               {links.map((link) => {
                 const isActive = pathname === link.href;
                 return (
@@ -169,7 +169,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
                 <div className="flex">
                   <ThemeToggle />
                 </div>
-                <div className="hidden md:flex items-center gap-4 border-l border-border pl-4">
+                <div className="hidden min-[880px]:flex items-center gap-4 border-l border-border pl-4">
                   <Link href="/login" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
                     Masuk
                   </Link>
@@ -332,7 +332,7 @@ function Navbar({ variant: initialVariant = "public" }: NavbarProps) {
 
         {/* Mobile Menu Dropdown */}
         {isMobileMenuOpen && (
-          <div className="md:hidden bg-brand border-b border-white/10 py-3 px-2 flex flex-col gap-1 absolute top-20 left-0 w-full shadow-2xl z-40 animate-in slide-in-from-top-2 duration-300">
+          <div className="min-[880px]:hidden bg-brand border-b border-white/10 py-3 px-2 flex flex-col gap-1 absolute top-20 left-0 w-full shadow-2xl z-40 animate-in slide-in-from-top-2 duration-300">
             {links.map((link) => {
               const isActive = pathname === link.href;
               const iconName = link.name === "Home" || link.name === "Beranda" ? "compass" : link.name === "Movies & Shows" || link.name === "Film & Tayangan" ? "film" : link.name === "My List" ? "star" : "play";
