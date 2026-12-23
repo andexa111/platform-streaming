@@ -41,9 +41,7 @@ const STATUS_META: Record<
 };
 
 export default function AdminVerifikasiFilmPage() {
-  const [items, setItems] = useState<KontributorFilmReviewItem[]>(
-    INITIAL_KONTRIBUTOR_FILMS
-  );
+  const [items, setItems] = useState<KontributorFilmReviewItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | AdminFilmReviewStatus
@@ -93,10 +91,10 @@ export default function AdminVerifikasiFilmPage() {
           setItems(mapped);
           return;
         }
-        setItems(loadKontributorFilms());
+        setItems([]);
       })
       .catch(() => {
-        setItems(loadKontributorFilms());
+        setItems([]);
       });
   }, []);
 

@@ -44,9 +44,7 @@ const STATUS_META: Record<
 };
 
 export default function AdminVerifikasiKontributorPage() {
-  const [items, setItems] = useState<KontributorRegistrationItem[]>(
-    INITIAL_KONTRIBUTOR_REGISTRATIONS
-  );
+  const [items, setItems] = useState<KontributorRegistrationItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | KontributorVerifyStatus>("all");
   const [page, setPage] = useState(1);
@@ -95,14 +93,10 @@ export default function AdminVerifikasiKontributorPage() {
               rejectionNote: r.rejectionReason || undefined,
             };
           });
-        if (kontributorRows.length > 0) {
-          setItems(kontributorRows);
-          return;
-        }
-        setItems(loadKontributorRegistrations());
+        setItems(kontributorRows);
       })
       .catch(() => {
-        setItems(loadKontributorRegistrations());
+        setItems([]);
       });
   }, []);
 

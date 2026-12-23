@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
 import { Icon } from "@/components/ui/Icon";
+import { ShareFilmButton } from "@/components/video/ShareFilmButton";
 import { VideoCard } from "@/components/video/VideoCard";
 import { cn } from "@/lib/utils";
 import { Video } from "@/types/video";
@@ -540,6 +541,7 @@ export default function MovieDetailPage() {
                   Trailer
                 </button>
               )}
+              <ShareFilmButton movieId={movie.id} title={mappedMovie.title} />
             </div>
           )}
         </div>

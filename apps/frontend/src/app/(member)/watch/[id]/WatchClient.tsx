@@ -11,6 +11,7 @@ import { useCoinStore } from "@/lib/coin-store";
 import { api, getMediaUrl } from "@/lib/api";
 import { Video } from "@/types/video";
 import { Player } from "@/components/video/Player";
+import { ShareFilmButton } from "@/components/video/ShareFilmButton";
 
 export default function WatchClient({ movieId }: { movieId: number }) {
   const router = useRouter();
@@ -438,14 +439,17 @@ export default function WatchClient({ movieId }: { movieId: number }) {
 
           {/* Movie Info */}
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-4">
-              <h1 className="text-4xl md:text-5xl font-black tracking-tight">{movie.title}</h1>
-              {accessInfo.has_access && (
-                <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold text-xs flex items-center gap-1.5">
-                  <span>✅</span>
-                  <span>Akses Aktif (30 Hari)</span>
-                </span>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <h1 className="text-4xl md:text-5xl font-black tracking-tight">{movie.title}</h1>
+                {accessInfo.has_access && (
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 font-bold text-xs flex items-center gap-1.5">
+                    <span>✅</span>
+                    <span>Akses Aktif (30 Hari)</span>
+                  </span>
+                )}
+              </div>
+              <ShareFilmButton movieId={movie.id} title={movie.title} compact />
             </div>
 
             <div className="flex flex-wrap items-center gap-6 text-muted-foreground">
