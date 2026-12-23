@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
@@ -14,6 +14,8 @@ const CUSTOM_GENRES_KEY = "sinea_kontributor_custom_genres_v1";
 const KONTRIBUTOR_PH_STORAGE_KEY = "sinea_kontributor_ph_v1";
 
 const DEFAULT_GENRE_NAMES: string[] = Array.from(new Set([...SINEA_GENRES.map((g) => g.title), "Fiksi", "Comedy", "Romance", "Thriller", "Animation"]));
+// Genre tetap untuk Peserta sesuai ketentuan ToR Festival
+const PESERTA_FIXED_GENRES: string[] = ["Fiksi"];
 
 interface CrewMemberRow {
   id: string;
@@ -41,10 +43,13 @@ interface FilmFormState {
   productionHouse: string;
   productionHouseLogoUrl: string;
   actors: ActorRow[];
+  others: ActorRow[];
   driveUrl: string;
   posterFileName: string;
   posterPreviewUrl: string;
   checks: [boolean, boolean, boolean, boolean];
+  originalityDocName: string;
+  originalityDocUrl: string;
   agreementAccepted: boolean;
 }
 
@@ -78,10 +83,13 @@ function createDefaultForm(): FilmFormState {
     productionHouse: "",
     productionHouseLogoUrl: "",
     actors: [{ id: "actor-1", name: "", role: "", photo_url: "" }],
+    others: [{ id: "other-1", name: "", role: "", photo_url: "" }],
     driveUrl: "",
     posterFileName: "",
     posterPreviewUrl: "",
     checks: [false, false, false, false],
+    originalityDocName: "",
+    originalityDocUrl: "",
     agreementAccepted: false,
   };
 }
@@ -110,7 +118,10 @@ export function FilmFormWizard({
   const phStorageKey = isKontributor ? KONTRIBUTOR_PH_STORAGE_KEY : "sinea_peserta_ph_v1";
   const profilePath = isKontributor ? "/kontributor/profile" : "/peserta/profile";
   const [step, setStep] = useState<number>(1);
-  const [form, setForm] = useState<FilmFormState>(createDefaultForm);
+  const [form, setForm] = useState<FilmFormState>(() => ({
+    ...createDefaultForm(),
+    genres: variant === "peserta" ? [...PESERTA_FIXED_GENRES] : [],
+  }));
   const [availableGenres, setAvailableGenres] = useState<string[]>(DEFAULT_GENRE_NAMES);
   const [genreQuery, setGenreQuery] = useState("");
   const [genreDropdownOpen, setGenreDropdownOpen] = useState(false);
@@ -119,8 +130,10 @@ export function FilmFormWizard({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [uploadingOriginalityDoc, setUploadingOriginalityDoc] = useState(false);
 
   const posterInputRef = useRef<HTMLInputElement | null>(null);
+  const originalityDocInputRef = useRef<HTMLInputElement | null>(null);
   const genreBoxRef = useRef<HTMLDivElement | null>(null);
   const genreInputRef = useRef<HTMLInputElement | null>(null);
   const topAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -218,10 +231,20 @@ export function FilmFormWizard({
             }))
           : [{ id: "actor-1", name: "", role: "", photo_url: "" }];
 
+      const targetOthers: ActorRow[] =
+        target.others && target.others.length > 0
+          ? target.others.map((o, idx) => ({
+              id: `other-${idx + 1}`,
+              name: o.name || "",
+              role: o.role || "",
+              photo_url: o.photo_url || "",
+            }))
+          : [{ id: "other-1", name: "", role: "", photo_url: "" }];
+
       setForm((prev) => ({
         ...prev,
         title: target.title || "",
-        genres: targetGenres,
+        genres: !isKontributor ? [...PESERTA_FIXED_GENRES] : targetGenres,
         synopsis: target.synopsis || "Sinopsis film pendek fiksi karya kontributor SINEA.",
         durationMinutes: String(target.durationMinutes || 15),
         year: String(target.year || 2025),
@@ -230,9 +253,12 @@ export function FilmFormWizard({
         directors: targetDirectors,
         producers: targetProducers,
         actors: targetActors,
+        others: targetOthers,
         productionHouse: target.productionHouse || prev.productionHouse || "",
         productionHouseLogoUrl: target.productionHouseLogoUrl || prev.productionHouseLogoUrl || "",
         driveUrl: target.driveUrl || "",
+        originalityDocUrl: target.originalityDocUrl || "",
+        originalityDocName: target.originalityDocName || (target.originalityDocUrl ? "Surat_Originalitas.pdf" : ""),
       }));
     } catch {
       // Ignore storage errors
@@ -287,9 +313,9 @@ export function FilmFormWizard({
 
   const completeness = useMemo(() => {
     let score = 0;
-    const total = 10;
+    const total = 11;
     if (form.title.trim()) score += 1;
-    if (form.genres.length > 0) score += 1;
+    if (!isKontributor || form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
     if (durationMinutesNum >= 10 && durationMinutesNum <= 30) score += 1;
     const hasDirector = form.directors.some((d) => d.name.trim());
@@ -298,6 +324,7 @@ export function FilmFormWizard({
     if (form.actors.some((a) => a.name.trim())) score += 1;
     if (isValidDriveUrl(form.driveUrl)) score += 1;
     if (form.posterFileName) score += 1;
+    if (form.originalityDocName || form.originalityDocUrl) score += 1;
     if (form.checks.every(Boolean) && form.agreementAccepted) score += 1;
     return Math.round((score / total) * 100);
   }, [form, durationMinutesNum]);
@@ -381,6 +408,48 @@ export function FilmFormWizard({
     }
   };
 
+  const handleOriginalityDocChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setValidationError("Surat Originalitas harus berformat PDF (.pdf).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setValidationError("Ukuran file Surat Originalitas maksimal 10 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setValidationError(null);
+    const objectUrl = URL.createObjectURL(file);
+    setForm((prev) => ({
+      ...prev,
+      originalityDocName: file.name,
+      originalityDocUrl: objectUrl,
+    }));
+
+    setUploadingOriginalityDoc(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api.post("/creator/upload-originality-doc", fd);
+      if (res.data?.originalityDocUrl) {
+        setForm((prev) => ({
+          ...prev,
+          originalityDocUrl: res.data.originalityDocUrl,
+        }));
+      }
+    } catch {
+      // Keep local objectUrl preview if unauthenticated or offline
+    } finally {
+      setUploadingOriginalityDoc(false);
+    }
+  };
+
   const handleCrewPhotoUpload = async (file: File, onDone: (url: string) => void) => {
     try {
       const fd = new FormData();
@@ -423,11 +492,37 @@ export function FilmFormWizard({
     }));
   };
 
+  const addOtherRow = () => {
+    setForm((prev) => ({
+      ...prev,
+      others: [...prev.others, { id: `other-${Date.now()}`, name: "", role: "", photo_url: "" }],
+    }));
+  };
+
+  const removeOtherRow = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      others: prev.others.length > 1 ? prev.others.filter((o) => o.id !== id) : prev.others,
+    }));
+  };
+
+  const updateOtherRow = (id: string, field: "name" | "role" | "photo_url", value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      others: prev.others.map((o) => (o.id === id ? { ...o, [field]: value } : o)),
+    }));
+  };
+
   const saveFilmToStorage = async (asDraft: boolean) => {
-    const selectedGenres = form.genres.length > 0 ? form.genres : ["Drama"];
+    const selectedGenres = !isKontributor
+      ? [...PESERTA_FIXED_GENRES]
+      : form.genres.length > 0
+        ? form.genres
+        : ["Drama"];
     const cleanDirectors = form.directors.filter((d) => d.name.trim() !== "").map(({ name, photo_url }) => ({ name: name.trim(), photo_url }));
     const cleanProducers = form.producers.filter((p) => p.name.trim() !== "").map(({ name, photo_url }) => ({ name: name.trim(), photo_url }));
     const cleanActors = form.actors.filter((a) => a.name.trim() !== "").map(({ name, role, photo_url }) => ({ name: name.trim(), role: role.trim(), photo_url }));
+    const cleanOthers = form.others.filter((o) => o.name.trim() !== "").map(({ name, role, photo_url }) => ({ name: name.trim(), role: role.trim(), photo_url }));
 
     const finalStatus: MyFilmItem["status"] = mode === "submit" && !asDraft ? "Sudah Disubmit" : asDraft ? "Draft" : completeness >= 90 ? "Lengkap" : "Draft";
 
@@ -446,6 +541,7 @@ export function FilmFormWizard({
       directors: cleanDirectors,
       producers: cleanProducers,
       actors: cleanActors,
+      others: cleanOthers,
       productionHouse: form.productionHouse.trim() || undefined,
       productionHouseLogoUrl: form.productionHouseLogoUrl || undefined,
       driveUrl: form.driveUrl.trim() || undefined,
@@ -453,6 +549,11 @@ export function FilmFormWizard({
         form.posterPreviewUrl && form.posterPreviewUrl.startsWith("http")
           ? form.posterPreviewUrl
           : undefined,
+      originalityDocUrl:
+        form.originalityDocUrl && form.originalityDocUrl.startsWith("http")
+          ? form.originalityDocUrl
+          : undefined,
+      originalityDocName: form.originalityDocName || undefined,
       updatedAt: "Baru saja",
     };
 
@@ -477,6 +578,7 @@ export function FilmFormWizard({
           releaseYear: newItem.year,
           gdriveUrl: newItem.driveUrl,
           posterUrl: newItem.posterUrl,
+          originalityDocUrl: newItem.originalityDocUrl,
         };
         if (isNumericId) {
           await api.patch(`/creator/my-films/${newItem.id}`, payload);
@@ -514,7 +616,7 @@ export function FilmFormWizard({
         setValidationError("Judul film wajib diisi terlebih dahulu.");
         return;
       }
-      if (form.genres.length === 0) {
+      if (isKontributor && form.genres.length === 0) {
         setValidationError("Pilih atau buat minimal 1 tag genre film.");
         return;
       }
@@ -541,8 +643,16 @@ export function FilmFormWizard({
       setStep((s) => s + 1);
       scrollToTop();
     } else {
-      if (!form.checks.every(Boolean) || !form.agreementAccepted) {
-        setValidationError("Harap centang seluruh pernyataan hak cipta dan setujui Form Agreement Kontributor Sinea.");
+      if (!form.checks.every(Boolean)) {
+        setValidationError("Harap centang seluruh pernyataan hak cipta terlebih dahulu.");
+        return;
+      }
+      if (!form.originalityDocName && !form.originalityDocUrl) {
+        setValidationError("Harap unggah Surat Originalitas dalam format PDF.");
+        return;
+      }
+      if (!form.agreementAccepted) {
+        setValidationError(`Harap setujui ${agreementTitle} terlebih dahulu.`);
         return;
       }
       saveFilmToStorage(false);
@@ -623,116 +733,147 @@ export function FilmFormWizard({
               />
             </div>
 
-            {/* Genre Film (Searchable Tag Input Combobox) */}
-            <div className="flex flex-col gap-1.5" ref={genreBoxRef}>
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="film-genre-input" className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Tag className="w-4 h-4 text-brand" />
-                  Genre Film <span className="text-rose-500">*</span>
-                </label>
-                <span className="text-xs text-muted-foreground">{form.genres.length} genre dipilih</span>
-              </div>
-
-              <div className="relative">
-                <div
-                  onClick={() => {
-                    setGenreDropdownOpen(true);
-                    genreInputRef.current?.focus();
-                  }}
-                  className={`min-h-[44px] w-full px-3 py-1.5 rounded-xl border bg-background flex flex-wrap items-center gap-1.5 cursor-text transition-colors ${
-                    genreDropdownOpen ? "border-brand ring-2 ring-brand/25" : "border-border hover:border-muted-foreground/50"
-                  }`}
-                >
-                  {form.genres.map((g) => (
-                    <span key={g} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand text-white text-xs font-semibold">
-                      {g}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeGenreTag(g);
-                        }}
-                        className="hover:bg-white/20 rounded p-0.5 transition-colors"
-                        aria-label={`Hapus genre ${g}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-
-                  <input
-                    id="film-genre-input"
-                    ref={genreInputRef}
-                    type="text"
-                    value={genreQuery}
-                    onFocus={() => setGenreDropdownOpen(true)}
-                    onChange={(e) => {
-                      setGenreQuery(e.target.value);
-                      setGenreDropdownOpen(true);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        if (trimmedGenreQuery) {
-                          if (filteredGenreOptions.length > 0 && !hasExactGenreMatch) {
-                            selectOrCreateGenre(trimmedGenreQuery);
-                          } else if (filteredGenreOptions.length > 0) {
-                            selectOrCreateGenre(filteredGenreOptions[0]);
-                          } else {
-                            selectOrCreateGenre(trimmedGenreQuery);
-                          }
-                        }
-                      } else if (e.key === "Backspace" && !genreQuery && form.genres.length > 0) {
-                        removeGenreTag(form.genres[form.genres.length - 1]);
-                      } else if (e.key === "Escape") {
-                        setGenreDropdownOpen(false);
-                      }
-                    }}
-                    placeholder={form.genres.length === 0 ? "Ketik untuk mencari atau membuat genre baru..." : "Tambah genre..."}
-                    className="flex-1 min-w-[160px] py-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-                  />
+            {/* Genre Film */}
+            {isKontributor ? (
+              <div className="flex flex-col gap-1.5" ref={genreBoxRef}>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="film-genre-input" className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                    <Tag className="w-4 h-4 text-brand" />
+                    Genre Film <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-xs text-muted-foreground">{form.genres.length} genre dipilih</span>
                 </div>
 
-                {genreDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-card border border-border rounded-xl shadow-lg max-h-56 overflow-y-auto py-1.5">
-                    {filteredGenreOptions.map((genreName) => (
-                      <button
-                        key={genreName}
-                        type="button"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          selectOrCreateGenre(genreName);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-sm text-foreground hover:bg-muted/70 flex items-center justify-between transition-colors"
-                      >
-                        <span>{genreName}</span>
-                        <span className="text-[11px] font-medium text-muted-foreground">Pilih genre</span>
-                      </button>
+                <div className="relative">
+                  <div
+                    onClick={() => {
+                      setGenreDropdownOpen(true);
+                      genreInputRef.current?.focus();
+                    }}
+                    className={`min-h-[44px] w-full px-3 py-1.5 rounded-xl border bg-background flex flex-wrap items-center gap-1.5 cursor-text transition-colors ${
+                      genreDropdownOpen ? "border-brand ring-2 ring-brand/25" : "border-border hover:border-muted-foreground/50"
+                    }`}
+                  >
+                    {form.genres.map((g) => (
+                      <span key={g} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand text-white text-xs font-semibold">
+                        {g}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeGenreTag(g);
+                          }}
+                          className="hover:bg-white/20 rounded p-0.5 transition-colors"
+                          aria-label={`Hapus genre ${g}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
                     ))}
 
-                    {trimmedGenreQuery && !hasExactGenreMatch && (
-                      <button
-                        type="button"
-                        onMouseDown={(e) => {
+                    <input
+                      id="film-genre-input"
+                      ref={genreInputRef}
+                      type="text"
+                      value={genreQuery}
+                      onFocus={() => setGenreDropdownOpen(true)}
+                      onChange={(e) => {
+                        setGenreQuery(e.target.value);
+                        setGenreDropdownOpen(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
                           e.preventDefault();
-                          selectOrCreateGenre(trimmedGenreQuery);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-sm font-semibold text-brand hover:bg-sky-50/80 dark:hover:bg-sky-950/40 flex items-center gap-2 transition-colors border-t border-border/60"
-                      >
-                        <Plus className="w-4 h-4 shrink-0" />
-                        <span>Buat genre baru &ldquo;{trimmedGenreQuery}&rdquo;</span>
-                      </button>
-                    )}
-
-                    {filteredGenreOptions.length === 0 && (!trimmedGenreQuery || hasExactGenreMatch) && (
-                      <div className="px-3.5 py-2.5 text-xs text-muted-foreground">{trimmedGenreQuery ? "Genre tersebut sudah dipilih." : "Semua genre yang tersedia sudah dipilih. Ketik untuk membuat genre baru."}</div>
-                    )}
+                          if (trimmedGenreQuery) {
+                            if (filteredGenreOptions.length > 0 && !hasExactGenreMatch) {
+                              selectOrCreateGenre(trimmedGenreQuery);
+                            } else if (filteredGenreOptions.length > 0) {
+                              selectOrCreateGenre(filteredGenreOptions[0]);
+                            } else {
+                              selectOrCreateGenre(trimmedGenreQuery);
+                            }
+                          }
+                        } else if (e.key === "Backspace" && !genreQuery && form.genres.length > 0) {
+                          removeGenreTag(form.genres[form.genres.length - 1]);
+                        } else if (e.key === "Escape") {
+                          setGenreDropdownOpen(false);
+                        }
+                      }}
+                      placeholder={form.genres.length === 0 ? "Ketik untuk mencari atau membuat genre baru..." : "Tambah genre..."}
+                      className="flex-1 min-w-[160px] py-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+                    />
                   </div>
-                )}
-              </div>
 
-              <p className="text-xs text-muted-foreground">Ketik nama genre untuk mencari dari daftar SINEA, atau tekan Enter untuk membuat genre baru.</p>
-            </div>
+                  {genreDropdownOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-card border border-border rounded-xl shadow-lg max-h-56 overflow-y-auto py-1.5">
+                      {filteredGenreOptions.map((genreName) => (
+                        <button
+                          key={genreName}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectOrCreateGenre(genreName);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-sm text-foreground hover:bg-muted/70 flex items-center justify-between transition-colors"
+                        >
+                          <span>{genreName}</span>
+                          <span className="text-[11px] font-medium text-muted-foreground">Pilih genre</span>
+                        </button>
+                      ))}
+
+                      {trimmedGenreQuery && !hasExactGenreMatch && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectOrCreateGenre(trimmedGenreQuery);
+                          }}
+                          className="w-full px-3.5 py-2 text-left text-sm font-semibold text-brand hover:bg-sky-50/80 dark:hover:bg-sky-950/40 flex items-center gap-2 transition-colors border-t border-border/60"
+                        >
+                          <Plus className="w-4 h-4 shrink-0" />
+                          <span>Buat genre baru &ldquo;{trimmedGenreQuery}&rdquo;</span>
+                        </button>
+                      )}
+
+                      {filteredGenreOptions.length === 0 && (!trimmedGenreQuery || hasExactGenreMatch) && (
+                        <div className="px-3.5 py-2.5 text-xs text-muted-foreground">{trimmedGenreQuery ? "Genre tersebut sudah dipilih." : "Semua genre yang tersedia sudah dipilih. Ketik untuk membuat genre baru."}</div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-xs text-muted-foreground">Ketik nama genre untuk mencari dari daftar SINEA, atau tekan Enter untuk membuat genre baru.</p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                    <Tag className="w-4 h-4 text-brand" />
+                    Genre Film
+                  </label>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                    <Lock className="w-3.5 h-3.5" />
+                    Ditetapkan oleh ToR
+                  </span>
+                </div>
+
+                <div className="min-h-[44px] w-full px-3.5 py-2 rounded-xl border border-border bg-muted/40 flex flex-wrap items-center gap-2 select-none cursor-not-allowed">
+                  {PESERTA_FIXED_GENRES.map((g) => (
+                    <span
+                      key={g}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand/90 text-white text-xs font-semibold"
+                    >
+                      <Lock className="w-3 h-3" />
+                      {g}
+                    </span>
+                  ))}
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Genre film peserta sudah ditentukan secara tetap sesuai ketentuan ToR Festival dan tidak dapat diubah.
+                </p>
+              </div>
+            )}
 
             {/* Sinopsis */}
             <div className="flex flex-col gap-1.5">
@@ -1105,6 +1246,76 @@ export function FilmFormWizard({
                     ))}
                   </div>
                 </div>
+
+                {/* Others (Peran Lainnya di Luar Aktor) */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="text-sm font-semibold text-foreground">Others (Kru &amp; Peran Lainnya)</label>
+                      <p className="text-xs text-muted-foreground">Opsional: isi jika ada peran lain di luar aktor (misal: Cameraman, Audio Director, Editor, dll).</p>
+                    </div>
+                    <button type="button" onClick={addOtherRow} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark transition-colors shrink-0">
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Peran Lain
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {form.others.map((other, idx) => (
+                      <div key={other.id} className="flex flex-col md:flex-row items-stretch md:items-center gap-3 p-3.5 bg-muted/25 border border-border rounded-2xl">
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <input
+                            type="text"
+                            value={other.name}
+                            onChange={(e) => updateOtherRow(other.id, "name", e.target.value)}
+                            placeholder={`Nama kru ${idx + 1}`}
+                            className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                          />
+                          <input
+                            type="text"
+                            value={other.role}
+                            onChange={(e) => updateOtherRow(other.id, "role", e.target.value)}
+                            placeholder="Peran (misal: Cameraman, Audio Director)"
+                            className="px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0">
+                            <ImageIcon className="w-4 h-4 text-brand" aria-hidden="true" />
+                            <span>{other.photo_url ? "Ganti Foto" : "Upload Foto"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  handleCrewPhotoUpload(file, (url) => updateOtherRow(other.id, "photo_url", url));
+                                }
+                              }}
+                            />
+                          </label>
+                          {other.photo_url && (
+                            <div className="w-10 h-10 rounded-xl border border-border overflow-hidden bg-muted shrink-0">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={other.photo_url} alt={`Foto ${other.name || "Kru"}`} className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          {form.others.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeOtherRow(other.id)}
+                              title="Hapus baris kru"
+                              className="p-2.5 rounded-xl border border-border bg-background text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </>
           </div>
         )}
@@ -1251,6 +1462,81 @@ export function FilmFormWizard({
                   <span className="text-sm text-foreground leading-relaxed">{text}</span>
                 </label>
               ))}
+            </div>
+
+            {/* Surat Originalitas (PDF) */}
+            <div className="rounded-2xl border border-border bg-background/60 p-5 flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-foreground">
+                    Surat Originalitas Karya (PDF) <span className="text-rose-500">*</span>
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Unggah surat pernyataan orisinalitas karya yang telah ditandatangani dalam format PDF (maks. 10 MB).
+                  </p>
+                </div>
+              </div>
+
+              <input
+                ref={originalityDocInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handleOriginalityDocChange}
+                className="hidden"
+              />
+
+              {!form.originalityDocName && !form.originalityDocUrl ? (
+                <button
+                  type="button"
+                  onClick={() => originalityDocInputRef.current?.click()}
+                  className="border-2 border-dashed border-border hover:border-brand/60 rounded-2xl p-6 flex flex-col items-center justify-center text-center bg-muted/20 hover:bg-sky-50/40 dark:hover:bg-sky-950/20 transition-colors cursor-pointer"
+                >
+                  <div className="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-brand flex items-center justify-center mb-2.5">
+                    <UploadCloud className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">Unggah Surat Originalitas (PDF)</p>
+                  <p className="text-xs text-muted-foreground mt-1">Format PDF • Maksimal 10 MB</p>
+                </button>
+              ) : (
+                <div className="border border-border rounded-2xl p-4 bg-muted/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-200/70 dark:border-rose-800/50">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 mb-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {uploadingOriginalityDoc ? "Mengunggah..." : "Terunggah (PDF)"}
+                      </span>
+                      <p className="text-sm font-semibold text-foreground truncate">
+                        {form.originalityDocName || "Surat_Originalitas.pdf"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {form.originalityDocUrl && (
+                      <a
+                        href={form.originalityDocUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-brand transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Lihat PDF
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => originalityDocInputRef.current?.click()}
+                      disabled={uploadingOriginalityDoc}
+                      className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors disabled:opacity-50"
+                    >
+                      Ganti PDF
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Form Agreement Kontributor Sinea Card */}

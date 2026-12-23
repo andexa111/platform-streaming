@@ -7,6 +7,7 @@ import { TablePagination } from "@/components/portal/TablePagination";
 import {
   AlertTriangle,
   Film,
+  Lock,
   Pencil,
   Plus,
   Search,
@@ -18,65 +19,6 @@ import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 type FilmDataStatus = "Lengkap" | "Sudah Disubmit" | "Draft";
 
 const STORAGE_KEY = "sinea_peserta_my_films_v1";
-
-const INITIAL_FILMS: MyFilmItem[] = [
-  {
-    id: "pfilm-1",
-    title: "Layar di Ujung Senja",
-    genre: "Drama",
-    genres: ["Drama", "Fiksi"],
-    year: 2025,
-    durationMinutes: 16,
-    completeness: 100,
-    status: "Lengkap",
-    language: "Bahasa Indonesia",
-    director: "Raka Pratama",
-    productionHouse: "Sinema Senja Pictures",
-    updatedAt: "2 hari lalu",
-  },
-  {
-    id: "pfilm-2",
-    title: "Langkah Kecil di Pelabuhan",
-    genre: "Drama",
-    genres: ["Drama", "Documentary"],
-    year: 2025,
-    durationMinutes: 14,
-    completeness: 100,
-    status: "Sudah Disubmit",
-    language: "Bahasa Indonesia",
-    director: "Dina Kartika",
-    productionHouse: "Pelabuhan Indie Film",
-    updatedAt: "5 hari lalu",
-  },
-  {
-    id: "pfilm-3",
-    title: "Kabut Pagi di Lereng Merapi",
-    genre: "Horror",
-    genres: ["Horror", "Mystery"],
-    year: 2026,
-    durationMinutes: 18,
-    completeness: 70,
-    status: "Draft",
-    language: "Bahasa Jawa",
-    director: "Bagus Santoso",
-    productionHouse: "Merapi Visual Lab",
-    updatedAt: "1 minggu lalu",
-  },
-  {
-    id: "pfilm-4",
-    title: "Senandung Kota Tua",
-    genre: "Drama",
-    genres: ["Drama"],
-    year: 2025,
-    durationMinutes: 12,
-    completeness: 45,
-    status: "Draft",
-    language: "Bahasa Indonesia",
-    director: "Nadia Putri",
-    productionHouse: "Kota Tua Collective",
-    updatedAt: "2 minggu lalu",
-  },
-];
 
 function getStatusBadgeClass(status: FilmDataStatus): string {
   switch (status) {
@@ -119,20 +61,27 @@ export default function PesertaMyFilmPage() {
       .get("/creator/my-films")
       .then((res) => {
         if (Array.isArray(res.data)) {
-          const mapped: MyFilmItem[] = res.data.map((item: any) => ({
-            id: String(item.id),
-            title: item.title,
-            genre: item.genre || "Fiksi",
-            genres: item.genre ? [item.genre] : ["Fiksi"],
-            year: item.releaseYear || 2026,
-            durationMinutes: item.durationMinutes || 15,
-            completeness: 100,
-            status: item.status === "SUBMITTED" ? "Sudah Disubmit" : "Lengkap",
-            language: "Indonesia",
-            synopsis: item.synopsis || "",
-            driveUrl: item.gdriveUrl,
-            updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
-          }));
+          const mapped: MyFilmItem[] = res.data.map((item: any) => {
+            const latestSubStatus = item.submissions?.[0]?.status;
+            const isLocked =
+              latestSubStatus === "ACCEPTED" || latestSubStatus === "PUBLISHED";
+            return {
+              id: String(item.id),
+              title: item.title,
+              genre: item.genre || "Fiksi",
+              genres: item.genre ? [item.genre] : ["Fiksi"],
+              year: item.releaseYear || 2026,
+              durationMinutes: item.durationMinutes || 15,
+              completeness: 100,
+              status: latestSubStatus ? "Sudah Disubmit" : "Lengkap",
+              isLocked,
+              language: "Indonesia",
+              synopsis: item.synopsis || "",
+              driveUrl: item.gdriveUrl,
+              originalityDocUrl: item.originalityDocUrl || undefined,
+              updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
+            };
+          });
           setFilms(mapped);
         }
       })
@@ -365,25 +314,37 @@ export default function PesertaMyFilmPage() {
 
                       <td className="py-4 px-5 whitespace-nowrap text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/peserta/my-film/tambah?edit=${encodeURIComponent(
-                              film.id
-                            )}`}
-                            title="Edit film"
-                            aria-label={`Edit ${film.title}`}
-                            className="p-2 rounded-lg bg-peserta hover:bg-peserta-dark text-white shadow-sm transition-colors"
-                          >
-                            <Pencil className="w-4 h-4" aria-hidden="true" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => setFilmToDelete(film)}
-                            title="Hapus film"
-                            aria-label={`Hapus ${film.title}`}
-                            className="p-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
+                          {film.isLocked ? (
+                            <span
+                              title="Film sudah lolos kurasi dan tidak dapat diedit"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold border border-border cursor-not-allowed"
+                            >
+                              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Terkunci</span>
+                            </span>
+                          ) : (
+                            <Link
+                              href={`/peserta/my-film/tambah?edit=${encodeURIComponent(
+                                film.id
+                              )}`}
+                              title="Edit film"
+                              aria-label={`Edit ${film.title}`}
+                              className="p-2 rounded-lg bg-peserta hover:bg-peserta-dark text-white shadow-sm transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" aria-hidden="true" />
+                            </Link>
+                          )}
+                          {!film.isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => setFilmToDelete(film)}
+                              title="Hapus film"
+                              aria-label={`Hapus ${film.title}`}
+                              className="p-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

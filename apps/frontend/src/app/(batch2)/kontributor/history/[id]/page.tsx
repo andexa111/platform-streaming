@@ -23,10 +23,11 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  SUBMISSION_HISTORY_ITEMS,
+  type SubmissionHistoryItem,
   type SubmissionLogEntry,
   type SubmissionStatus,
 } from "@/lib/kontributor-submissions";
+import { api } from "@/lib/api";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { cn } from "@/lib/utils";
 
@@ -36,61 +37,118 @@ export default function KontributorSubmissionDetailPage() {
   const kontributorName = user?.name || "-";
   const kontributorWhatsapp = user?.phone || "-";
 
-  const submission = useMemo(
-    () =>
-      SUBMISSION_HISTORY_ITEMS.find((item) => item.id === params?.id) ||
-      SUBMISSION_HISTORY_ITEMS[0],
-    [params?.id]
-  );
-
-  // Status lokal agar frontend/backend bisa simulasi alur dinamis per film
-  const [status, setStatus] = useState<SubmissionStatus>(submission.status);
-  const [logs, setLogs] = useState<SubmissionLogEntry[]>(submission.logs);
+  const [submission, setSubmission] = useState<SubmissionHistoryItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<SubmissionStatus>("submitted");
+  const [logs, setLogs] = useState<SubmissionLogEntry[]>([]);
   const [resubmitNotice, setResubmitNotice] = useState<string | null>(null);
 
-  // Semua informasi film (read-only saat Verifikasi/Tayang/Ditolak, langsung terbuka untuk edit saat Perlu Revisi)
   const [formData, setFormData] = useState({
-    title: submission.title,
-    genre: submission.genre,
+    title: "",
+    genre: "Fiksi",
     year: "2026",
-    durationMinutes: String(submission.durationMinutes),
+    durationMinutes: "15",
     language: "Bahasa Indonesia",
-    synopsis: submission.synopsis,
-    directors: [
-      {
-        id: "dir-1",
-        name: submission.director,
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    producers: [
-      {
-        id: "prod-1",
-        name: "Raka Mahendra",
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    actors: [
-      {
-        id: "act-1",
-        name: "Raka Pratama",
-        role: "Pemeran Utama",
-        photoUrl: "/production-house-placeholder.png",
-      },
-      {
-        id: "act-2",
-        name: "Nadia Putri",
-        role: "Pemeran Pendukung",
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    productionHouse: user?.productionHouseName || "Sinea Indie Studio",
+    synopsis: "",
+    directors: [{ id: "dir-1", name: "", photoUrl: "/production-house-placeholder.png" }],
+    producers: [{ id: "prod-1", name: "", photoUrl: "/production-house-placeholder.png" }],
+    actors: [{ id: "act-1", name: "", role: "", photoUrl: "/production-house-placeholder.png" }],
+    productionHouse: user?.productionHouseName || "-",
     productionHouseLogoUrl: user?.productionHouseLogoUrl || "/production-house-placeholder.png",
-    driveUrl: "https://drive.google.com/drive/folders/1sineaFilmFullAndTrailerDemo",
-    posterFileName: "poster_resmi_film.jpg",
+    driveUrl: "",
+    posterFileName: "poster.jpg",
     posterPreviewUrl: "/production-house-placeholder.png",
   });
   const posterInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const found = res.data.find((s: any) => String(s.id) === String(params?.id));
+        if (!found) return;
+
+        const formattedDate = new Date(found.submittedAt).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+        const mappedStatus: SubmissionStatus =
+          found.status === "ACCEPTED" || found.status === "PUBLISHED"
+            ? "diterima"
+            : found.status === "REVISION_REQUIRED"
+              ? "revisi"
+              : found.status === "REJECTED"
+                ? "ditolak"
+                : "submitted";
+        const statusLabel =
+          mappedStatus === "diterima"
+            ? "Diterima"
+            : mappedStatus === "revisi"
+              ? "Revisi"
+              : mappedStatus === "ditolak"
+                ? "Ditolak"
+                : "Submitted";
+
+        const mappedLogs: SubmissionLogEntry[] = Array.isArray(found.history) && found.history.length > 0
+          ? found.history.map((h: any) => ({
+              id: String(h.id),
+              type: mappedStatus,
+              label: h.status,
+              date: new Date(h.createdAt).toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              }),
+              description: h.note || "Pembaruan status pengajuan.",
+            }))
+          : [
+              {
+                id: `log-${found.id}-sub`,
+                type: "submitted",
+                label: "Submitted",
+                date: formattedDate,
+                description: "Film berhasil dikirim ke sistem untuk ditinjau admin.",
+              },
+            ];
+
+        const item: SubmissionHistoryItem = {
+          id: String(found.id),
+          code: `SUB-${new Date(found.submittedAt).getFullYear()}-${String(found.id).padStart(4, "0")}`,
+          title: found.title,
+          genre: found.genre || "Fiksi",
+          durationMinutes: found.durationMinutes || 15,
+          submittedDate: formattedDate,
+          status: mappedStatus,
+          statusLabel,
+          synopsis: found.synopsis || "",
+          director: found.director || "-",
+          fileName: found.gdriveUrl || "-",
+          logs: mappedLogs,
+          ...(found.revisionNote
+            ? { revisionNote: { round: 1, date: formattedDate, reason: found.revisionNote } }
+            : {}),
+        };
+
+        setSubmission(item);
+        setStatus(mappedStatus);
+        setLogs(mappedLogs);
+        setFormData((prev) => ({
+          ...prev,
+          title: found.title || "",
+          genre: found.genre || "Fiksi",
+          year: String(found.releaseYear || 2026),
+          durationMinutes: String(found.durationMinutes || 15),
+          synopsis: found.synopsis || "",
+          driveUrl: found.gdriveUrl || "",
+          posterFileName: found.posterUrl ? String(found.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+          posterPreviewUrl: found.posterUrl || prev.posterPreviewUrl,
+        }));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [params?.id]);
 
   useEffect(() => {
     try {
@@ -241,6 +299,29 @@ export default function KontributorSubmissionDetailPage() {
     );
   };
 
+  if (loading) {
+    return (
+      <div className="py-20 flex justify-center">
+        <div className="w-9 h-9 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!submission) {
+    return (
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4">
+        <p className="text-base font-bold text-foreground">Data submission tidak ditemukan.</p>
+        <Link
+          href="/kontributor/history"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Kembali ke History</span>
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {/* Top Bar: Back */}
@@ -333,7 +414,30 @@ export default function KontributorSubmissionDetailPage() {
                     : "ring-4 ring-brand/20"
               : "";
 
-            return (
+            if (loading) {
+    return (
+      <div className="py-20 flex justify-center">
+        <div className="w-9 h-9 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!submission) {
+    return (
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4">
+        <p className="text-base font-bold text-foreground">Data submission tidak ditemukan.</p>
+        <Link
+          href="/kontributor/history"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Kembali ke History</span>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
               <li key={entry.id} className="relative flex gap-4 pb-6 last:pb-0">
                 {!isLast && (
                   <span

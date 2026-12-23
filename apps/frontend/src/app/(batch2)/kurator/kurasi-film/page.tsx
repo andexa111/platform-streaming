@@ -63,6 +63,7 @@ export default function KuratorKurasiFilmPage() {
             posterUrl: s.posterUrl || "/banners/desktop.png",
             posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
             gdriveLink: s.gdriveUrl || "",
+            originalityDocUrl: s.originalityDocUrl || undefined,
             submittedAt:
               new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
                 day: "2-digit",
@@ -77,8 +78,9 @@ export default function KuratorKurasiFilmPage() {
               note: a.notes || "",
               ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
             })),
-            finalDecision:
-              s.status === "ACCEPTED" || s.status === "PUBLISHED" ? "lolos" : "pending",
+            adminPassed: Boolean(s.adminPassed),
+            curationPassed: Boolean(s.curationPassed),
+            finalDecision: s.curationPassed ? "lolos" : "pending",
           };
         });
         setFilms(mapped);
@@ -322,7 +324,26 @@ export default function KuratorKurasiFilmPage() {
                       </td>
 
                       <td className="py-4 px-4">
-                        {complete && avg !== null ? (
+                        {!film.adminPassed ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 whitespace-nowrap">
+                            Cek Administrasi
+                          </span>
+                        ) : film.curationPassed || film.finalDecision === "lolos" ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {avg !== null && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
+                                <Star
+                                  className="w-3.5 h-3.5 fill-amber-500 text-amber-500"
+                                  aria-hidden="true"
+                                />
+                                <span>{avg.toFixed(1)}</span>
+                              </span>
+                            )}
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 whitespace-nowrap">
+                              Lolos Kurasi
+                            </span>
+                          </div>
+                        ) : complete && avg !== null ? (
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
                               <Star
@@ -331,16 +352,14 @@ export default function KuratorKurasiFilmPage() {
                               />
                               <span>{avg.toFixed(1)}</span>
                             </span>
-                            {film.finalDecision === "lolos" && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-                                Lolos
-                              </span>
-                            )}
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40 whitespace-nowrap">
+                              Siap Disetujui PIC
+                            </span>
                           </div>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
                             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Menunggu 4/4</span>
+                            <span>Lolos Adm · Menunggu 4/4</span>
                           </span>
                         )}
                       </td>

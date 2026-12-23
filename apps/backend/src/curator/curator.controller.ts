@@ -17,6 +17,15 @@ export class CuratorController {
     return this.curatorService.listPesertaSubmissions(curatorId);
   }
 
+  @Post('submissions/:id/pass-admin')
+  passAdministration(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+  ) {
+    const curatorId = req.user.id || req.user.sub;
+    return this.curatorService.passAdministration(id, curatorId);
+  }
+
   @Post('submissions/:id/assess')
   assessSubmission(
     @Param('id', ParseIntPipe) id: number,
@@ -25,6 +34,15 @@ export class CuratorController {
   ) {
     const curatorId = req.user.id || req.user.sub;
     return this.curatorService.assessSubmission(id, curatorId, dto);
+  }
+
+  @Post('submissions/:id/approve-curation')
+  approveCuration(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+  ) {
+    const curatorId = req.user.id || req.user.sub;
+    return this.curatorService.approveCuration(id, curatorId);
   }
 }
 

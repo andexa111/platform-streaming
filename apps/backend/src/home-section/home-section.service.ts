@@ -1,6 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { IsString, IsOptional } from 'class-validator';
+import { IsString, IsOptional, IsNotEmpty } from 'class-validator';
+
+export class CreateHomeSectionDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Nama section wajib diisi.' })
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string | null;
+
+  @IsOptional()
+  @IsString()
+  categorySlug?: string | null;
+}
 
 export class UpdateHomeSectionDto {
   @IsOptional()
@@ -9,67 +28,125 @@ export class UpdateHomeSectionDto {
 
   @IsOptional()
   @IsString()
-  description?: string;
+  description?: string | null;
 
   @IsOptional()
   @IsString()
-  categorySlug?: string;
+  categorySlug?: string | null;
 }
 
 @Injectable()
 export class HomeSectionService {
   constructor(private prisma: PrismaService) {}
 
-  /** Admin: get all 3 section configurations */
+  /** Admin & Superadmin: get all section configurations ordered by sectionNum */
   async findAll() {
     return this.prisma.homeSection.findMany({
       orderBy: { sectionNum: 'asc' },
     });
   }
 
-  /** Admin: update settings of a specific section */
-  async update(sectionNum: number, dto: UpdateHomeSectionDto) {
+  /** Superadmin: create a new dynamic section (4, 5, ...) */
+  async create(dto: CreateHomeSectionDto) {
+    const title = dto.title?.trim();
+    if (!title) {
+      throw new BadRequestException('Nama section wajib diisi.');
+    }
+
+    const lastSection = await this.prisma.homeSection.findFirst({
+      orderBy: { sectionNum: 'desc' },
+    });
+    const nextNum = lastSection ? Math.max(lastSection.sectionNum + 1, 4) : 4;
+
+    return this.prisma.homeSection.create({
+      data: {
+        sectionNum: nextNum,
+        title,
+        description: dto.description?.trim() || null,
+        categorySlug: dto.categorySlug?.trim() || null,
+      },
+    });
+  }
+
+  /** Admin (title & description only) & Superadmin (all fields): update section */
+  async update(
+    sectionNum: number,
+    dto: UpdateHomeSectionDto,
+    userRole?: string,
+  ) {
     const section = await this.prisma.homeSection.findUnique({
       where: { sectionNum },
     });
 
-    let titleToSave = dto.title || (section ? section.title : '');
-    if ((sectionNum === 1 || sectionNum === 3) && dto.categorySlug) {
-      const category = await this.prisma.category.findUnique({
-        where: { slug: dto.categorySlug },
-      });
-      if (category) {
-        titleToSave = category.name;
-      }
+    const isSuperAdmin = userRole === 'superadmin';
+
+    if (!section && !isSuperAdmin) {
+      throw new ForbiddenException(
+        'Hanya Superadmin yang dapat membuat section baru.',
+      );
     }
+
+    const trimmedTitle = dto.title?.trim();
+    let titleToSave =
+      trimmedTitle || (section ? section.title : '');
 
     if (!titleToSave) {
       if (sectionNum === 2) titleToSave = 'Segera Hadir';
       else if (sectionNum === 1) titleToSave = 'FFAB 2026';
-      else titleToSave = 'Film Pilihan';
+      else titleToSave = `Section ${sectionNum}`;
     }
+
+    const descriptionToSave =
+      dto.description !== undefined
+        ? dto.description?.trim() || null
+        : section?.description ?? null;
+
+    // Admin biasa hanya boleh mengubah nama (title) dan keterangan (description)
+    const categorySlugToSave = isSuperAdmin
+      ? dto.categorySlug !== undefined
+        ? dto.categorySlug?.trim() || null
+        : section?.categorySlug ?? null
+      : section?.categorySlug ?? null;
 
     return this.prisma.homeSection.upsert({
       where: { sectionNum },
       update: {
         title: titleToSave,
-        description: dto.description ?? null,
-        categorySlug: dto.categorySlug ?? null,
+        description: descriptionToSave,
+        categorySlug: categorySlugToSave,
       },
       create: {
         sectionNum,
         title: titleToSave,
-        description: dto.description ?? null,
-        categorySlug: dto.categorySlug ?? null,
+        description: descriptionToSave,
+        categorySlug: categorySlugToSave,
       },
     });
+  }
+
+  /** Superadmin: delete added section (sectionNum > 3) */
+  async remove(sectionNum: number) {
+    if (sectionNum <= 3) {
+      throw new BadRequestException(
+        'Section utama (1–3) tidak dapat dihapus.',
+      );
+    }
+
+    const section = await this.prisma.homeSection.findUnique({
+      where: { sectionNum },
+    });
+    if (!section) {
+      throw new NotFoundException(`Section ${sectionNum} tidak ditemukan.`);
+    }
+
+    await this.prisma.homeSection.delete({ where: { sectionNum } });
+    return { message: `Section ${sectionNum} berhasil dihapus.` };
   }
 
   /** Public/Member: Get populated content with active films */
   async getContent() {
     const sectionsConfig = await this.findAll();
     const now = new Date();
-    const oneDayLater = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
     const filmSelect = {
       id: true,
@@ -116,31 +193,21 @@ export class HomeSectionService {
 
     for (const config of sectionsConfig) {
       let films: any[] = [];
-      let title = config.title;
+      const title = config.title;
 
-      if (config.sectionNum === 1 || config.sectionNum === 3) {
-        // Fetch films in the specified category
-        if (config.categorySlug) {
-          const category = await this.prisma.category.findUnique({
-            where: { slug: config.categorySlug },
-          });
-          if (category) {
-            title = category.name;
-          }
-
-          films = await this.prisma.film.findMany({
-            where: {
-              ...activeFilter,
-              categories: {
-                some: {
-                  slug: config.categorySlug,
-                },
+      if (config.categorySlug) {
+        films = await this.prisma.film.findMany({
+          where: {
+            ...activeFilter,
+            categories: {
+              some: {
+                slug: config.categorySlug,
               },
             },
-            select: filmSelect,
-            orderBy: { createdAt: 'desc' },
-          });
-        }
+          },
+          select: filmSelect,
+          orderBy: { createdAt: 'desc' },
+        });
       } else if (config.sectionNum === 2) {
         // Coming Soon: hanya film yang published_start-nya tepat BESOK (H-1) di zona WIB (GMT+7)
         const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;

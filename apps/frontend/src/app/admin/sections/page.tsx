@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
+import { useAuthStore } from "@/lib/auth-store";
 
 interface HomeSectionConfig {
   id: number;
@@ -19,17 +20,32 @@ interface CategoryOption {
 }
 
 export default function AdminSectionsPage() {
+  const user = useAuthStore((s) => s.user);
+  const isSuperAdmin = user?.role === "superadmin";
+
   const [sections, setSections] = useState<HomeSectionConfig[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Individual save states
+  // Individual save / delete states
   const [savingMap, setSavingMap] = useState<Record<number, boolean>>({});
+  const [deletingMap, setDeletingMap] = useState<Record<number, boolean>>({});
   const [successMap, setSuccessMap] = useState<Record<number, string>>({});
 
+  // Add new section modal states (Superadmin only)
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newSection, setNewSection] = useState({
+    title: "",
+    description: "",
+    categorySlug: "",
+  });
+  const [creating, setCreating] = useState(false);
+
   // Local form states
-  const [formData, setFormData] = useState<Record<number, { title: string; description: string; categorySlug: string }>>({});
+  const [formData, setFormData] = useState<
+    Record<number, { title: string; description: string; categorySlug: string }>
+  >({});
 
   const fetchData = async () => {
     try {
@@ -45,7 +61,6 @@ export default function AdminSectionsPage() {
       setSections(sectionsData);
       setCategories(categoriesRes.data || []);
 
-      // Populate local form states
       const initialFormData: typeof formData = {};
       sectionsData.forEach((sec) => {
         initialFormData[sec.sectionNum] = {
@@ -69,28 +84,26 @@ export default function AdminSectionsPage() {
 
   const handleChange = (sectionNum: number, field: string, value: string) => {
     setFormData((prev) => {
+      const current = prev[sectionNum] || { title: "", description: "", categorySlug: "" };
       const updated = {
         ...prev,
         [sectionNum]: {
-          ...prev[sectionNum],
+          ...current,
           [field]: value,
         },
       };
 
-      // If categorySlug changed for section 1 or 3, automatically update title to Category Name!
-      if (field === "categorySlug" && (sectionNum === 1 || sectionNum === 3)) {
+      // Isi otomatis judul hanya jika judul masih kosong saat kategori dipilih
+      if (field === "categorySlug" && !current.title.trim()) {
         const selectedCat = categories.find((c) => c.slug === value);
         if (selectedCat) {
           updated[sectionNum].title = selectedCat.name;
-        } else {
-          updated[sectionNum].title = "";
         }
       }
 
       return updated;
     });
 
-    // Clear success message when user edits again
     if (successMap[sectionNum]) {
       setSuccessMap((prev) => ({ ...prev, [sectionNum]: "" }));
     }
@@ -100,14 +113,32 @@ export default function AdminSectionsPage() {
     const data = formData[sectionNum];
     if (!data) return;
 
+    if (!data.title.trim()) {
+      alert("Nama/judul section tidak boleh kosong.");
+      return;
+    }
+
     try {
       setSavingMap((prev) => ({ ...prev, [sectionNum]: true }));
       setSuccessMap((prev) => ({ ...prev, [sectionNum]: "" }));
 
-      await api.put(`/home-sections/${sectionNum}`, {
-        title: data.title,
-        description: data.description || null,
-        categorySlug: sectionNum === 2 ? null : data.categorySlug || null,
+      const payload: Record<string, any> = {
+        title: data.title.trim(),
+        description: data.description.trim() || null,
+      };
+      if (isSuperAdmin) {
+        payload.categorySlug = data.categorySlug || null;
+      }
+
+      const res = await api.put(`/home-sections/${sectionNum}`, payload);
+      const saved: HomeSectionConfig = res.data;
+
+      setSections((prev) => {
+        const exists = prev.some((s) => s.sectionNum === sectionNum);
+        if (exists) {
+          return prev.map((s) => (s.sectionNum === sectionNum ? saved : s));
+        }
+        return [...prev, saved].sort((a, b) => a.sectionNum - b.sectionNum);
       });
 
       setSuccessMap((prev) => ({
@@ -119,6 +150,61 @@ export default function AdminSectionsPage() {
       alert(err.response?.data?.message || "Gagal menyimpan perubahan.");
     } finally {
       setSavingMap((prev) => ({ ...prev, [sectionNum]: false }));
+    }
+  };
+
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+    if (!newSection.title.trim()) {
+      alert("Nama section wajib diisi.");
+      return;
+    }
+
+    try {
+      setCreating(true);
+      const res = await api.post("/home-sections", {
+        title: newSection.title.trim(),
+        description: newSection.description.trim() || null,
+        categorySlug: newSection.categorySlug || null,
+      });
+
+      const created: HomeSectionConfig = res.data;
+      setSections((prev) =>
+        [...prev, created].sort((a, b) => a.sectionNum - b.sectionNum),
+      );
+      setFormData((prev) => ({
+        ...prev,
+        [created.sectionNum]: {
+          title: created.title || "",
+          description: created.description || "",
+          categorySlug: created.categorySlug || "",
+        },
+      }));
+
+      setNewSection({ title: "", description: "", categorySlug: "" });
+      setAddModalOpen(false);
+    } catch (err: any) {
+      console.error("Gagal menambah section:", err);
+      alert(err.response?.data?.message || "Gagal menambah section baru.");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteSection = async (sectionNum: number) => {
+    if (!isSuperAdmin || sectionNum <= 3) return;
+    if (!confirm(`Hapus Section ${sectionNum}?`)) return;
+
+    try {
+      setDeletingMap((prev) => ({ ...prev, [sectionNum]: true }));
+      await api.delete(`/home-sections/${sectionNum}`);
+      setSections((prev) => prev.filter((s) => s.sectionNum !== sectionNum));
+    } catch (err: any) {
+      console.error(`Gagal menghapus section ${sectionNum}:`, err);
+      alert(err.response?.data?.message || "Gagal menghapus section.");
+    } finally {
+      setDeletingMap((prev) => ({ ...prev, [sectionNum]: false }));
     }
   };
 
@@ -135,29 +221,58 @@ export default function AdminSectionsPage() {
       <div className="py-12 text-center text-red-500 space-y-4">
         <Icon name="warning" className="w-12 h-12 mx-auto" />
         <p className="font-bold">{error}</p>
-        <button onClick={fetchData} className="px-5 py-2.5 bg-brand text-white rounded-xl text-xs font-black uppercase">
+        <button
+          onClick={fetchData}
+          className="px-5 py-2.5 bg-brand text-white rounded-xl text-xs font-black uppercase"
+        >
           Coba Lagi
         </button>
       </div>
     );
   }
 
+  const sectionNumbers =
+    sections.length > 0
+      ? sections.map((s) => s.sectionNum)
+      : [1, 2, 3];
+
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
       {/* Header */}
-      <div className="space-y-1">
-        <h1 className="text-3xl font-black text-foreground tracking-tight uppercase italic">Pengaturan Section Home</h1>
-        <p className="text-muted-foreground text-sm font-medium">
-          Kelola judul, deskripsi, dan kategori film yang ditampilkan di 3 section utama halaman Home & Public.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-black text-foreground tracking-tight uppercase italic">
+            Pengaturan Section Home
+          </h1>
+          <p className="text-muted-foreground text-sm font-medium">
+            {isSuperAdmin
+              ? "Kelola nama, keterangan, kategori film, dan tambah section baru untuk halaman Home & Public."
+              : "Ubah nama dan keterangan section yang ditampilkan di halaman Home & Public."}
+          </p>
+        </div>
+
+        {isSuperAdmin && (
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="self-start sm:self-auto px-5 py-3 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand/15 flex items-center gap-2 cursor-pointer"
+          >
+            <Icon name="plus" className="w-4 h-4" />
+            <span>Tambah Section</span>
+          </button>
+        )}
       </div>
 
       {/* Grid of Sections */}
       <div className="grid grid-cols-1 gap-8">
-        {[1, 2, 3].map((sectionNum) => {
-          const config = sections.find((s) => s.sectionNum === sectionNum);
-          const local = formData[sectionNum] || { title: "", description: "", categorySlug: "" };
+        {sectionNumbers.map((sectionNum) => {
+          const local = formData[sectionNum] || {
+            title: "",
+            description: "",
+            categorySlug: "",
+          };
           const isSaving = savingMap[sectionNum] || false;
+          const isDeleting = deletingMap[sectionNum] || false;
           const successMsg = successMap[sectionNum] || "";
 
           return (
@@ -165,8 +280,8 @@ export default function AdminSectionsPage() {
               key={sectionNum}
               className="bg-card rounded-[2.5rem] border border-border p-6 md:p-8 shadow-sm flex flex-col md:flex-row gap-8 relative overflow-hidden group hover:border-brand/35 transition-all duration-300"
             >
-              {/* Left Column: Info & Number badge */}
-              <div className="w-full md:w-1/4 flex flex-col justify-between">
+              {/* Left Column: Info & Actions */}
+              <div className="w-full md:w-1/4 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
                     <span className="w-8 h-8 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center font-black text-brand text-sm">
@@ -177,16 +292,19 @@ export default function AdminSectionsPage() {
                     </h2>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    {sectionNum === 1 && "Section kurasi utama. Menampilkan film berdasarkan Kategori Film yang dipilih."}
-                    {sectionNum === 2 && "Section Segera Hadir (Locked). Hanya menampilkan film Coming Soon yang rilis H-1."}
-                    {sectionNum === 3 && "Section Kategori Dinamis. Bebas memilih kategori film apa saja untuk ditampilkan."}
+                    {sectionNum === 1 &&
+                      "Section utama. Menampilkan film berdasarkan kategori yang dipilih."}
+                    {sectionNum === 2 &&
+                      "Section Segera Hadir (default film rilis H-1 jika kategori tidak dipilih)."}
+                    {sectionNum >= 3 &&
+                      "Section dinamis. Menampilkan film berdasarkan kategori yang dipilih."}
                   </p>
                 </div>
 
-                <div className="pt-4 md:pt-0">
+                <div className="flex flex-col gap-2.5 pt-2 md:pt-0">
                   <button
                     onClick={() => handleSave(sectionNum)}
-                    disabled={isSaving}
+                    disabled={isSaving || isDeleting}
                     className="w-full md:w-auto px-6 py-3.5 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand/10 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {isSaving ? (
@@ -201,79 +319,89 @@ export default function AdminSectionsPage() {
                       </>
                     )}
                   </button>
+
+                  {isSuperAdmin && sectionNum > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSection(sectionNum)}
+                      disabled={isSaving || isDeleting}
+                      className="w-full md:w-auto px-5 py-2.5 bg-rose-500/10 text-rose-500 border border-rose-500/20 rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-rose-500/20 transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Icon name="trash" className="w-3.5 h-3.5" />
+                      <span>{isDeleting ? "Menghapus..." : "Hapus Section"}</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* Right Column: Editable Fields */}
               <div className="flex-1 space-y-5">
-                {/* Title */}
+                {/* Title (Editable by Admin & Superadmin) */}
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                    Header (Judul Section)
+                    Nama / Judul Section
                   </label>
                   <input
                     type="text"
                     value={local.title}
-                    readOnly
-                    disabled
-                    placeholder={
-                      sectionNum === 2
-                        ? "Segera Hadir"
-                        : "Pilih Kategori untuk menetapkan Judul"
+                    onChange={(e) =>
+                      handleChange(sectionNum, "title", e.target.value)
                     }
-                    className="w-full px-5 py-3.5 bg-secondary/40 border border-border/70 rounded-2xl text-sm font-bold text-muted-foreground/80 select-none cursor-not-allowed"
+                    placeholder="Contoh: FFAB 2026, Segera Hadir, Film Pilihan..."
+                    className="w-full px-5 py-3.5 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm font-bold text-foreground placeholder:text-muted-foreground/60"
                   />
-                  <p className="text-[10px] text-muted-foreground/60 font-medium">
-                    {sectionNum === 2
-                      ? "Terkunci secara logika untuk film Segera Hadir (Coming Soon)"
-                      : "Diambil otomatis secara dinamis berdasarkan Kategori Film yang dipilih"}
-                  </p>
                 </div>
 
-                {/* Description */}
+                {/* Description (Editable by Admin & Superadmin) */}
                 <div className="space-y-2">
                   <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                    Deskripsi Singkat (Hanya muncul saat login)
+                    Keterangan / Deskripsi Singkat
                   </label>
                   <textarea
                     value={local.description}
-                    onChange={(e) => handleChange(sectionNum, "description", e.target.value)}
+                    onChange={(e) =>
+                      handleChange(sectionNum, "description", e.target.value)
+                    }
                     placeholder="Contoh: Koleksi film pilihan terbaik..."
                     rows={3}
                     className="w-full px-5 py-4 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm font-medium text-foreground placeholder:text-muted-foreground/60 resize-none"
                   />
                 </div>
 
-                {/* Category Dropdown (Only for Section 1 and 3) */}
-                {sectionNum !== 2 ? (
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                      Kategori Film
-                    </label>
-                    <select
-                      value={local.categorySlug}
-                      onChange={(e) => handleChange(sectionNum, "categorySlug", e.target.value)}
-                      className="w-full px-5 py-4 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm font-bold text-foreground cursor-pointer"
-                    >
-                      <option value="">-- Pilih Kategori --</option>
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.slug}>
-                          {cat.name} ({cat.slug})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground/40">
-                      Kategori Film
-                    </label>
-                    <div className="w-full px-5 py-4 bg-secondary/40 border border-border/50 rounded-2xl text-xs font-bold text-muted-foreground/60 select-none flex items-center gap-2">
-                      <Icon name="lock" className="w-3.5 h-3.5" />
-                      <span>Terkunci secara logika untuk film Segera Hadir (Coming Soon)</span>
-                    </div>
-                  </div>
-                )}
+                {/* Category Dropdown (Editable only by Superadmin) */}
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                    Kategori Film
+                  </label>
+                  <select
+                    value={local.categorySlug}
+                    onChange={(e) =>
+                      handleChange(sectionNum, "categorySlug", e.target.value)
+                    }
+                    disabled={!isSuperAdmin}
+                    className={`w-full px-5 py-4 border rounded-2xl transition-all text-sm font-bold ${
+                      isSuperAdmin
+                        ? "bg-secondary border-border text-foreground focus:outline-none focus:border-brand cursor-pointer"
+                        : "bg-secondary/40 border-border/60 text-muted-foreground cursor-not-allowed"
+                    }`}
+                  >
+                    <option value="">
+                      {sectionNum === 2
+                        ? "-- Coming Soon (Rilis H-1 Otomatis) --"
+                        : "-- Pilih Kategori --"}
+                    </option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.slug}>
+                        {cat.name} ({cat.slug})
+                      </option>
+                    ))}
+                  </select>
+                  {!isSuperAdmin && (
+                    <p className="text-[10px] text-muted-foreground/70 font-medium">
+                      Hanya Superadmin yang dapat mengubah kategori section.
+                    </p>
+                  )}
+                </div>
 
                 {/* Success alert message */}
                 {successMsg && (
@@ -287,6 +415,109 @@ export default function AdminSectionsPage() {
           );
         })}
       </div>
+
+      {/* Add Section Modal (Superadmin Only) */}
+      {isSuperAdmin && addModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-card border border-border rounded-3xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-border flex items-center justify-between">
+              <h3 className="text-lg font-black uppercase italic tracking-tight text-foreground">
+                Tambah Section Baru
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              >
+                <Icon name="x" className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSection} className="p-6 space-y-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                  Nama / Judul Section *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newSection.title}
+                  onChange={(e) =>
+                    setNewSection((p) => ({ ...p, title: e.target.value }))
+                  }
+                  placeholder="Contoh: Rekomendasi Editor"
+                  className="w-full px-4 py-3 bg-secondary border border-border rounded-2xl text-sm font-bold text-foreground focus:outline-none focus:border-brand"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                  Keterangan / Deskripsi Singkat
+                </label>
+                <textarea
+                  rows={3}
+                  value={newSection.description}
+                  onChange={(e) =>
+                    setNewSection((p) => ({
+                      ...p,
+                      description: e.target.value,
+                    }))
+                  }
+                  placeholder="Keterangan singkat untuk section ini..."
+                  className="w-full px-4 py-3 bg-secondary border border-border rounded-2xl text-sm font-medium text-foreground focus:outline-none focus:border-brand resize-none"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                  Kategori Film
+                </label>
+                <select
+                  value={newSection.categorySlug}
+                  onChange={(e) => {
+                    const slug = e.target.value;
+                    const cat = categories.find((c) => c.slug === slug);
+                    setNewSection((p) => ({
+                      ...p,
+                      categorySlug: slug,
+                      title: p.title.trim() ? p.title : cat?.name || "",
+                    }));
+                  }}
+                  className="w-full px-4 py-3 bg-secondary border border-border rounded-2xl text-sm font-bold text-foreground focus:outline-none focus:border-brand cursor-pointer"
+                >
+                  <option value="">-- Pilih Kategori --</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.slug}>
+                      {cat.name} ({cat.slug})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border border-border bg-secondary text-xs font-bold text-foreground hover:bg-muted transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-black uppercase tracking-wider hover:bg-brand-dark transition-colors disabled:opacity-50"
+                >
+                  {creating ? "Menyimpan..." : "Tambah Section"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

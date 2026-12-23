@@ -62,6 +62,10 @@ export class CreateMyFilmDto {
 
   @IsString()
   gdriveUrl: string;
+
+  @IsOptional()
+  @IsString()
+  originalityDocUrl?: string;
 }
 
 export class UpdateMyFilmDto {
@@ -99,6 +103,10 @@ export class UpdateMyFilmDto {
   @IsOptional()
   @IsString()
   gdriveUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  originalityDocUrl?: string;
 }
 
 export class CreateSubmissionDto {
@@ -140,6 +148,10 @@ export class CreateSubmissionDto {
   @IsOptional()
   @IsString()
   gdriveUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  originalityDocUrl?: string;
 }
 
 export class VerifyDocsDto {

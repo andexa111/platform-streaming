@@ -92,6 +92,11 @@ export class AdminCreatorController {
     return this.portalService.adminListContributorSubmissions();
   }
 
+  @Get('peserta-submissions')
+  listPesertaSubmissions() {
+    return this.portalService.adminListPesertaSubmissions();
+  }
+
   @Patch('submissions/:id/review')
   reviewSubmission(
     @Param('id', ParseIntPipe) id: number,

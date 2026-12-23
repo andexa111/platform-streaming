@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { api } from "@/lib/api";
 import {
   ArrowLeft,
   Building2,
@@ -13,63 +14,125 @@ import {
   Lock,
   Sparkles,
 } from "lucide-react";
-import { PESERTA_SUBMISSION_ITEMS } from "@/lib/peserta-submissions";
+import {
+  type PesertaSubmissionItem,
+  type PesertaSubmissionLogEntry,
+} from "@/lib/peserta-submissions";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { cn } from "@/lib/utils";
 
 export default function PesertaSubmissionDetailPage() {
   const params = useParams<{ id: string }>();
   const { user } = usePortalAuthStore();
-  const pesertaName = user?.name || "Dimas Pratama";
-  const pesertaWhatsapp = "+62 812-3456-7890";
+  const pesertaName = user?.name || "-";
+  const pesertaWhatsapp = user?.phone || "-";
 
-  const submission = useMemo(
-    () =>
-      PESERTA_SUBMISSION_ITEMS.find((item) => item.id === params?.id) ||
-      PESERTA_SUBMISSION_ITEMS[0],
-    [params?.id]
-  );
+  const [submission, setSubmission] = useState<PesertaSubmissionItem | null>(null);
+  const [driveUrl, setDriveUrl] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const found = res.data.find((s: any) => String(s.id) === String(params?.id));
+        if (!found) return;
+
+        const formattedDate = new Date(found.submittedAt).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+        const statusLabel =
+          found.curationPassed || found.status === "ACCEPTED" || found.status === "PUBLISHED"
+            ? "Lolos Kurasi"
+            : found.adminPassed
+              ? "Lolos Administrasi"
+              : found.status === "REJECTED"
+                ? "Ditolak"
+                : "Submitted";
+
+        const logs: PesertaSubmissionLogEntry[] = Array.isArray(found.history) && found.history.length > 0
+          ? found.history.map((h: any) => ({
+              id: String(h.id),
+              type: "submitted" as const,
+              label: h.status,
+              date: new Date(h.createdAt).toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              }),
+              description: h.note || "Pembaruan status pengajuan.",
+            }))
+          : [
+              {
+                id: `plog-${found.id}-sub`,
+                type: "submitted" as const,
+                label: "Submitted",
+                date: formattedDate,
+                description:
+                  "Film berhasil disubmit dan otomatis masuk tahap penilaian kurasi festival.",
+              },
+            ];
+
+        setSubmission({
+          id: String(found.id),
+          code: `PES-${new Date(found.submittedAt).getFullYear()}-${String(found.id).padStart(4, "0")}`,
+          title: found.title,
+          genre: found.genre || "Fiksi",
+          durationMinutes: found.durationMinutes || 0,
+          submittedDate: formattedDate,
+          status: "submitted",
+          statusLabel,
+          completeness: 100,
+          synopsis: found.synopsis || "",
+          director: found.director || "-",
+          fileName: found.gdriveUrl || "-",
+          logs,
+        });
+        setDriveUrl(found.gdriveUrl || "");
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [params?.id]);
+
+  if (loading) {
+    return (
+      <div className="py-20 flex justify-center">
+        <div className="w-9 h-9 border-4 border-peserta border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!submission) {
+    return (
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4">
+        <p className="text-base font-bold text-foreground">Data submission tidak ditemukan.</p>
+        <Link
+          href="/peserta/history"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Kembali ke History</span>
+        </Link>
+      </div>
+    );
+  }
 
   const logs = submission.logs;
   const completeness = submission.completeness;
 
-  const productionHouseName =
-    user?.productionHouseName || "Sinea Indie Studio";
+  const productionHouseName = user?.productionHouseName || "-";
   const productionHouseLogoUrl =
     user?.productionHouseLogoUrl || "/production-house-placeholder.png";
 
-  const directors = [
-    {
-      id: "dir-1",
-      name: submission.director,
-      photoUrl: "/production-house-placeholder.png",
-    },
-  ];
+  const directors = submission.director && submission.director !== "-"
+    ? [{ id: "dir-1", name: submission.director, photoUrl: "/production-house-placeholder.png" }]
+    : [];
 
-  const producers = [
-    {
-      id: "prod-1",
-      name: "Raka Mahendra",
-      photoUrl: "/production-house-placeholder.png",
-    },
-  ];
-
-  const actors = [
-    {
-      id: "act-1",
-      name: "Raka Pratama",
-      role: "Pemeran Utama",
-      photoUrl: "/production-house-placeholder.png",
-    },
-    {
-      id: "act-2",
-      name: "Nadia Putri",
-      role: "Pemeran Pendukung",
-      photoUrl: "/production-house-placeholder.png",
-    },
-  ];
-
-  const driveUrl = "https://drive.google.com/drive/folders/1sineaPesertaFilmDemo";
+  const producers: { id: string; name: string; photoUrl: string }[] = [];
+  const actors: { id: string; name: string; role: string; photoUrl: string }[] = [];
 
   return (
     <div className="flex flex-col gap-6">

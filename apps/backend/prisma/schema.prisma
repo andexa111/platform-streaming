@@ -519,6 +519,7 @@ model MyFilm {
   posterUrl       String?
   trailerUrl      String?
   gdriveUrl       String
+  originalityDocUrl String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -541,11 +542,18 @@ model FilmSubmission {
   posterUrl         String?
   trailerUrl        String?
   gdriveUrl         String
+  originalityDocUrl String?
   status            SubmissionStatus @default(SUBMITTED)
   revisionNote      String?          @db.Text
   reviewedBy        Int?
   reviewedAt        DateTime?
   publishedFilmId   Int?
+  adminPassed       Boolean          @default(false)
+  adminPassedBy     Int?
+  adminPassedAt     DateTime?
+  curationPassed    Boolean          @default(false)
+  curationPassedBy  Int?
+  curationPassedAt  DateTime?
   totalCuratorScore Int              @default(0)
   curatorCount      Int              @default(0)
   submittedAt       DateTime         @default(now())

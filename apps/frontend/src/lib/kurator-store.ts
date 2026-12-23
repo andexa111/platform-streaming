@@ -72,9 +72,12 @@ export interface KuratorFilmItem {
   posterUrl: string;
   posterFileName: string;
   gdriveLink: string;
+  originalityDocUrl?: string;
   submittedAt: string;
   ratings: KuratorFilmRating[];
   finalDecision: KurasiDecisionStatus;
+  adminPassed?: boolean;
+  curationPassed?: boolean;
 }
 
 export const ACTIVE_KURATOR_STORAGE_KEY = "sinea_active_kurator_id_v1";

@@ -14,6 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 import { TablePagination } from "@/components/portal/TablePagination";
 import {
   usePortalTransactionStore,
@@ -64,7 +65,7 @@ export function TransactionHistorySection({
   portal,
   onQuotaPaid,
 }: TransactionHistorySectionProps) {
-  const { transactions, hydrate, updateTransactionStatus } =
+  const { transactions, hydrate, upsertTransaction, updateTransactionStatus } =
     usePortalTransactionStore();
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -72,7 +73,18 @@ export function TransactionHistorySection({
 
   useEffect(() => {
     hydrate();
-  }, [hydrate]);
+    api
+      .get("/creator/transactions")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        res.data.forEach((tx: PortalTransaction) => {
+          upsertTransaction(tx);
+        });
+      })
+      .catch(() => {
+        // Fallback ke localStorage jika sedang offline / preview
+      });
+  }, [hydrate, upsertTransaction]);
 
   useEffect(() => {
     if (!selectedTxId) return;
@@ -284,6 +296,30 @@ export function TransactionHistorySection({
                   {selectedTx.title}
                 </span>
               </div>
+              {selectedTx.customerName && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Nama</span>
+                  <span className="font-semibold text-foreground text-right">
+                    {selectedTx.customerName}
+                  </span>
+                </div>
+              )}
+              {selectedTx.customerEmail && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Email</span>
+                  <span className="font-medium text-foreground text-right break-all">
+                    {selectedTx.customerEmail}
+                  </span>
+                </div>
+              )}
+              {selectedTx.institutionOrPh && selectedTx.institutionOrPh !== "-" && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">PH / Instansi</span>
+                  <span className="font-medium text-foreground text-right">
+                    {selectedTx.institutionOrPh}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-muted-foreground">Kuota Film</span>
                 <span className="font-semibold text-foreground">

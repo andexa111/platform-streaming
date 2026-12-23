@@ -31,73 +31,18 @@ export interface MyFilmItem {
   directors?: { name: string; photo_url: string }[];
   producers?: { name: string; photo_url: string }[];
   actors?: { name: string; role: string; photo_url?: string }[];
+  others?: { name: string; role: string; photo_url?: string }[];
   productionHouse?: string;
   productionHouseLogoUrl?: string;
   driveUrl?: string;
   posterUrl?: string;
+  originalityDocUrl?: string;
+  originalityDocName?: string;
+  isLocked?: boolean;
   updatedAt?: string;
 }
 
 const STORAGE_KEY = "sinea_kontributor_my_films_v1";
-
-const INITIAL_FILMS: MyFilmItem[] = [
-  {
-    id: "film-1",
-    title: "Layar di Ujung Senja",
-    genre: "Drama",
-    genres: ["Drama", "Fiksi"],
-    year: 2025,
-    durationMinutes: 16,
-    completeness: 100,
-    status: "Lengkap",
-    language: "Bahasa Indonesia",
-    director: "Raka Pratama",
-    productionHouse: "Sinema Senja Pictures",
-    updatedAt: "2 hari lalu",
-  },
-  {
-    id: "film-2",
-    title: "Langkah Kecil di Pelabuhan",
-    genre: "Drama",
-    genres: ["Drama", "Documentary"],
-    year: 2025,
-    durationMinutes: 14,
-    completeness: 100,
-    status: "Sudah Disubmit",
-    language: "Bahasa Indonesia",
-    director: "Dina Kartika",
-    productionHouse: "Pelabuhan Indie Film",
-    updatedAt: "5 hari lalu",
-  },
-  {
-    id: "film-3",
-    title: "Kabut Pagi di Lereng Merapi",
-    genre: "Horror",
-    genres: ["Horror", "Mystery"],
-    year: 2026,
-    durationMinutes: 18,
-    completeness: 70,
-    status: "Draft",
-    language: "Bahasa Jawa",
-    director: "Bagus Santoso",
-    productionHouse: "Merapi Visual Lab",
-    updatedAt: "1 minggu lalu",
-  },
-  {
-    id: "film-4",
-    title: "Senandung Kota Tua",
-    genre: "Drama",
-    genres: ["Drama"],
-    year: 2025,
-    durationMinutes: 12,
-    completeness: 45,
-    status: "Draft",
-    language: "Bahasa Indonesia",
-    director: "Nadia Putri",
-    productionHouse: "Kota Tua Collective",
-    updatedAt: "2 minggu lalu",
-  },
-];
 
 function getStatusBadgeClass(status: FilmDataStatus): string {
   switch (status) {
@@ -140,21 +85,25 @@ export default function KontributorMyFilmPage() {
       .get("/creator/my-films")
       .then((res) => {
         if (Array.isArray(res.data)) {
-          const mapped: MyFilmItem[] = res.data.map((item: any) => ({
-            id: String(item.id),
-            title: item.title,
-            genre: item.genre || "Fiksi",
-            genres: item.genre ? [item.genre] : ["Fiksi"],
-            year: item.releaseYear || 2026,
-            durationMinutes: item.durationMinutes || 15,
-            completeness: 100,
-            status: item.status === "SUBMITTED" ? "Sudah Disubmit" : "Lengkap",
-            language: "Indonesia",
-            synopsis: item.synopsis || "",
-            driveUrl: item.gdriveUrl,
-            posterUrl: item.posterUrl || undefined,
-            updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
-          }));
+          const mapped: MyFilmItem[] = res.data.map((item: any) => {
+            const latestSubStatus = item.submissions?.[0]?.status;
+            return {
+              id: String(item.id),
+              title: item.title,
+              genre: item.genre || "Fiksi",
+              genres: item.genre ? [item.genre] : ["Fiksi"],
+              year: item.releaseYear || 2026,
+              durationMinutes: item.durationMinutes || 15,
+              completeness: 100,
+              status: latestSubStatus ? "Sudah Disubmit" : "Lengkap",
+              language: "Indonesia",
+              synopsis: item.synopsis || "",
+              driveUrl: item.gdriveUrl,
+              posterUrl: item.posterUrl || undefined,
+              originalityDocUrl: item.originalityDocUrl || undefined,
+              updatedAt: new Date(item.updatedAt).toLocaleDateString("id-ID"),
+            };
+          });
           setFilms(mapped);
         }
       })

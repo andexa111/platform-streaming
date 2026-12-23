@@ -162,7 +162,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
     setError(null);
     setNotice(null);
     const roleTarget: RoleTarget = isPeserta
-      ? selectedRoles[u.id] === "peserta_pelajar"
+      ? u.creatorProfile?.roleTarget === "peserta_pelajar" || u.role === "peserta_pelajar"
         ? "peserta_pelajar"
         : "peserta_umum"
       : "kontributor";
@@ -335,23 +335,22 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                       </td>
                       <td className="p-4">
                         {isPeserta ? (
-                          <select
-                            value={currentRole}
-                            onChange={(e) =>
-                              setSelectedRoles((prev) => ({
-                                ...prev,
-                                [u.id]: e.target.value as RoleTarget,
-                              }))
-                            }
-                            disabled={busy}
-                            className="h-9 px-3 rounded-lg border border-border bg-background text-xs font-semibold text-foreground"
-                          >
-                            <option value="peserta_umum">Peserta Umum (1 Slot)</option>
-                            <option value="peserta_pelajar">Peserta Pelajar (1 Slot)</option>
-                          </select>
+                          cp?.roleTarget === "peserta_pelajar" || u.role === "peserta_pelajar" ? (
+                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-peserta/10 text-peserta text-xs font-semibold">
+                              Peserta Pelajar
+                            </span>
+                          ) : cp?.roleTarget === "peserta_umum" || u.role === "peserta_umum" ? (
+                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-peserta/10 text-peserta text-xs font-semibold">
+                              Peserta Umum
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold">
+                              Belum Pilih Jalur
+                            </span>
+                          )
                         ) : (
                           <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-brand/10 text-brand text-xs font-semibold">
-                            Kontributor (2 Slot)
+                            Kontributor
                           </span>
                         )}
                       </td>

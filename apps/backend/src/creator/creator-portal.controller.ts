@@ -28,10 +28,21 @@ export class CreatorPortalController {
     return this.portalService.getPortalProfile(req.creatorProfile);
   }
 
+  @Get('transactions')
+  getTransactions(@Req() req: any) {
+    return this.portalService.getTransactions(req.creatorProfile);
+  }
+
   @Post('upload-poster')
   @UseInterceptors(FileInterceptor('poster'))
   uploadPoster(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
     return this.portalService.uploadCreatorPoster(req.creatorProfile.id, file);
+  }
+
+  @Post('upload-originality-doc')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadOriginalityDoc(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
+    return this.portalService.uploadOriginalityDoc(req.creatorProfile.id, file);
   }
 
   @Get('my-films')
@@ -66,6 +77,15 @@ export class CreatorPortalController {
   @Get('submissions/history')
   getHistory(@Req() req: any) {
     return this.portalService.getSubmissionHistory(req.creatorProfile.id);
+  }
+
+  @Patch('submissions/:id')
+  updateSubmission(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateMyFilmDto,
+  ) {
+    return this.portalService.updateSubmission(req.creatorProfile, id, dto);
   }
 
   @Patch('submissions/:id/revise')

@@ -68,6 +68,109 @@ export class CreatorPortalService {
     };
   }
 
+  private async generateNextInvoiceNo(
+    tx: { registrationPayment: PrismaService['registrationPayment'] },
+    date = new Date(),
+  ) {
+    const lastPayment = await tx.registrationPayment.findFirst({
+      orderBy: { id: 'desc' },
+      select: { id: true },
+    });
+    const nextSeq = (lastPayment?.id ?? 0) + 1;
+    return `INV-SINEA-${date.getFullYear()}-${String(nextSeq).padStart(4, '0')}`;
+  }
+
+  async getTransactions(profile: CreatorProfile) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: profile.userId },
+      select: { id: true, name: true, email: true },
+    });
+
+    let payments = await this.prisma.registrationPayment.findMany({
+      where: { creatorId: profile.id },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    // Jika akun sudah ACTIVE_UNLOCKED (misal via backdoor/seed lama) tetapi belum punya record transaksi,
+    // buatkan record invoice otomatis berdasarkan ID terakhir di database.
+    if (
+      payments.length === 0 &&
+      profile.onboardingStatus === OnboardingStatus.ACTIVE_UNLOCKED
+    ) {
+      const now = profile.finalApprovedAt || profile.createdAt || new Date();
+      const amount =
+        profile.roleTarget === Role.kontributor
+          ? 500000
+          : profile.roleTarget === Role.peserta_pelajar
+          ? 100000
+          : 200000;
+      const invoiceNo = await this.generateNextInvoiceNo(this.prisma, now);
+      const created = await this.prisma.registrationPayment.create({
+        data: {
+          order_id: invoiceNo,
+          creatorId: profile.id,
+          userId: profile.userId,
+          paymentType: 'registration',
+          slotsAdded: profile.submissionQuota,
+          amount,
+          status: PaymentStatus.paid,
+          paidAt: now,
+        },
+      });
+      payments = [created];
+    }
+
+    const portal: 'kontributor' | 'peserta' =
+      profile.roleTarget === Role.kontributor ? 'kontributor' : 'peserta';
+
+    const formatWib = (d: Date) =>
+      `${d.toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })}, ${d.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })} WIB`;
+
+    return payments.map((p) => {
+      const isExtra = p.paymentType === 'extra_slot';
+      const title = isExtra
+        ? `Penambahan ${p.slotsAdded || 1} Kuota Film`
+        : profile.roleTarget === Role.kontributor
+        ? 'Aktivasi Akun Kontributor Sinea'
+        : profile.roleTarget === Role.peserta_pelajar
+        ? 'Aktivasi Akun Peserta Pelajar FFAB'
+        : 'Aktivasi Akun Peserta Umum FFAB';
+
+      return {
+        id: String(p.id),
+        invoiceNo: p.order_id,
+        portal,
+        type: isExtra ? 'tambah_kuota' : 'aktivasi',
+        title,
+        quotaAdded: isExtra ? p.slotsAdded || 1 : profile.submissionQuota,
+        amount: p.amount,
+        status:
+          p.status === PaymentStatus.paid
+            ? 'paid'
+            : p.status === PaymentStatus.cancelled
+            ? 'failed'
+            : 'pending',
+        paymentMethod: p.snapToken
+          ? 'Midtrans Payment Gateway'
+          : 'Aktivasi Manual Admin',
+        customerName: profile.fullName || user?.name || '-',
+        customerEmail: user?.email || '-',
+        customerPhone: profile.phone || '-',
+        institutionOrPh: profile.phName || profile.schoolName || '-',
+        createdAt: formatWib(p.createdAt),
+        paidAt: p.paidAt ? formatWib(p.paidAt) : undefined,
+      };
+    });
+  }
+
   // ==================== MY FILM CRUD ====================
 
   async uploadCreatorPoster(creatorId: number, file?: Express.Multer.File) {
@@ -102,9 +205,43 @@ export class CreatorPortalService {
     };
   }
 
+  async uploadOriginalityDoc(creatorId: number, file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('File surat originalitas wajib dipilih.');
+    }
+    const isPdfMime = file.mimetype === 'application/pdf';
+    const isPdfExt = file.originalname?.toLowerCase().endsWith('.pdf');
+    if (!isPdfMime && !isPdfExt) {
+      throw new BadRequestException('Surat originalitas harus berformat PDF.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file surat originalitas maksimal 10 MB.');
+    }
+
+    const fileName = `creator-${creatorId}-${Date.now()}.pdf`;
+    const originalityDocUrl = await this.r2.uploadToStorage(
+      'uploads/originality-docs',
+      fileName,
+      file.buffer,
+      'application/pdf',
+    );
+
+    return {
+      message: 'Surat originalitas berhasil diunggah ke R2.',
+      originalityDocUrl,
+    };
+  }
+
   async getMyFilms(creatorId: number) {
     return this.prisma.myFilm.findMany({
       where: { creatorId },
+      include: {
+        submissions: {
+          select: { id: true, status: true },
+          orderBy: { submittedAt: 'desc' },
+          take: 1,
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -122,6 +259,7 @@ export class CreatorPortalService {
         posterUrl: dto.posterUrl?.trim() || null,
         trailerUrl: dto.trailerUrl?.trim() || null,
         gdriveUrl: dto.gdriveUrl.trim(),
+        originalityDocUrl: dto.originalityDocUrl?.trim() || null,
       },
     });
   }
@@ -131,6 +269,19 @@ export class CreatorPortalService {
     if (!film || film.creatorId !== creatorId) {
       throw new NotFoundException('Film di My Film tidak ditemukan.');
     }
+
+    const approvedSubmission = await this.prisma.filmSubmission.findFirst({
+      where: {
+        myFilmId: id,
+        status: { in: [SubmissionStatus.ACCEPTED, SubmissionStatus.PUBLISHED] },
+      },
+    });
+    if (approvedSubmission) {
+      throw new ForbiddenException(
+        'Film sudah lolos kurasi dan tidak dapat diedit lagi.',
+      );
+    }
+
     if (dto.durationMinutes !== undefined && dto.durationMinutes > 30) {
       throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
     }
@@ -138,19 +289,39 @@ export class CreatorPortalService {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
 
-    return this.prisma.myFilm.update({
+    const updateData = {
+      ...(dto.title !== undefined && { title: dto.title.trim() }),
+      ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
+      ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+      ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
+      ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
+      ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
+      ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
+      ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+      ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+    };
+
+    const updated = await this.prisma.myFilm.update({
       where: { id },
-      data: {
-        ...(dto.title !== undefined && { title: dto.title.trim() }),
-        ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
-        ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
-        ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
-        ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
-        ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
-        ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
-        ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
-      },
+      data: updateData,
     });
+
+    // Sinkronkan perubahan ke submission yang masih aktif sebelum lolos kurasi
+    await this.prisma.filmSubmission.updateMany({
+      where: {
+        myFilmId: id,
+        status: {
+          in: [
+            SubmissionStatus.SUBMITTED,
+            SubmissionStatus.UNDER_REVIEW,
+            SubmissionStatus.REVISION_REQUIRED,
+          ],
+        },
+      },
+      data: updateData,
+    });
+
+    return updated;
   }
 
   async deleteMyFilm(creatorId: number, id: number) {
@@ -190,6 +361,7 @@ export class CreatorPortalService {
       posterUrl: dto.posterUrl?.trim() || null,
       trailerUrl: dto.trailerUrl?.trim() || null,
       gdriveUrl: dto.gdriveUrl?.trim() || '',
+      originalityDocUrl: dto.originalityDocUrl?.trim() || null,
     };
 
     if (dto.myFilmId) {
@@ -206,6 +378,7 @@ export class CreatorPortalService {
         posterUrl: dto.posterUrl?.trim() ?? bankFilm.posterUrl,
         trailerUrl: dto.trailerUrl?.trim() ?? bankFilm.trailerUrl,
         gdriveUrl: dto.gdriveUrl?.trim() || bankFilm.gdriveUrl,
+        originalityDocUrl: dto.originalityDocUrl?.trim() ?? bankFilm.originalityDocUrl,
       };
     }
 
@@ -262,6 +435,74 @@ export class CreatorPortalService {
     });
   }
 
+  async updateSubmission(
+    profile: CreatorProfile,
+    submissionId: number,
+    dto: UpdateMyFilmDto,
+  ) {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+    });
+    if (!sub || sub.creatorId !== profile.id) {
+      throw new NotFoundException('Pengajuan film tidak ditemukan.');
+    }
+    if (
+      sub.status === SubmissionStatus.ACCEPTED ||
+      sub.status === SubmissionStatus.PUBLISHED
+    ) {
+      throw new ForbiddenException(
+        'Film sudah lolos kurasi dan tidak dapat diedit lagi.',
+      );
+    }
+    if (sub.status === SubmissionStatus.REJECTED) {
+      throw new ForbiddenException(
+        'Pengajuan yang sudah ditolak tidak dapat diedit.',
+      );
+    }
+
+    if (
+      profile.roleTarget === Role.kontributor &&
+      dto.durationMinutes !== undefined &&
+      dto.durationMinutes > 30
+    ) {
+      throw new BadRequestException(
+        'Durasi film kurasi Kontributor maksimal 30 menit.',
+      );
+    }
+    if (dto.gdriveUrl !== undefined) {
+      this.validateGdriveUrl(dto.gdriveUrl);
+    }
+
+    const updateData = {
+      ...(dto.title !== undefined && { title: dto.title.trim() }),
+      ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
+      ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+      ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
+      ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
+      ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
+      ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
+      ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+      ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+    };
+
+    const updated = await this.prisma.filmSubmission.update({
+      where: { id: submissionId },
+      data: updateData,
+    });
+
+    if (sub.myFilmId) {
+      await this.prisma.myFilm.update({
+        where: { id: sub.myFilmId },
+        data: updateData,
+      }).catch(() => undefined);
+    }
+
+    return {
+      message: 'Data film berhasil diperbarui.',
+      submission: updated,
+    };
+  }
+
   async reviseSubmission(profile: CreatorProfile, submissionId: number, dto: UpdateMyFilmDto) {
     if (profile.roleTarget !== Role.kontributor) {
       throw new ForbiddenException('Hanya akun Kontributor yang memiliki alur revisi.');
@@ -294,6 +535,7 @@ export class CreatorPortalService {
           ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
           ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
           ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+          ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
           status: SubmissionStatus.SUBMITTED,
           revisionNote: null,
         },
@@ -656,12 +898,14 @@ export class CreatorPortalService {
         where: { creatorId: profile.id, paymentType: 'registration', status: PaymentStatus.paid },
       });
       if (!existingPaid) {
+        const invoiceNo = await this.generateNextInvoiceNo(tx, now);
         await tx.registrationPayment.create({
           data: {
-            order_id: `MANUAL-${Date.now()}-U${userId}`,
+            order_id: invoiceNo,
             creatorId: profile.id,
             userId,
             paymentType: 'registration',
+            slotsAdded: defaultQuota,
             amount,
             status: PaymentStatus.paid,
             paidAt: now,
@@ -753,6 +997,24 @@ export class CreatorPortalService {
     };
   }
 
+  async adminListPesertaSubmissions() {
+    return this.prisma.filmSubmission.findMany({
+      where: {
+        ownerRole: { in: [Role.peserta_umum, Role.peserta_pelajar] },
+        adminPassed: true,
+      },
+      include: {
+        creator: {
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+          },
+        },
+        history: { orderBy: { createdAt: 'asc' } },
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+  }
+
   async adminPublishSubmissionToCatalog(
     submissionId: number,
     adminId: number,
@@ -765,13 +1027,25 @@ export class CreatorPortalService {
     if (!sub) {
       throw new NotFoundException('Pengajuan film tidak ditemukan.');
     }
-    if (sub.status !== SubmissionStatus.ACCEPTED) {
-      throw new BadRequestException('Hanya film berstatus ACCEPTED yang dapat dipublikasikan.');
+    if (sub.publishedFilmId) {
+      throw new BadRequestException('Film ini sudah dipublikasikan ke katalog.');
+    }
+
+    const isKontributor = sub.ownerRole === Role.kontributor;
+    const canPublish = isKontributor
+      ? sub.status === SubmissionStatus.ACCEPTED
+      : sub.status === SubmissionStatus.ACCEPTED || sub.adminPassed;
+
+    if (!canPublish) {
+      throw new BadRequestException(
+        isKontributor
+          ? 'Hanya film berstatus ACCEPTED yang dapat dipublikasikan.'
+          : 'Film Peserta harus Lolos Administrasi terlebih dahulu sebelum dapat dipublikasikan.',
+      );
     }
 
     const now = new Date();
     const year = now.getFullYear();
-    const isKontributor = sub.ownerRole === Role.kontributor;
     const sourceType: FilmSourceType = isKontributor
       ? FilmSourceType.contributor
       : FilmSourceType.peserta_ffab;
@@ -785,6 +1059,22 @@ export class CreatorPortalService {
       : new Date(Date.UTC(year, 6, 31, 23, 59, 59));
 
     const result = await this.prisma.$transaction(async (tx) => {
+      let categoryConnect: { id: number } | undefined;
+      if (!isKontributor) {
+        const targetSlug = sub.curationPassed
+          ? 'lolos-kurasi'
+          : 'dalam-masa-kurasi';
+        const targetName = sub.curationPassed
+          ? 'Film Lolos Kurasi'
+          : 'Film dalam Masa Kurasi';
+        const cat = await tx.category.upsert({
+          where: { slug: targetSlug },
+          update: {},
+          create: { name: targetName, slug: targetSlug },
+        });
+        categoryConnect = { id: cat.id };
+      }
+
       const film = await tx.film.create({
         data: {
           title: sub.title,
@@ -800,6 +1090,9 @@ export class CreatorPortalService {
           is_published: true,
           published_start: publishedStart,
           published_end: publishedEnd,
+          ...(categoryConnect
+            ? { categories: { connect: [categoryConnect] } }
+            : {}),
         },
       });
 
@@ -815,7 +1108,11 @@ export class CreatorPortalService {
         data: {
           submissionId,
           status: SubmissionStatus.PUBLISHED,
-          note: `Film resmi tayang di katalog Sinea (ID Film: ${film.id}).`,
+          note: isKontributor
+            ? `Film resmi tayang di katalog Sinea (ID Film: ${film.id}).`
+            : sub.curationPassed
+            ? `Film tayang di katalog Sinea pada section Film Lolos Kurasi (ID Film: ${film.id}).`
+            : `Film lolos administrasi & diupload oleh Admin ke section Film dalam Masa Kurasi (ID Film: ${film.id}).`,
           actorId: adminId,
         },
       });

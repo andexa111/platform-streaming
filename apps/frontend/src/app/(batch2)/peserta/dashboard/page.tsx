@@ -33,17 +33,26 @@ export default function PesertaDashboardPage() {
   const [showTambahKuota, setShowTambahKuota] = useState(false);
   const [extraQuota, setExtraQuota] = useState(0);
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
+  const [myFilmCount, setMyFilmCount] = useState(0);
+  const [passedCount, setPassedCount] = useState(0);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   useEffect(() => {
-    Promise.all([api.get('/creator/profile').catch(() => null), api.get('/creator/submissions/history').catch(() => null)]).then(([profRes, histRes]) => {
+    Promise.all([
+      api.get('/creator/profile').catch(() => null),
+      api.get('/creator/submissions/history').catch(() => null),
+      api.get('/creator/my-films').catch(() => null),
+    ]).then(([profRes, histRes, myFilmsRes]) => {
       if (profRes?.data) {
         updatePortalUser({
           status: 'unlocked',
           submissionQuota: profRes.data.totalQuota ?? 1,
           usedQuota: profRes.data.usedQuota ?? 0,
         });
+      }
+      if (myFilmsRes?.data && Array.isArray(myFilmsRes.data)) {
+        setMyFilmCount(myFilmsRes.data.length);
       }
       if (histRes?.data && Array.isArray(histRes.data)) {
         const mapped: SubmissionRow[] = histRes.data.map((s: any) => ({
@@ -58,6 +67,11 @@ export default function PesertaDashboardPage() {
           actionLabel: 'Lihat Detail',
         }));
         setSubmissions(mapped);
+        setPassedCount(
+          histRes.data.filter(
+            (s: any) => s.curationPassed || s.status === 'ACCEPTED' || s.status === 'PUBLISHED'
+          ).length
+        );
       }
     });
   }, [updatePortalUser]);
@@ -145,7 +159,7 @@ export default function PesertaDashboardPage() {
             <Film className="w-5 h-5 text-white/85" aria-hidden="true" />
           </div>
           <div className="mt-2">
-            <p className="text-4xl font-bold text-white tabular-nums leading-none">3</p>
+            <p className="text-4xl font-bold text-white tabular-nums leading-none">{myFilmCount}</p>
             <p className="text-[11px] font-semibold text-white/90 mt-1">Siap diajukan ke festival</p>
           </div>
           <svg className="absolute -bottom-2 -right-2 w-28 h-16 opacity-20 pointer-events-none" viewBox="0 0 120 60" fill="none" aria-hidden="true">
@@ -160,7 +174,7 @@ export default function PesertaDashboardPage() {
             <ClipboardCheck className="w-5 h-5 text-white/85" aria-hidden="true" />
           </div>
           <div className="mt-2">
-            <p className="text-4xl font-bold text-white tabular-nums leading-none">1</p>
+            <p className="text-4xl font-bold text-white tabular-nums leading-none">{passedCount}</p>
             <p className="text-[11px] font-semibold text-white/90 mt-1">Diterima dalam seleksi festival</p>
           </div>
           <svg className="absolute -bottom-2 -right-2 w-28 h-16 opacity-20 pointer-events-none" viewBox="0 0 120 60" fill="none" aria-hidden="true">
@@ -201,25 +215,33 @@ export default function PesertaDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {paginatedSubmissions.map((row) => {
-                const badge = STATUS_BADGE_MAP[row.status];
-                return (
-                  <tr key={row.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="py-3.5 pr-4">
-                      <span className="text-sm font-semibold text-foreground">{row.title}</span>
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">{row.date}</td>
-                    <td className="py-3.5 pr-4">
-                      <span className={cn('inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold', badge.pill)}>{row.status}</span>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      <Link href="/peserta/history" className="text-xs font-semibold text-peserta dark:text-[#9AC0FF] hover:underline">
-                        {row.actionLabel}
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+              {paginatedSubmissions.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                    Belum ada submission film.
+                  </td>
+                </tr>
+              ) : (
+                paginatedSubmissions.map((row) => {
+                  const badge = STATUS_BADGE_MAP[row.status];
+                  return (
+                    <tr key={row.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="py-3.5 pr-4">
+                        <span className="text-sm font-semibold text-foreground">{row.title}</span>
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">{row.date}</td>
+                      <td className="py-3.5 pr-4">
+                        <span className={cn('inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold', badge.pill)}>{row.status}</span>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <Link href={`/peserta/history/${row.id}`} className="text-xs font-semibold text-peserta dark:text-[#9AC0FF] hover:underline">
+                          {row.actionLabel}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

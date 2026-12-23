@@ -52,6 +52,7 @@ export default function PesertaAktivasiPage() {
   // Mulai dari Step 1 (Pilih Jalur) sesuai alur
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [jalur, setJalur] = useState<JalurPeserta>('umum');
+  const [jalurSelected, setJalurSelected] = useState(false);
   const [verifikasiState, setVerifikasiState] = useState<VerifikasiSubState>('form');
   const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('default');
 
@@ -89,8 +90,14 @@ export default function PesertaAktivasiPage() {
           if (d.fullName) setNama(d.fullName);
           if (d.phone) setWhatsapp(d.phone);
           if (d.schoolName) setSekolah(d.schoolName);
-          if (d.roleTarget === 'peserta_pelajar') setJalur('pelajar');
-          if (d.roleTarget === 'peserta_umum') setJalur('umum');
+          if (d.roleTarget === 'peserta_pelajar') {
+            setJalur('pelajar');
+            setJalurSelected(true);
+          }
+          if (d.roleTarget === 'peserta_umum') {
+            setJalur('umum');
+            setJalurSelected(true);
+          }
 
           if (d.onboardingStatus === 'PENDING_DOCS') {
             setStep(2);
@@ -186,6 +193,7 @@ export default function PesertaAktivasiPage() {
 
   const handleSelectJalur = (next: JalurPeserta) => {
     setJalur(next);
+    setJalurSelected(true);
     setFieldErrors({});
   };
 
@@ -436,10 +444,16 @@ export default function PesertaAktivasiPage() {
             { id: 2 as const, label: 'Verifikasi Data' },
             { id: 3 as const, label: 'Pembayaran' },
           ].map((item) => {
-            const isPaymentStep = item.id === 3;
-            const isLockedStep = isPaymentStep && verifikasiState !== 'verified';
+            const isVerifikasiLocked = item.id === 2 && !jalurSelected;
+            const isPaymentLocked = item.id === 3 && verifikasiState !== 'verified';
+            const isLockedStep = isVerifikasiLocked || isPaymentLocked;
             const isActive = step === item.id;
             const isDone = step > item.id || (item.id === 2 && verifikasiState === 'verified');
+            const lockTitle = isVerifikasiLocked
+              ? 'Pilih jalur Umum atau Pelajar terlebih dahulu'
+              : isPaymentLocked
+              ? 'Dokumen harus diverifikasi Admin Kurator terlebih dahulu'
+              : undefined;
             return (
               <button
                 key={item.id}
@@ -448,7 +462,7 @@ export default function PesertaAktivasiPage() {
                 onClick={() => {
                   if (!isLockedStep) setStep(item.id);
                 }}
-                title={isLockedStep ? 'Dokumen harus diverifikasi Admin Kurator terlebih dahulu' : undefined}
+                title={lockTitle}
                 className={cn(
                   'flex items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors',
                   isLockedStep
@@ -496,7 +510,7 @@ export default function PesertaAktivasiPage() {
               },
             ] as const
           ).map((item) => {
-            const selected = jalur === item.id;
+            const selected = jalurSelected && jalur === item.id;
             const Icon = item.Icon;
             return (
               <article

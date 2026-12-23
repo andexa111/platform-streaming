@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Eye, Film, Search } from "lucide-react";
+import { Eye, Film, Lock, Pencil, Search, X } from "lucide-react";
 import {
   PESERTA_SUBMISSION_ITEMS,
   type PesertaSubmissionItem,
@@ -15,25 +15,45 @@ function getStatusPillClass(_status: PesertaSubmissionStatus): string {
   return "bg-[#E6F0FA] text-peserta border-sky-200 dark:bg-peserta/25 dark:text-[#9AC0FF] dark:border-peserta/40";
 }
 
+interface EditableSubmissionItem extends PesertaSubmissionItem {
+  rawStatus?: string;
+  isLocked?: boolean;
+}
+
 export default function PesertaHistoryPage() {
-  const [items, setItems] = useState<PesertaSubmissionItem[]>([]);
+  const [items, setItems] = useState<EditableSubmissionItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
+
+  const [editingItem, setEditingItem] = useState<EditableSubmissionItem | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editSynopsis, setEditSynopsis] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     api
       .get("/creator/submissions/history")
       .then((res) => {
         if (!Array.isArray(res.data)) return;
-        const mapped: PesertaSubmissionItem[] = res.data.map((s: any) => {
+        const mapped: EditableSubmissionItem[] = res.data.map((s: any) => {
           const formattedDate = new Date(s.submittedAt).toLocaleDateString("id-ID", {
             day: "2-digit",
             month: "short",
             year: "numeric",
           });
+          const rawStatus = s.status || "SUBMITTED";
+          const isLocked =
+            rawStatus === "ACCEPTED" ||
+            rawStatus === "PUBLISHED" ||
+            rawStatus === "REJECTED";
           const status: PesertaSubmissionStatus = "submitted";
-          const statusLabel = "Submitted";
+          const statusLabel =
+            rawStatus === "ACCEPTED" || rawStatus === "PUBLISHED"
+              ? "Lolos Kurasi"
+              : rawStatus === "REJECTED"
+                ? "Ditolak"
+                : "Submitted";
           const logs = Array.isArray(s.logs) && s.logs.length > 0
             ? s.logs
             : [
@@ -55,6 +75,8 @@ export default function PesertaHistoryPage() {
             submittedDate: formattedDate,
             status,
             statusLabel,
+            rawStatus,
+            isLocked,
             completeness: typeof s.completeness === "number" ? s.completeness : 90,
             synopsis: s.synopsis || "",
             director: s.director || "-",
@@ -68,6 +90,41 @@ export default function PesertaHistoryPage() {
         // Fallback to mock items in preview mode
       });
   }, []);
+
+  const openEditModal = (item: EditableSubmissionItem) => {
+    setEditingItem(item);
+    setEditTitle(item.title);
+    setEditSynopsis(item.synopsis || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || editingItem.isLocked) return;
+    if (!editTitle.trim()) {
+      alert("Judul film wajib diisi.");
+      return;
+    }
+
+    try {
+      setSavingEdit(true);
+      await api.patch(`/creator/submissions/${editingItem.id}`, {
+        title: editTitle.trim(),
+        synopsis: editSynopsis.trim(),
+      });
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === editingItem.id
+            ? { ...it, title: editTitle.trim(), synopsis: editSynopsis.trim() }
+            : it
+        )
+      );
+      setEditingItem(null);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || "Gagal memperbarui data film.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -196,14 +253,36 @@ export default function PesertaHistoryPage() {
                     </td>
 
                     <td className="py-4 px-5 text-right whitespace-nowrap">
-                      <Link
-                        href={`/peserta/history/${item.id}`}
-                        title="Lihat detail"
-                        aria-label={`Lihat detail ${item.title}`}
-                        className="inline-flex items-center justify-center p-2 rounded-lg bg-peserta hover:bg-peserta-dark text-white shadow-sm transition-colors"
-                      >
-                        <Eye className="w-4 h-4" aria-hidden="true" />
-                      </Link>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {item.isLocked ? (
+                          <span
+                            title="Sudah lolos kurasi, tidak dapat diedit"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold border border-border cursor-not-allowed"
+                          >
+                            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Terkunci</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(item)}
+                            title="Edit judul & deskripsi (sebelum lolos kurasi)"
+                            aria-label={`Edit ${item.title}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-peserta" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        <Link
+                          href={`/peserta/history/${item.id}`}
+                          title="Lihat detail"
+                          aria-label={`Lihat detail ${item.title}`}
+                          className="inline-flex items-center justify-center p-2 rounded-lg bg-peserta hover:bg-peserta-dark text-white shadow-sm transition-colors"
+                        >
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -221,6 +300,72 @@ export default function PesertaHistoryPage() {
           itemLabel="submission"
         />
       </section>
+
+      {/* Edit Modal (Sebelum Lolos Kurasi) */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-card border border-border rounded-2xl shadow-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-border flex items-center justify-between">
+              <h3 className="text-base font-bold text-foreground">
+                Edit Data Film (Sebelum Lolos Kurasi)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Judul Film
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-peserta/30 focus:border-peserta"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">
+                  Sinopsis / Deskripsi Film
+                </label>
+                <textarea
+                  rows={5}
+                  value={editSynopsis}
+                  onChange={(e) => setEditSynopsis(e.target.value)}
+                  placeholder="Perbaiki typo atau perbarui deskripsi film..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-peserta/30 focus:border-peserta resize-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="px-4 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {savingEdit ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
