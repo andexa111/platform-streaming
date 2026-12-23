@@ -415,30 +415,7 @@ export default function KontributorSubmissionDetailPage() {
                     : "ring-4 ring-brand/20"
               : "";
 
-            if (loading) {
-    return (
-      <div className="py-20 flex justify-center">
-        <div className="w-9 h-9 border-4 border-brand border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (!submission) {
-    return (
-      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4">
-        <p className="text-base font-bold text-foreground">Data submission tidak ditemukan.</p>
-        <Link
-          href="/kontributor/history"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Kembali ke History</span>
-        </Link>
-      </div>
-    );
-  }
-
-  return (
+            return (
               <li key={entry.id} className="relative flex gap-4 pb-6 last:pb-0">
                 {!isLast && (
                   <span
