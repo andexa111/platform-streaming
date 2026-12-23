@@ -512,7 +512,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
               >
                 <XCircle className="w-4 h-4" />
-                <span>Tolak Berkas</span>
+                <span>Tolak</span>
               </button>
               <button
                 type="button"
@@ -520,15 +520,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-semibold"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>ACC Berkas (Tahap Payment)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleManualAction(docModal.user, "unlock")}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-              >
-                <Unlock className="w-4 h-4" />
-                <span>ACC &amp; Buka Akses (Unlock)</span>
+                <span>Setujui</span>
               </button>
             </div>
           </div>

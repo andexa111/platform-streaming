@@ -216,14 +216,15 @@ export default function KontributorSubmissionDetailPage() {
         : "Submitted";
 
   const revisionReason =
-    submission.revisionNote?.reason ||
+    submission?.revisionNote?.reason ||
     "Audio dialog pada menit 04:12-05:30 mengalami distorsi dan folder Google Drive belum menyertakan file trailer. Silakan perbaiki lalu ajukan ulang.";
 
   const rejectionReason =
-    submission.rejectionNote?.reason ||
+    submission?.rejectionNote?.reason ||
     "Materi film tidak memenuhi ketentuan kurasi/teknis Sinea.id. Jatah slot film Anda tidak berkurang dan dapat digunakan kembali untuk mengajukan film lain.";
 
   const handleSimulateStatus = (nextStatus: SubmissionStatus) => {
+    if (!submission) return;
     setStatus(nextStatus);
     setResubmitNotice(null);
 
