@@ -222,7 +222,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
       'Peserta Umum membayar Rp200.000 per film. Peserta Umum adalah masyarakat umum, termasuk mahasiswa.',
       'Peserta Pelajar membayar Rp100.000 per film. Peserta Pelajar adalah siswa SD, SMP, SMA, SMK, atau sederajat, dan harus berstatus pelajar aktif saat mendaftar.',
       'Peserta boleh mengirim lebih dari satu film. Setiap film yang didaftarkan dibayar terpisah.',
-      'Kontributor membayar Rp300.000 dengan kuota 2 film. Biaya ini adalah biaya pendaftaran dan layanan penayangan, bukan investasi, dan tidak ada bagi hasil atau imbal balik keuangan.',
+      'Kontributor membayar Rp500.000 dengan kuota 2 film. Biaya ini adalah biaya pendaftaran dan layanan penayangan, bukan investasi, dan tidak ada bagi hasil atau imbal balik keuangan.',
       'Biaya pendaftaran tidak menjamin film lolos verifikasi atau penjurian.',
     ],
   },
@@ -397,7 +397,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
 ];
 
 export const REFUND_INTRO =
-  'Biaya yang sudah dibayar tidak dapat dikembalikan, kecuali terjadi kesalahan dari pihak Sinea.id sebagaimana dijelaskan di bawah ini. Kebijakan ini berlaku untuk biaya pendaftaran Kontributor (Rp300.000), biaya pendaftaran Peserta Umum (Rp200.000), Peserta Pelajar (Rp100.000), dan kuota tambahan Peserta. Menonton di Sinea.id gratis, sehingga tidak ada refund untuk penonton.';
+  'Biaya yang sudah dibayar tidak dapat dikembalikan, kecuali terjadi kesalahan dari pihak Sinea.id sebagaimana dijelaskan di bawah ini. Kebijakan ini berlaku untuk biaya pendaftaran Kontributor (Rp500.000), biaya pendaftaran Peserta Umum (Rp200.000), Peserta Pelajar (Rp100.000), dan kuota tambahan Peserta. Menonton di Sinea.id gratis, sehingga tidak ada refund untuk penonton.';
 
 export const REFUND_SECTIONS: LegalSection[] = [
   {
@@ -450,7 +450,7 @@ export const PAYMENT_INTRO =
 export const PAYMENT_FEES_TABLE: TableData = {
   headers: ['Peran', 'Biaya', 'Cakupan'],
   rows: [
-    ['Kontributor', 'Rp300.000', 'Biaya pendaftaran sebagai Kontributor, kuota 2 film'],
+    ['Kontributor', 'Rp500.000', 'Biaya pendaftaran sebagai Kontributor, kuota 2 film'],
     ['Peserta Umum', 'Rp200.000', 'Biaya pendaftaran kategori Umum, 1 film per peserta'],
     ['Peserta Pelajar', 'Rp100.000', 'Biaya pendaftaran kategori Pelajar, 1 film per peserta'],
     ['Kuota tambahan', 'Sesuai nominal pendaftaran awal', 'Penambahan kuota film apabila kuota sudah habis (baik peserta maupun kontributor)'],
@@ -543,7 +543,7 @@ export const HELP_FAQS: FaqItem[] = [
   },
   {
     question: 'Berapa biayanya?',
-    answer: 'Kontributor Rp300.000 (kuota 2 film). Peserta Umum Rp200.000 per film. Peserta Pelajar Rp100.000 per film.',
+    answer: 'Kontributor Rp500.000 (kuota 2 film). Peserta Umum Rp200.000 per film. Peserta Pelajar Rp100.000 per film.',
   },
   {
     question: 'Bagaimana cara mendaftar?',

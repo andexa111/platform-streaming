@@ -16,7 +16,7 @@ const TOR_READABLE_SECTIONS = [
     heading: "1. Ketentuan Umum Pendaftaran",
     points: [
       "Sinea.id membuka dua jalur pendaftaran resmi: Kontributor (penayangan karya di platform Sinea.id) dan Peserta Festival Film Anak Bangsa (FFAB).",
-      "Biaya pendaftaran: Kontributor Rp300.000 (kuota 2 film), Peserta Umum Rp200.000 (kuota 1 film), dan Peserta Pelajar Rp100.000 (kuota 1 film).",
+      "Biaya pendaftaran: Kontributor Rp500.000 (kuota 2 film), Peserta Umum Rp200.000 (kuota 1 film), dan Peserta Pelajar Rp100.000 (kuota 1 film).",
       "Setiap pendaftar wajib menggunakan nama lengkap resmi sesuai identitas untuk keperluan penerbitan Surat Pernyataan & Persetujuan serta Invoice.",
     ],
   },
@@ -32,7 +32,7 @@ const TOR_READABLE_SECTIONS = [
     heading: "3. Ketentuan Karya, Orisinalitas & Penayangan",
     points: [
       "Karya film wajib orisinal, tidak melanggar hak cipta musik/visual pihak mana pun, serta bebas unsur SARA, pornografi, atau ujaran kebencian.",
-      "Masa penayangan karya Kontributor berlaku pada periode Januari–September, sedangkan Peserta Festival pada periode Januari–Juli sesuai jadwal panitia.",
+      "Masa penayangan karya Kontributor berlaku 7 bulan (210 hari) sejak film ditayangkan oleh admin, sedangkan Peserta Festival pada periode Januari–Juli sesuai jadwal panitia.",
       "Peserta dan Kontributor mengirimkan tautan Google Drive video master (akses dibuka untuk tim kurasi/admin) beserta poster resmi film.",
     ],
   },

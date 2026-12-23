@@ -30,7 +30,7 @@ const JALUR_LIST: JalurInfo[] = [
     summary:
       "Jalur bagi pembuat film independen yang ingin menayangkan karyanya di katalog Sinea.id selama Masa Penayangan tanpa mengikuti penjurian.",
     specs: [
-      { label: "Biaya Pendaftaran", value: "Rp300.000 (kuota 2 film)" },
+      { label: "Biaya Pendaftaran", value: "Rp500.000 (kuota 2 film)" },
       { label: "Tambah Kuota", value: "Sesuai nominal pendaftaran awal" },
       { label: "Penilaian", value: "Verifikasi panitia & admin (tanpa penjurian)" },
       { label: "Dokumen Wajib", value: "KTP & persetujuan dokumen resmi" },

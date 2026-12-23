@@ -272,7 +272,7 @@ export function FilmFormWizard({
   }, [agreementModalOpen]);
 
   const durationMinutesNum = Number(form.durationMinutes) || 0;
-  const durationInvalid = form.durationMinutes.trim() !== "" && durationMinutesNum < 10;
+  const durationInvalid = form.durationMinutes.trim() !== "" && (durationMinutesNum < 10 || durationMinutesNum > 30);
 
   const isValidDriveUrl = (value: string) => {
     const trimmed = value.trim();
@@ -291,7 +291,7 @@ export function FilmFormWizard({
     if (form.title.trim()) score += 1;
     if (form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
-    if (durationMinutesNum >= 10) score += 1;
+    if (durationMinutesNum >= 10 && durationMinutesNum <= 30) score += 1;
     const hasDirector = form.directors.some((d) => d.name.trim());
     if (hasDirector) score += 1;
     score += 1; // Rumah produksi diambil dari profil
@@ -518,8 +518,8 @@ export function FilmFormWizard({
         setValidationError("Pilih atau buat minimal 1 tag genre film.");
         return;
       }
-      if (durationMinutesNum < 10) {
-        setValidationError("Durasi minimal 10 menit.");
+      if (durationMinutesNum < 10 || durationMinutesNum > 30) {
+        setValidationError("Durasi film kurasi Kontributor harus antara 10 hingga 30 menit.");
         return;
       }
       if (!/^\d{4}$/.test(form.year)) {
@@ -763,7 +763,7 @@ export function FilmFormWizard({
                     id="film-duration-minutes"
                     type="number"
                     min={0}
-                    max={180}
+                    max={30}
                     value={form.durationMinutes}
                     onChange={(e) =>
                       setForm((p) => ({
@@ -777,7 +777,7 @@ export function FilmFormWizard({
                   />
                   <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground">menit</span>
                 </div>
-                {durationInvalid ? <p className="text-xs font-medium text-rose-600 dark:text-rose-400">Durasi minimal 10 menit</p> : <p className="text-xs text-muted-foreground">Durasi 10–20 menit, termasuk judul dan kredit.</p>}
+                {durationInvalid ? <p className="text-xs font-medium text-rose-600 dark:text-rose-400">Durasi harus antara 10–30 menit</p> : <p className="text-xs text-muted-foreground">Durasi 10–30 menit (maksimal 30 menit), termasuk judul dan kredit.</p>}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -1395,7 +1395,7 @@ export function FilmFormWizard({
                 penayangan aktif.
               </p>
               <p>
-                3. <strong>Kualitas &amp; Kelayakan Konten:</strong> Kontributor menjamin bahwa berkas film yang diunggah memiliki resolusi minimal Full HD (1080p), durasi 10–20 menit termasuk kredit, dan memiliki subtitle Bahasa Indonesia
+                3. <strong>Kualitas &amp; Kelayakan Konten:</strong> Kontributor menjamin bahwa berkas film yang diunggah memiliki resolusi minimal Full HD (1080p), durasi 10–30 menit termasuk kredit, dan memiliki subtitle Bahasa Indonesia
                 apabila dialog utama tidak menggunakan Bahasa Indonesia.
               </p>
               <p>

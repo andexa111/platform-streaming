@@ -131,6 +131,9 @@ export class CreatorPortalService {
     if (!film || film.creatorId !== creatorId) {
       throw new NotFoundException('Film di My Film tidak ditemukan.');
     }
+    if (dto.durationMinutes !== undefined && dto.durationMinutes > 30) {
+      throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
+    }
     if (dto.gdriveUrl !== undefined) {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
@@ -209,6 +212,13 @@ export class CreatorPortalService {
     if (!filmPayload.title) {
       throw new BadRequestException('Judul film wajib diisi.');
     }
+    if (
+      profile.roleTarget === Role.kontributor &&
+      filmPayload.durationMinutes !== null &&
+      filmPayload.durationMinutes > 30
+    ) {
+      throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
+    }
     this.validateGdriveUrl(filmPayload.gdriveUrl);
 
     const submission = await this.prisma.$transaction(async (tx) => {
@@ -265,6 +275,9 @@ export class CreatorPortalService {
       throw new BadRequestException('Hanya film berstatus REVISI yang dapat dikirim ulang.');
     }
 
+    if (dto.durationMinutes !== undefined && dto.durationMinutes > 30) {
+      throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
+    }
     if (dto.gdriveUrl !== undefined) {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
@@ -381,7 +394,7 @@ export class CreatorPortalService {
 
       const amount =
         profile.roleTarget === Role.kontributor
-          ? 300000
+          ? 500000
           : profile.roleTarget === Role.peserta_pelajar
           ? 100000
           : 200000;
@@ -588,7 +601,7 @@ export class CreatorPortalService {
     const defaultQuota = roleTarget === Role.kontributor ? 2 : 1;
     const amount =
       roleTarget === Role.kontributor
-        ? 300000
+        ? 500000
         : roleTarget === Role.peserta_pelajar
         ? 100000
         : 200000;
@@ -763,10 +776,12 @@ export class CreatorPortalService {
       ? FilmSourceType.contributor
       : FilmSourceType.peserta_ffab;
 
-    // Masa tayang: Kontributor Jan-Sep (30 Sep), Peserta Jan-Jul (31 Jul)
-    const publishedStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
+    // Masa tayang: Kontributor 7 bulan (210 hari, 1 bulan = 30 hari) sejak tayang/diunggah admin; Peserta Jan-Jul (31 Jul)
+    const publishedStart = isKontributor
+      ? now
+      : new Date(Date.UTC(year, 0, 1, 0, 0, 0));
     const publishedEnd = isKontributor
-      ? new Date(Date.UTC(year, 8, 30, 23, 59, 59))
+      ? new Date(now.getTime() + 210 * 24 * 60 * 60 * 1000)
       : new Date(Date.UTC(year, 6, 31, 23, 59, 59));
 
     const result = await this.prisma.$transaction(async (tx) => {

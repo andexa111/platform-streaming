@@ -162,7 +162,7 @@ export class CreatorOnboardingService {
         <ol>
           <li>Pihak Kedua menjamin bahwa seluruh dokumen verifikasi (KTP / Surat Keterangan Kepala Sekolah) dan karya film yang diajukan adalah asli serta tidak melanggar hak cipta pihak mana pun.</li>
           <li>Pihak Kedua telah membaca dan menyetujui Terms &amp; Conditions, Privacy Policy, serta Juknis dan Terms of Reference (ToR) festival yang berlaku.</li>
-          <li>Pihak Kedua menyetujui masa penayangan karya di platform Sinea.id sesuai ketentuan peran (Januari–September untuk Kontributor; Januari–Juli untuk Peserta Festival).</li>
+          <li>Pihak Kedua menyetujui masa penayangan karya di platform Sinea.id sesuai ketentuan peran (7 bulan / 210 hari sejak film ditayangkan oleh admin untuk Kontributor; Januari–Juli untuk Peserta Festival).</li>
         </ol>
         <p style="margin-top: 28px;">Surat pernyataan ini diterbitkan secara elektronik dan sah setelah disetujui oleh Pihak Kedua.</p>
         <div style="display: flex; justify-content: space-between; margin-top: 40px;">
@@ -231,7 +231,7 @@ export class CreatorOnboardingService {
     const latestPayment = profile.payments[0] || null;
     const baseAmount =
       profile.roleTarget === Role.kontributor
-        ? 300000
+        ? 500000
         : profile.roleTarget === Role.peserta_pelajar
         ? 100000
         : 200000;

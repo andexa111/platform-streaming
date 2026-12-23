@@ -18,8 +18,8 @@ type VerifikasiSubState = 'form' | 'waiting' | 'rejected' | 'verified';
 type PaymentStatusState = 'pending' | 'paid' | 'failed' | 'expired';
 
 const INVOICE_NO = 'INV-SINEA-2026-084';
-const PRICE_AMOUNT = 300000;
-const PRICE_LABEL = 'Rp300.000';
+const PRICE_AMOUNT = 500000;
+const PRICE_LABEL = 'Rp500.000';
 
 export default function KontributorAktivasiPage() {
   const { user, updatePortalUser } = usePortalAuthStore();

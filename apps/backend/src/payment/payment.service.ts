@@ -363,7 +363,7 @@ export class PaymentService {
   // ==================== BATCH 2: CREATOR REGISTRATION & EXTRA SLOT PAYMENTS ====================
 
   getRegistrationPrice(roleTarget: string): number {
-    if (roleTarget === 'kontributor') return 300000;
+    if (roleTarget === 'kontributor') return 500000;
     if (roleTarget === 'peserta_umum') return 200000;
     if (roleTarget === 'peserta_pelajar') return 100000;
     throw new BadRequestException('Tipe pendaftaran tidak valid untuk pembayaran.');
