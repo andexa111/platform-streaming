@@ -520,6 +520,7 @@ model MyFilm {
   trailerUrl      String?
   gdriveUrl       String
   originalityDocUrl String?
+  crewData        Json?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -543,6 +544,7 @@ model FilmSubmission {
   trailerUrl        String?
   gdriveUrl         String
   originalityDocUrl String?
+  crewData          Json?
   status            SubmissionStatus @default(SUBMITTED)
   revisionNote      String?          @db.Text
   reviewedBy        Int?

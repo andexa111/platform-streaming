@@ -174,6 +174,13 @@ export default function PesertaSubmitPage() {
           releaseYear: selectedFilm.year,
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
           posterUrl: selectedFilm.posterUrl || undefined,
+          originalityDocUrl: selectedFilm.originalityDocUrl || undefined,
+          crewData: {
+            directors: selectedFilm.directors || [],
+            producers: selectedFilm.producers || [],
+            actors: selectedFilm.actors || [],
+            others: selectedFilm.others || [],
+          },
         };
 
     try {
@@ -228,6 +235,13 @@ export default function PesertaSubmitPage() {
         releaseYear: film.year,
         gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
         posterUrl: film.posterUrl || undefined,
+        originalityDocUrl: film.originalityDocUrl || undefined,
+        crewData: {
+          directors: film.directors || [],
+          producers: film.producers || [],
+          actors: film.actors || [],
+          others: film.others || [],
+        },
       });
     } catch (err: any) {
       if (err?.response?.status && err.response.status !== 401) {

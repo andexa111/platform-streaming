@@ -19,6 +19,7 @@ export type AdminFilmReviewStatus = "submitted" | "revisi" | "diterima";
 export interface FilmActorItem {
   name: string;
   role: string;
+  photo_url?: string;
 }
 
 export interface KontributorFilmReviewItem {
@@ -31,13 +32,17 @@ export interface KontributorFilmReviewItem {
   language: string;
   synopsis: string;
   director: string;
+  directors?: { name: string; photo_url?: string }[];
+  producers?: { name: string; photo_url?: string }[];
   productionHouse: string;
   actors: FilmActorItem[];
+  others?: FilmActorItem[];
   kontributorName: string;
   kontributorWhatsapp: string;
   posterUrl: string;
   posterFileName: string;
   gdriveLink: string;
+  originalityDocUrl?: string;
   agreementAccepted: boolean;
   submittedAt: string;
   status: AdminFilmReviewStatus;

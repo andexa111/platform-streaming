@@ -55,6 +55,32 @@ export class BannerAdController {
     return this.bannerAdService.uploadFestivalBannerImage(file);
   }
 
+  @Get('tutorials')
+  getPortalTutorials() {
+    return this.bannerAdService.getPortalTutorials();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('tutorials')
+  savePortalTutorials(
+    @Body()
+    dto: {
+      kontributor?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
+      peserta?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
+    },
+  ) {
+    return this.bannerAdService.savePortalTutorials(dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('tutorials/upload')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadTutorialPdf(@UploadedFile() file?: Express.Multer.File) {
+    return this.bannerAdService.uploadTutorialPdf(file);
+  }
+
   // Endpoint kelola admin/superadmin
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')

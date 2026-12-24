@@ -78,14 +78,21 @@ export default function AdminVerifikasiFilmDetailPage() {
             durationMinutes: s.durationMinutes || 15,
             language: "Bahasa Indonesia",
             synopsis: s.synopsis || "",
-            director: s.director || s.creator?.fullName || "-",
+            director:
+              Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+                ? s.crewData.directors.map((d: any) => d.name).filter(Boolean).join(", ")
+                : s.director || s.creator?.fullName || "-",
+            directors: Array.isArray(s.crewData?.directors) ? s.crewData.directors : undefined,
+            producers: Array.isArray(s.crewData?.producers) ? s.crewData.producers : undefined,
             productionHouse: s.creator?.phName || "-",
-            actors: [],
+            actors: Array.isArray(s.crewData?.actors) ? s.crewData.actors : [],
+            others: Array.isArray(s.crewData?.others) ? s.crewData.others : [],
             kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
             kontributorWhatsapp: s.creator?.phone || "-",
             posterUrl: s.posterUrl || "/banners/desktop.png",
             posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
             gdriveLink: s.gdriveUrl || "",
+            originalityDocUrl: s.originalityDocUrl || undefined,
             agreementAccepted: true,
             submittedAt:
               new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
@@ -263,6 +270,15 @@ export default function AdminVerifikasiFilmDetailPage() {
 
         {/* Quick Decision Buttons */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+          {film.status === "diterima" && (
+            <Link
+              href={`/admin/movies/add?submissionId=${encodeURIComponent(film.id)}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+            >
+              <span>Upload Video &amp; Tayangkan ke Katalog</span>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setShowRevisionBox((v) => !v)}
@@ -408,6 +424,39 @@ export default function AdminVerifikasiFilmDetailPage() {
               <ExternalLink className="w-4 h-4" />
             </a>
           </section>
+
+          {/* Surat Orisinalitas (PDF) */}
+          <section className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-[#E6F0FA] dark:bg-brand/25 text-brand dark:text-[#9AC0FF] flex items-center justify-center shrink-0">
+                <FileCheck2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-foreground">
+                  Surat Orisinalitas Karya
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Dokumen Pernyataan Orisinalitas (PDF)
+                </p>
+              </div>
+            </div>
+
+            {film.originalityDocUrl ? (
+              <a
+                href={film.originalityDocUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <span>Buka Surat Orisinalitas (PDF)</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            ) : (
+              <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs text-muted-foreground">
+                Kontributor belum mengunggah surat orisinalitas.
+              </div>
+            )}
+          </section>
         </div>
 
         {/* Right Column: 3 Form-Synced Sections */}
@@ -551,6 +600,47 @@ export default function AdminVerifikasiFilmDetailPage() {
                 </p>
               )}
             </div>
+
+            {film.producers && film.producers.length > 0 && (
+              <div className="pt-3 border-t border-border/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Produser ({film.producers.length})
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {film.producers.map((p, idx) => (
+                    <div
+                      key={`${p.name}-${idx}`}
+                      className="rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5 text-sm font-semibold text-foreground"
+                    >
+                      {p.name}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {film.others && film.others.length > 0 && (
+              <div className="pt-3 border-t border-border/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Tim / Crew Lainnya ({film.others.length})
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {film.others.map((o, idx) => (
+                    <div
+                      key={`${o.name}-${idx}`}
+                      className="rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5"
+                    >
+                      <p className="text-sm font-semibold text-foreground">
+                        {o.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {o.role || "Crew"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 3. Pernyataan & Agreement */}

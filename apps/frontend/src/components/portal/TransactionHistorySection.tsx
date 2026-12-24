@@ -65,7 +65,7 @@ export function TransactionHistorySection({
   portal,
   onQuotaPaid,
 }: TransactionHistorySectionProps) {
-  const { transactions, hydrate, upsertTransaction, updateTransactionStatus } =
+  const { transactions, hydrate, setTransactions, updateTransactionStatus } =
     usePortalTransactionStore();
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -77,14 +77,12 @@ export function TransactionHistorySection({
       .get("/creator/transactions")
       .then((res) => {
         if (!Array.isArray(res.data)) return;
-        res.data.forEach((tx: PortalTransaction) => {
-          upsertTransaction(tx);
-        });
+        setTransactions(res.data);
       })
       .catch(() => {
         // Fallback ke localStorage jika sedang offline / preview
       });
-  }, [hydrate, upsertTransaction]);
+  }, [hydrate, setTransactions]);
 
   useEffect(() => {
     if (!selectedTxId) return;

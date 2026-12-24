@@ -43,6 +43,60 @@ export default function AddMoviePage() {
   const [genreInput, setGenreInput] = useState("");
   const [categoryInput, setCategoryInput] = useState("");
   const [genresList, setGenresList] = useState<{ id: number; name: string }[]>([]);
+  const [readySubmissions, setReadySubmissions] = useState<any[]>([]);
+  const [selectedSubmissionId, setSelectedSubmissionId] = useState<string>("");
+
+  const applySubmissionToForm = (s: any) => {
+    setSelectedSubmissionId(String(s.id));
+    const parsedGenres = s.genre
+      ? String(s.genre)
+          .split(",")
+          .map((g: string) => g.trim())
+          .filter(Boolean)
+      : [];
+    setFormData((prev) => ({
+      ...prev,
+      title: s.title || prev.title,
+      description: s.synopsis || prev.description,
+      release_year: s.releaseYear ? String(s.releaseYear) : prev.release_year,
+      poster_url: s.posterUrl || prev.poster_url,
+      trailer_url: s.trailerUrl || prev.trailer_url,
+      genreNames: parsedGenres.length > 0 ? parsedGenres : prev.genreNames,
+      directors: s.director
+        ? [{ name: s.director, photo_url: "" }]
+        : prev.directors,
+      production_houses: s.creator?.phName
+        ? [{ name: s.creator.phName, logo_url: "" }]
+        : prev.production_houses,
+      is_published: true,
+    }));
+  };
+
+  React.useEffect(() => {
+    api
+      .get("/admin/creator/submissions")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const ready = res.data.filter(
+          (s: any) =>
+            !s.publishedFilmId &&
+            (s.status === "ACCEPTED" ||
+              (s.ownerRole !== "kontributor" && s.adminPassed))
+        );
+        setReadySubmissions(ready);
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const subIdParam = params.get("submissionId");
+          if (subIdParam) {
+            const matched = ready.find(
+              (s: any) => String(s.id) === String(subIdParam)
+            );
+            if (matched) applySubmissionToForm(matched);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [categoriesList, setCategoriesList] = useState<{ id: number; name: string }[]>([]);
 
   React.useEffect(() => {
@@ -199,8 +253,22 @@ export default function AddMoviePage() {
         is_published: formData.is_published,
       };
 
-      const res = await api.post("/films", payload);
-      const newFilm = res.data;
+      let newFilm: any;
+      if (selectedSubmissionId) {
+        const res = await api.post(
+          `/admin/creator/submissions/${selectedSubmissionId}/publish`,
+          {
+            video_id:
+              formData.video_id ||
+              (selectedVideoFile ? "pending-upload" : "pending-upload"),
+            coin_price: 0,
+          }
+        );
+        newFilm = res.data?.film || res.data;
+      } else {
+        const res = await api.post("/films", payload);
+        newFilm = res.data;
+      }
 
       // Unggah video jika dipilih
       if (selectedVideoFile) {
@@ -313,6 +381,39 @@ export default function AddMoviePage() {
                 <h2 className="text-2xl font-black text-foreground uppercase italic">Informasi Film</h2>
                 <p className="text-muted-foreground text-sm font-medium">Berikan judul dan rincian deskriptif untuk film ini.</p>
               </div>
+
+              {readySubmissions.length > 0 && (
+                <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 space-y-2">
+                  <label className="text-xs font-black uppercase text-brand block">
+                    Ambil Data dari Film Diterima / Lolos Administrasi
+                  </label>
+                  <select
+                    value={selectedSubmissionId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setSelectedSubmissionId("");
+                        return;
+                      }
+                      const found = readySubmissions.find(
+                        (s: any) => String(s.id) === val
+                      );
+                      if (found) applySubmissionToForm(found);
+                    }}
+                    className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
+                  >
+                    <option value="">-- Input Manual / Pilih Film yang Sudah Diterima --</option>
+                    {readySubmissions.map((s: any) => (
+                      <option key={s.id} value={String(s.id)}>
+                        [{s.ownerRole === "kontributor" ? "Kontributor" : "Peserta"}] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Memilih film di atas akan mengisi otomatis judul, sinopsis, tahun rilis, genre, poster, dan jadwal tayang (7 bulan untuk Kontributor / masa kurasi Peserta). Anda tinggal upload file videonya di Step 2.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2 md:col-span-2">

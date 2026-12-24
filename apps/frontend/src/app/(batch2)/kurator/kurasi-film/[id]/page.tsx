@@ -82,9 +82,15 @@ export default function KuratorFilmDetailPage() {
             language: "Bahasa Indonesia",
             track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
             synopsis: s.synopsis || "",
-            director: s.director || s.creator?.fullName || "-",
+            director:
+              Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+                ? s.crewData.directors.map((d: any) => d.name).filter(Boolean).join(", ")
+                : s.director || s.creator?.fullName || "-",
             productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
-            actors: [],
+            actors: [
+              ...(Array.isArray(s.crewData?.actors) ? s.crewData.actors : []),
+              ...(Array.isArray(s.crewData?.others) ? s.crewData.others : []),
+            ],
             pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
             pesertaWhatsapp: s.creator?.phone || "-",
             posterUrl: s.posterUrl || "/banners/desktop.png",

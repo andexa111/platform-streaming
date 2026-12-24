@@ -65,6 +65,7 @@ interface PortalTransactionStore {
   transactions: PortalTransaction[];
   hydrated: boolean;
   hydrate: () => void;
+  setTransactions: (transactions: PortalTransaction[]) => void;
   upsertTransaction: (tx: PortalTransaction) => void;
   updateTransactionStatus: (id: string, status: PortalTransactionStatus) => void;
 }
@@ -76,6 +77,11 @@ export const usePortalTransactionStore = create<PortalTransactionStore>((set, ge
   hydrate: () => {
     if (get().hydrated) return;
     set({ transactions: loadTransactions(), hydrated: true });
+  },
+
+  setTransactions: (transactions) => {
+    saveTransactions(transactions);
+    set({ transactions, hydrated: true });
   },
 
   upsertTransaction: (tx) => {

@@ -1,13 +1,47 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/auth-store";
-import { ArrowLeft, ArrowUpRight, FileText, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ExternalLink, FileText, PlayCircle, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
 import { PortalPatternBg } from "@/components/portal/PortalPatternBg";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
+
+interface TutorialConfig {
+  type: "youtube" | "pdf";
+  url: string;
+  fileName?: string;
+}
+
+function getYoutubeEmbedUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") {
+      const id = parsed.pathname.split("/").filter(Boolean)[0];
+      return id ? `https://www.youtube.com/embed/${id}` : null;
+    }
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      if (parsed.pathname.startsWith("/embed/")) {
+        return trimmed;
+      }
+      if (parsed.pathname.startsWith("/shorts/")) {
+        const id = parsed.pathname.split("/")[2];
+        return id ? `https://www.youtube.com/embed/${id}` : null;
+      }
+      const v = parsed.searchParams.get("v");
+      return v ? `https://www.youtube.com/embed/${v}` : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 type JalurId = "kontributor" | "peserta";
 
@@ -88,6 +122,27 @@ export default function DeskripsiPage() {
   const router = useRouter();
   const [activeCard, setActiveCard] = useState<JalurId>("kontributor");
   const [torModalOpen, setTorModalOpen] = useState(false);
+  const [tutorials, setTutorials] = useState<{
+    kontributor: TutorialConfig;
+    peserta: TutorialConfig;
+  }>({
+    kontributor: { type: "youtube", url: "" },
+    peserta: { type: "youtube", url: "" },
+  });
+
+  useEffect(() => {
+    api
+      .get("/banner-ad/tutorials")
+      .then((res) => {
+        if (res.data) {
+          setTutorials({
+            kontributor: res.data.kontributor || { type: "youtube", url: "" },
+            peserta: res.data.peserta || { type: "youtube", url: "" },
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleBack = () => {
     const isMainAuthenticated = useAuthStore.getState().isAuthenticated;
@@ -234,25 +289,69 @@ export default function DeskripsiPage() {
                     </ul>
                   </div>
 
-                  {/* Alur Singkat */}
-                  <div className="space-y-2.5">
-                    <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                      Alur Tahapan
-                    </h3>
-                    <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                      {item.steps.map((step, idx) => (
-                        <li
-                          key={idx}
-                          className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-muted/40 border border-border/60"
-                        >
-                          <span className="font-mono text-[11px] font-bold text-brand">
-                            0{idx + 1}
-                          </span>
-                          <span className="text-foreground/90">{step}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
+                  {/* Tutorial & Panduan (Embed YouTube / PDF) */}
+                  {(() => {
+                    const tut = tutorials[item.id];
+                    const embedUrl =
+                      tut?.type === "youtube" && tut.url
+                        ? getYoutubeEmbedUrl(tut.url)
+                        : null;
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                            Tutorial &amp; Panduan
+                          </h3>
+                          {tut?.url && (
+                            <a
+                              href={tut.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
+                            >
+                              <span>Buka di Tab Baru</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+
+                        {tut?.type === "youtube" && embedUrl ? (
+                          <div className="aspect-video w-full overflow-hidden rounded-xl border border-border bg-black">
+                            <iframe
+                              src={embedUrl}
+                              title={`Tutorial ${item.title}`}
+                              className="w-full h-full"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            />
+                          </div>
+                        ) : tut?.type === "pdf" && tut.url ? (
+                          <div className="space-y-2">
+                            <div className="w-full h-72 overflow-hidden rounded-xl border border-border bg-muted/30">
+                              <iframe
+                                src={tut.url}
+                                title={`Panduan PDF ${item.title}`}
+                                className="w-full h-full"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <FileText className="w-3.5 h-3.5 text-brand shrink-0" />
+                              <span className="truncate">
+                                {tut.fileName || "Panduan_Tutorial.pdf"}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2.5 px-3.5 py-3 rounded-xl bg-muted/40 border border-border/60 text-xs text-muted-foreground">
+                            <PlayCircle className="w-4 h-4 text-brand shrink-0" />
+                            <span>
+                              Video atau dokumen panduan tutorial akan segera tersedia.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* CTA Footer */}

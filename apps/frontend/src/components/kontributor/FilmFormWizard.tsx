@@ -117,6 +117,8 @@ export function FilmFormWizard({
   const isKontributor = variant === "kontributor";
   const phStorageKey = isKontributor ? KONTRIBUTOR_PH_STORAGE_KEY : "sinea_peserta_ph_v1";
   const profilePath = isKontributor ? "/kontributor/profile" : "/peserta/profile";
+  const wipStorageKey = `${storageKey}_wip_${editId || "new"}`;
+  const [wipHydrated, setWipHydrated] = useState(false);
   const [step, setStep] = useState<number>(1);
   const [form, setForm] = useState<FilmFormState>(() => ({
     ...createDefaultForm(),
@@ -131,6 +133,9 @@ export function FilmFormWizard({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
   const [uploadingOriginalityDoc, setUploadingOriginalityDoc] = useState(false);
+  const [savedBackendId, setSavedBackendId] = useState<string | null>(
+    editId && /^\d+$/.test(String(editId)) ? String(editId) : null
+  );
 
   const posterInputRef = useRef<HTMLInputElement | null>(null);
   const originalityDocInputRef = useRef<HTMLInputElement | null>(null);
@@ -188,33 +193,66 @@ export function FilmFormWizard({
     };
   }, []);
 
-  // Load existing film when editing (?edit=...)
+  // Load existing film when editing (?edit=...) — from backend API first, fallback to localStorage
   useEffect(() => {
     if (!editId) return;
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      if (!raw) return;
-      const list = JSON.parse(raw) as MyFilmItem[];
-      const target = list.find((item) => item.id === editId);
-      if (!target) return;
-      const targetGenres = target.genres && target.genres.length > 0 ? target.genres : target.genre ? [target.genre] : [];
+    let active = true;
+
+    const applyTarget = (
+      target: Partial<MyFilmItem> & {
+        releaseYear?: number;
+        gdriveUrl?: string;
+        durationMinutes?: number;
+        crewData?: {
+          directors?: { name: string; photo_url?: string }[];
+          producers?: { name: string; photo_url?: string }[];
+          actors?: { name: string; role?: string; photo_url?: string }[];
+          others?: { name: string; role?: string; photo_url?: string }[];
+        };
+      }
+    ) => {
+      if (!active) return;
+      const crew = target.crewData || {};
+      const resolvedDirectors =
+        target.directors && target.directors.length > 0
+          ? target.directors
+          : crew.directors || [];
+      const resolvedProducers =
+        target.producers && target.producers.length > 0
+          ? target.producers
+          : crew.producers || [];
+      const resolvedActors =
+        target.actors && target.actors.length > 0
+          ? target.actors
+          : crew.actors || [];
+      const resolvedOthers =
+        target.others && target.others.length > 0
+          ? target.others
+          : crew.others || [];
+
+      const targetGenres =
+        target.genres && target.genres.length > 0
+          ? target.genres
+          : target.genre
+          ? String(target.genre).split(",").map((g) => g.trim()).filter(Boolean)
+          : [];
       if (targetGenres.length > 0) {
         setAvailableGenres((prev) => Array.from(new Set([...prev, ...targetGenres])));
       }
       const targetDirectors: CrewMemberRow[] =
-        target.directors && target.directors.length > 0
-          ? target.directors.map((d, idx) => ({
+        resolvedDirectors.length > 0
+          ? resolvedDirectors.map((d, idx) => ({
               id: `dir-${idx + 1}`,
               name: d.name || "",
               photo_url: d.photo_url || "",
             }))
           : target.director
-            ? [{ id: "dir-1", name: target.director, photo_url: "" }]
-            : [{ id: "dir-1", name: "", photo_url: "" }];
+          ? [{ id: "dir-1", name: target.director, photo_url: "" }]
+          : [{ id: "dir-1", name: "", photo_url: "" }];
 
       const targetProducers: CrewMemberRow[] =
-        target.producers && target.producers.length > 0
-          ? target.producers.map((p, idx) => ({
+        resolvedProducers.length > 0
+          ? resolvedProducers.map((p, idx) => ({
               id: `prod-${idx + 1}`,
               name: p.name || "",
               photo_url: p.photo_url || "",
@@ -222,8 +260,8 @@ export function FilmFormWizard({
           : [{ id: "prod-1", name: "", photo_url: "" }];
 
       const targetActors: ActorRow[] =
-        target.actors && target.actors.length > 0
-          ? target.actors.map((a, idx) => ({
+        resolvedActors.length > 0
+          ? resolvedActors.map((a, idx) => ({
               id: `actor-${idx + 1}`,
               name: a.name || "",
               role: a.role || "",
@@ -232,8 +270,8 @@ export function FilmFormWizard({
           : [{ id: "actor-1", name: "", role: "", photo_url: "" }];
 
       const targetOthers: ActorRow[] =
-        target.others && target.others.length > 0
-          ? target.others.map((o, idx) => ({
+        resolvedOthers.length > 0
+          ? resolvedOthers.map((o, idx) => ({
               id: `other-${idx + 1}`,
               name: o.name || "",
               role: o.role || "",
@@ -245,9 +283,9 @@ export function FilmFormWizard({
         ...prev,
         title: target.title || "",
         genres: !isKontributor ? [...PESERTA_FIXED_GENRES] : targetGenres,
-        synopsis: target.synopsis || "Sinopsis film pendek fiksi karya kontributor SINEA.",
+        synopsis: target.synopsis || "",
         durationMinutes: String(target.durationMinutes || 15),
-        year: String(target.year || 2025),
+        year: String(target.year || target.releaseYear || 2026),
         language: target.language || "Bahasa Indonesia",
         director: target.director || "",
         directors: targetDirectors,
@@ -256,14 +294,58 @@ export function FilmFormWizard({
         others: targetOthers,
         productionHouse: target.productionHouse || prev.productionHouse || "",
         productionHouseLogoUrl: target.productionHouseLogoUrl || prev.productionHouseLogoUrl || "",
-        driveUrl: target.driveUrl || "",
+        posterPreviewUrl: target.posterUrl || prev.posterPreviewUrl || "",
+        driveUrl: target.driveUrl || target.gdriveUrl || "",
         originalityDocUrl: target.originalityDocUrl || "",
         originalityDocName: target.originalityDocName || (target.originalityDocUrl ? "Surat_Originalitas.pdf" : ""),
       }));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [editId]);
+    };
+
+    const loadTarget = async () => {
+      // Skip overwriting if user has unsaved WIP edits (e.g. just came back from Profile)
+      try {
+        const wipRaw = window.sessionStorage.getItem(wipStorageKey);
+        if (wipRaw) {
+          const wipParsed = JSON.parse(wipRaw);
+          if (wipParsed?.hasUserEdits) return;
+        }
+      } catch {
+        // ignore
+      }
+
+      // 1. Try backend /creator/my-films first
+      if (/^\d+$/.test(String(editId))) {
+        try {
+          const res = await api.get("/creator/my-films");
+          if (Array.isArray(res.data)) {
+            const dbTarget = res.data.find((item: any) => String(item.id) === String(editId));
+            if (dbTarget) {
+              applyTarget(dbTarget);
+              return;
+            }
+          }
+        } catch {
+          // fallback to localStorage below
+        }
+      }
+
+      // 2. Fallback to localStorage
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (!raw) return;
+        const list = JSON.parse(raw) as MyFilmItem[];
+        const target = list.find((item) => String(item.id) === String(editId));
+        if (target) applyTarget(target);
+      } catch {
+        // Ignore storage errors
+      }
+    };
+
+    loadTarget();
+    return () => {
+      active = false;
+    };
+  }, [editId, storageKey, wipStorageKey, isKontributor]);
 
   // Sync Rumah Produksi from user profile
   useEffect(() => {
@@ -287,6 +369,61 @@ export function FilmFormWizard({
       }));
     }
   }, [phStorageKey, user?.productionHouseName, user?.productionHouseLogoUrl]);
+
+  // Restore unsaved work-in-progress form & step (e.g. after visiting Profile)
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(wipStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          step?: number;
+          form?: Partial<FilmFormState>;
+          savedBackendId?: string | null;
+        };
+        if (parsed.form) {
+          setForm((prev) => ({
+            ...prev,
+            ...parsed.form,
+            genres: !isKontributor
+              ? [...PESERTA_FIXED_GENRES]
+              : parsed.form?.genres || prev.genres,
+          }));
+        }
+        if (typeof parsed.step === "number" && parsed.step >= 1 && parsed.step <= 4) {
+          setStep(parsed.step);
+        }
+        if (parsed.savedBackendId) {
+          setSavedBackendId(parsed.savedBackendId);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      setWipHydrated(true);
+    }
+  }, [wipStorageKey, isKontributor]);
+
+  // Auto-save work-in-progress form & step so navigating to Profile never loses input
+  useEffect(() => {
+    if (!wipHydrated) return;
+    const hasUserEdits = Boolean(
+      form.title.trim() ||
+        form.synopsis.trim() ||
+        form.driveUrl.trim() ||
+        form.posterPreviewUrl ||
+        form.originalityDocUrl ||
+        step > 1
+    );
+    if (!hasUserEdits) return;
+    try {
+      window.sessionStorage.setItem(
+        wipStorageKey,
+        JSON.stringify({ step, form, savedBackendId, hasUserEdits })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [wipHydrated, wipStorageKey, step, form, savedBackendId]);
 
   useEffect(() => {
     if (!agreementModalOpen) return;
@@ -567,29 +704,48 @@ export function FilmFormWizard({
       // Ignore storage errors
     }
 
-    if (mode === "my-film" && newItem.driveUrl) {
+    if (mode === "my-film") {
       try {
-        const isNumericId = /^\d+$/.test(String(newItem.id));
+        const targetId =
+          savedBackendId ||
+          (/^\d+$/.test(String(newItem.id)) ? String(newItem.id) : null);
         const payload = {
           title: newItem.title,
           synopsis: newItem.synopsis,
           durationMinutes: newItem.durationMinutes,
           genre: newItem.genre,
           releaseYear: newItem.year,
-          gdriveUrl: newItem.driveUrl,
+          gdriveUrl: newItem.driveUrl || "",
           posterUrl: newItem.posterUrl,
           originalityDocUrl: newItem.originalityDocUrl,
+          crewData: {
+            directors: cleanDirectors,
+            producers: cleanProducers,
+            actors: cleanActors,
+            others: cleanOthers,
+          },
         };
-        if (isNumericId) {
-          await api.patch(`/creator/my-films/${newItem.id}`, payload);
+        if (targetId) {
+          await api.patch(`/creator/my-films/${targetId}`, payload);
+          newItem.id = targetId;
         } else {
           const saved = await api.post("/creator/my-films", payload);
           if (saved.data?.id) {
-            newItem.id = String(saved.data.id);
+            const createdId = String(saved.data.id);
+            newItem.id = createdId;
+            setSavedBackendId(createdId);
           }
         }
       } catch {
         // Fallback silently if in preview/offline mode
+      }
+    }
+
+    if (!asDraft) {
+      try {
+        window.sessionStorage.removeItem(wipStorageKey);
+      } catch {
+        // Ignore storage errors
       }
     }
 
@@ -666,7 +822,6 @@ export function FilmFormWizard({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
           {STEPS.map((item) => {
             const isActive = step === item.id;
-            const isDone = step > item.id;
             return (
               <button
                 key={item.id}
@@ -678,13 +833,11 @@ export function FilmFormWizard({
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-all ${
                   isActive
                     ? "border-brand bg-sky-50/70 dark:bg-sky-950/40 text-brand shadow-sm"
-                    : isDone
-                      ? "border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300"
-                      : "border-border bg-background/60 text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    : "border-border bg-background/60 text-muted-foreground hover:text-foreground hover:bg-muted/50"
                 }`}
               >
-                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? "bg-brand text-white" : isDone ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground"}`}>
-                  {isDone ? <Check className="w-3.5 h-3.5" /> : item.id}
+                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isActive ? "bg-brand text-white" : "bg-muted text-muted-foreground"}`}>
+                  {item.id}
                 </span>
                 <span className="text-xs font-semibold truncate">{item.label}</span>
               </button>

@@ -233,8 +233,6 @@ export const TERMS_SECTIONS: LegalSection[] = [
       'Penayangan film di Sinea.id selama Masa Penayangan dan masuk katalog.',
       'Kesempatan film diputar di program screening Penyelenggara atau Sinea.id (misalnya ruang pelajar, komunitas, kedai kopi) bila ada dan sesuai kurasi.',
       'Publikasi nama dan film di website dan media sosial Sinea.id atau Penyelenggara.',
-      'Sertifikat keikutsertaan.',
-      'Kesempatan hadir dan berdiskusi dalam program diskusi film bila ada.',
     ],
   },
   {

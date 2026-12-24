@@ -134,7 +134,20 @@ export class CreatorPortalService {
         hour12: false,
       })} WIB`;
 
-    return payments.map((p) => {
+    const hasPaidRegistration = payments.some(
+      (p) => p.paymentType === 'registration' && p.status === PaymentStatus.paid,
+    );
+    const visiblePayments = hasPaidRegistration
+      ? payments.filter(
+          (p) =>
+            !(
+              p.paymentType === 'registration' &&
+              p.status === PaymentStatus.pending
+            ),
+        )
+      : payments;
+
+    return visiblePayments.map((p) => {
       const isExtra = p.paymentType === 'extra_slot';
       const title = isExtra
         ? `Penambahan ${p.slotsAdded || 1} Kuota Film`
@@ -247,7 +260,10 @@ export class CreatorPortalService {
   }
 
   async createMyFilm(creatorId: number, dto: CreateMyFilmDto) {
-    this.validateGdriveUrl(dto.gdriveUrl);
+    const trimmedDrive = dto.gdriveUrl?.trim() || '';
+    if (trimmedDrive) {
+      this.validateGdriveUrl(trimmedDrive);
+    }
     return this.prisma.myFilm.create({
       data: {
         creatorId,
@@ -258,8 +274,9 @@ export class CreatorPortalService {
         releaseYear: dto.releaseYear ?? null,
         posterUrl: dto.posterUrl?.trim() || null,
         trailerUrl: dto.trailerUrl?.trim() || null,
-        gdriveUrl: dto.gdriveUrl.trim(),
+        gdriveUrl: trimmedDrive,
         originalityDocUrl: dto.originalityDocUrl?.trim() || null,
+        ...(dto.crewData !== undefined && { crewData: dto.crewData }),
       },
     });
   }
@@ -285,7 +302,7 @@ export class CreatorPortalService {
     if (dto.durationMinutes !== undefined && dto.durationMinutes > 30) {
       throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
     }
-    if (dto.gdriveUrl !== undefined) {
+    if (dto.gdriveUrl !== undefined && dto.gdriveUrl.trim()) {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
 
@@ -299,6 +316,7 @@ export class CreatorPortalService {
       ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
       ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
       ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+      ...(dto.crewData !== undefined && { crewData: dto.crewData }),
     };
 
     const updated = await this.prisma.myFilm.update({
@@ -362,6 +380,7 @@ export class CreatorPortalService {
       trailerUrl: dto.trailerUrl?.trim() || null,
       gdriveUrl: dto.gdriveUrl?.trim() || '',
       originalityDocUrl: dto.originalityDocUrl?.trim() || null,
+      crewData: dto.crewData ?? undefined,
     };
 
     if (dto.myFilmId) {
@@ -379,6 +398,7 @@ export class CreatorPortalService {
         trailerUrl: dto.trailerUrl?.trim() ?? bankFilm.trailerUrl,
         gdriveUrl: dto.gdriveUrl?.trim() || bankFilm.gdriveUrl,
         originalityDocUrl: dto.originalityDocUrl?.trim() ?? bankFilm.originalityDocUrl,
+        crewData: dto.crewData ?? bankFilm.crewData ?? undefined,
       };
     }
 
@@ -469,7 +489,7 @@ export class CreatorPortalService {
         'Durasi film kurasi Kontributor maksimal 30 menit.',
       );
     }
-    if (dto.gdriveUrl !== undefined) {
+    if (dto.gdriveUrl !== undefined && dto.gdriveUrl.trim()) {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
 
@@ -483,6 +503,7 @@ export class CreatorPortalService {
       ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
       ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
       ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+      ...(dto.crewData !== undefined && { crewData: dto.crewData }),
     };
 
     const updated = await this.prisma.filmSubmission.update({
@@ -519,7 +540,7 @@ export class CreatorPortalService {
     if (dto.durationMinutes !== undefined && dto.durationMinutes > 30) {
       throw new BadRequestException('Durasi film kurasi Kontributor maksimal 30 menit.');
     }
-    if (dto.gdriveUrl !== undefined) {
+    if (dto.gdriveUrl !== undefined && dto.gdriveUrl.trim()) {
       this.validateGdriveUrl(dto.gdriveUrl);
     }
 
@@ -536,6 +557,7 @@ export class CreatorPortalService {
           ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
           ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
           ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+          ...(dto.crewData !== undefined && { crewData: dto.crewData }),
           status: SubmissionStatus.SUBMITTED,
           revisionNote: null,
         },
@@ -892,6 +914,14 @@ export class CreatorPortalService {
       await tx.user.update({
         where: { id: userId },
         data: { role: roleTarget },
+      });
+
+      await tx.registrationPayment.deleteMany({
+        where: {
+          creatorId: profile.id,
+          paymentType: 'registration',
+          status: PaymentStatus.pending,
+        },
       });
 
       const existingPaid = await tx.registrationPayment.findFirst({

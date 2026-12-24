@@ -201,6 +201,13 @@ export default function KontributorSubmitPage() {
           releaseYear: selectedFilm.year,
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
           posterUrl: selectedFilm.posterUrl || undefined,
+          originalityDocUrl: selectedFilm.originalityDocUrl || undefined,
+          crewData: {
+            directors: selectedFilm.directors || [],
+            producers: selectedFilm.producers || [],
+            actors: selectedFilm.actors || [],
+            others: selectedFilm.others || [],
+          },
         };
 
     try {
@@ -255,6 +262,13 @@ export default function KontributorSubmitPage() {
         releaseYear: film.year,
         gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
         posterUrl: film.posterUrl || undefined,
+        originalityDocUrl: film.originalityDocUrl || undefined,
+        crewData: {
+          directors: film.directors || [],
+          producers: film.producers || [],
+          actors: film.actors || [],
+          others: film.others || [],
+        },
       });
     } catch (err: any) {
       if (err?.response?.status && err.response.status !== 401) {
@@ -330,9 +344,14 @@ export default function KontributorSubmitPage() {
               </p>
               <div className="w-full max-w-md h-2.5 rounded-full bg-white/25 overflow-hidden mt-1">
                 <div
-                  className={`h-full rounded-full bg-white transition-all duration-300 ${
-                    usedSlotsCount >= totalSlotsCount ? "w-full" : "w-1/2"
-                  }`}
+                  className="h-full rounded-full bg-white transition-all duration-300"
+                  style={{
+                    width: `${
+                      totalSlotsCount > 0
+                        ? Math.min(100, Math.round((usedSlotsCount / totalSlotsCount) * 100))
+                        : 0
+                    }%`,
+                  }}
                 />
               </div>
               <p className="text-xs text-white/80 mt-0.5">
@@ -473,20 +492,31 @@ export default function KontributorSubmitPage() {
                       Kosong
                     </span>
                   </div>
-                  <div className="flex flex-col items-center justify-center text-center py-6 gap-3">
-                    <p className="text-sm text-muted-foreground">
-                      Belum ada film yang diajukan di Slot 1.
-                    </p>
+                  <div className="min-h-[96px] flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-16 h-24 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-dashed border-brand/35 flex items-center justify-center shrink-0 text-brand">
+                        <Film className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-foreground">
+                          Slot Kosong
+                        </h3>
+                        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                          Pilih dari My Film atau isi manual.
+                        </p>
+                      </div>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() => {
                         setFeedbackError(null);
                         setSubmitModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors shrink-0"
                     >
                       <Send className="w-4 h-4" />
-                      <span>Submit Film Sekarang</span>
+                      Submit Film
                     </button>
                   </div>
                 </article>

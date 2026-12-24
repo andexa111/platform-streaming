@@ -3,13 +3,17 @@
 import React, { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
+  Link2,
   Save,
   Upload,
+  Video,
   X,
 } from "lucide-react";
+import { api } from "@/lib/api";
 import {
   DEFAULT_TOR_PDF_URL,
   PDF_ARCHIVE_META_KEY,
@@ -25,17 +29,37 @@ import { TorPdfModal } from "@/components/legal/TorPdfModal";
 
 type AdminFooterTab = "dokumen" | "kontak";
 
+interface TutorialItem {
+  type: "youtube" | "pdf";
+  url: string;
+  fileName?: string;
+}
+
+interface PortalTutorialsState {
+  kontributor: TutorialItem;
+  peserta: TutorialItem;
+}
+
 export default function AdminFooterPage() {
   const [activeTab, setActiveTab] = useState<AdminFooterTab>("dokumen");
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Tab 1: Dokumen (Upload ToR)
+  // Tab 1: Dokumen (Upload ToR + Tutorial Kontributor & Peserta)
   const [torUrl, setTorUrl] = useState<string>(DEFAULT_TOR_PDF_URL);
   const [torMeta, setTorMeta] = useState<{
     fileName: string;
     updatedAt?: string;
   }>({ fileName: "ToR.pdf" });
   const [torPreviewOpen, setTorPreviewOpen] = useState(false);
+
+  const [tutorials, setTutorials] = useState<PortalTutorialsState>({
+    kontributor: { type: "youtube", url: "" },
+    peserta: { type: "youtube", url: "" },
+  });
+  const [savingTutorials, setSavingTutorials] = useState(false);
+  const [uploadingTutorialRole, setUploadingTutorialRole] = useState<
+    "kontributor" | "peserta" | null
+  >(null);
 
   // Tab 2: Kontak
   const [companyForm, setCompanyForm] = useState<SineaCompanyConfig>({
@@ -62,6 +86,17 @@ export default function AdminFooterPage() {
       // ignore
     }
     setCompanyForm(getSineaCompany());
+    api
+      .get("/banner-ad/tutorials")
+      .then((res) => {
+        if (res.data) {
+          setTutorials({
+            kontributor: res.data.kontributor || { type: "youtube", url: "" },
+            peserta: res.data.peserta || { type: "youtube", url: "" },
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const nowWib = () =>
@@ -116,6 +151,63 @@ export default function AdminFooterPage() {
     e.preventDefault();
     saveSineaCompany(companyForm);
     setFeedback("Informasi kontak dan footer Sinea.id berhasil diperbarui.");
+  };
+
+  const handleUploadTutorialPdf = async (
+    roleKey: "kontributor" | "peserta",
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.type !== "application/pdf") {
+      setFeedback("Format file tutorial harus PDF (.pdf).");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setFeedback("Ukuran file PDF tutorial maksimal 10 MB.");
+      return;
+    }
+    setUploadingTutorialRole(roleKey);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api.post("/banner-ad/tutorials/upload", fd);
+      const nextState: PortalTutorialsState = {
+        ...tutorials,
+        [roleKey]: {
+          type: "pdf",
+          url: res.data?.url || "",
+          fileName: res.data?.fileName || file.name,
+        },
+      };
+      setTutorials(nextState);
+      await api.post("/banner-ad/tutorials", nextState);
+      setFeedback(
+        `PDF Tutorial ${roleKey === "kontributor" ? "Kontributor" : "Peserta"} berhasil diunggah dan disimpan.`
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal mengunggah PDF tutorial."
+      );
+    } finally {
+      setUploadingTutorialRole(null);
+    }
+  };
+
+  const handleSaveTutorials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTutorials(true);
+    try {
+      await api.post("/banner-ad/tutorials", tutorials);
+      setFeedback("Pengaturan Tutorial Kontributor & Peserta berhasil disimpan.");
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal menyimpan pengaturan tutorial."
+      );
+    } finally {
+      setSavingTutorials(false);
+    }
   };
 
   return (
@@ -174,8 +266,9 @@ export default function AdminFooterPage() {
           })}
         </div>
 
-        {/* TAB 1: DOKUMEN (Upload ToR) */}
+        {/* TAB 1: DOKUMEN (Upload ToR + Tutorial Kontributor & Peserta) */}
         {activeTab === "dokumen" && (
+          <div className="space-y-6 max-w-3xl">
           <div className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 max-w-2xl">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-xl bg-[#E6F0FA] dark:bg-brand/25 text-brand dark:text-[#9AC0FF] flex items-center justify-center shrink-0">
@@ -246,6 +339,153 @@ export default function AdminFooterPage() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Card Tutorial Kontributor & Peserta untuk /deskripsi */}
+          <form
+            onSubmit={handleSaveTutorials}
+            className="bg-card border border-border rounded-2xl p-5 sm:p-6 shadow-sm space-y-6"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-[#E6F0FA] dark:bg-brand/25 text-brand dark:text-[#9AC0FF] flex items-center justify-center shrink-0">
+                <Video className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-foreground">
+                  Tutorial Pendaftaran &amp; Pengajuan (/deskripsi)
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Tampilkan video YouTube atau dokumen PDF tutorial di halaman /deskripsi untuk masing-masing jalur.
+                </p>
+              </div>
+            </div>
+
+            {(
+              [
+                { key: "kontributor", label: "Tutorial Kontributor" },
+                { key: "peserta", label: "Tutorial Peserta Festival" },
+              ] as const
+            ).map(({ key, label }) => {
+              const item = tutorials[key];
+              const isUploading = uploadingTutorialRole === key;
+              return (
+                <div
+                  key={key}
+                  className="rounded-xl border border-border bg-muted/20 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-foreground">
+                      {label}
+                    </h3>
+                    <div className="inline-flex rounded-lg border border-border bg-background p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTutorials((prev) => ({
+                            ...prev,
+                            [key]: { ...prev[key], type: "youtube" },
+                          }))
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors ${
+                          item.type === "youtube"
+                            ? "bg-brand text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span>Link YouTube</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setTutorials((prev) => ({
+                            ...prev,
+                            [key]: { ...prev[key], type: "pdf" },
+                          }))
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-semibold transition-colors ${
+                          item.type === "pdf"
+                            ? "bg-brand text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Upload PDF</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {item.type === "youtube" ? (
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-muted-foreground">
+                        Link Video YouTube
+                      </label>
+                      <input
+                        type="url"
+                        value={item.url}
+                        onChange={(e) =>
+                          setTutorials((prev) => ({
+                            ...prev,
+                            [key]: {
+                              type: "youtube",
+                              url: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="https://www.youtube.com/watch?v=..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <label className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border hover:border-brand bg-background/60 p-4 cursor-pointer transition-colors text-xs font-semibold text-foreground">
+                        <Upload className="w-4 h-4 text-brand" />
+                        <span>
+                          {isUploading
+                            ? "Mengunggah PDF..."
+                            : "Pilih / Upload File PDF Tutorial (maks. 10 MB)"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="application/pdf"
+                          disabled={isUploading}
+                          className="hidden"
+                          onChange={(e) => handleUploadTutorialPdf(key, e)}
+                        />
+                      </label>
+                      {item.url && (
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                          <span className="truncate font-medium text-foreground">
+                            {item.fileName || "Tutorial.pdf"}
+                          </span>
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-brand font-semibold hover:underline shrink-0"
+                          >
+                            <span>Lihat PDF</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingTutorials}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold transition-colors disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{savingTutorials ? "Menyimpan..." : "Simpan Tutorial"}</span>
+              </button>
+            </div>
+          </form>
           </div>
         )}
 
