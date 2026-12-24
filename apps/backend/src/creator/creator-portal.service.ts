@@ -347,6 +347,17 @@ export class CreatorPortalService {
     if (!film || film.creatorId !== creatorId) {
       throw new NotFoundException('Film di My Film tidak ditemukan.');
     }
+    const lockedSubmission = await this.prisma.filmSubmission.findFirst({
+      where: {
+        myFilmId: id,
+        status: { in: [SubmissionStatus.ACCEPTED, SubmissionStatus.PUBLISHED] },
+      },
+    });
+    if (lockedSubmission) {
+      throw new ForbiddenException(
+        'Film yang sudah lolos verifikasi/kurasi atau sudah tayang tidak dapat dihapus.',
+      );
+    }
     await this.prisma.myFilm.delete({ where: { id } });
     return { message: 'Film berhasil dihapus dari My Film.' };
   }
@@ -1105,10 +1116,29 @@ export class CreatorPortalService {
         categoryConnect = { id: cat.id };
       }
 
+      const crew = (sub.crewData as any) || {};
+      const crewDirectors: { name: string; photo_url?: string }[] = Array.isArray(crew.directors)
+        ? crew.directors.filter((d: any) => d?.name?.trim())
+        : [];
+      const crewProducers: { name: string; photo_url?: string }[] = Array.isArray(crew.producers)
+        ? crew.producers.filter((p: any) => p?.name?.trim())
+        : [];
+      const crewActors: { name: string; role?: string; photo_url?: string }[] = Array.isArray(crew.actors)
+        ? crew.actors.filter((a: any) => a?.name?.trim())
+        : [];
+      const genreNames = sub.genre
+        ? String(sub.genre)
+            .split(',')
+            .map((g) => g.trim())
+            .filter(Boolean)
+        : [];
+
       const film = await tx.film.create({
         data: {
           title: sub.title,
           description: sub.synopsis,
+          director: crewDirectors.map((d) => d.name.trim()).join(', ') || null,
+          producer: crewProducers.map((p) => p.name.trim()).join(', ') || null,
           duration: sub.durationMinutes,
           release_year: sub.releaseYear || year,
           poster_url: sub.posterUrl,
@@ -1122,6 +1152,51 @@ export class CreatorPortalService {
           published_end: publishedEnd,
           ...(categoryConnect
             ? { categories: { connect: [categoryConnect] } }
+            : {}),
+          ...(genreNames.length > 0
+            ? {
+                genres: {
+                  connectOrCreate: genreNames.map((name) => {
+                    const slug =
+                      name
+                        .toLowerCase()
+                        .replace(/\s+/g, '-')
+                        .replace(/[^\w\-]+/g, '')
+                        .replace(/\-\-+/g, '-') || 'genre';
+                    return { where: { name }, create: { name, slug } };
+                  }),
+                },
+              }
+            : {}),
+          ...(crewDirectors.length > 0
+            ? {
+                directors: {
+                  create: crewDirectors.map((d) => ({
+                    name: d.name.trim(),
+                    photo_url: d.photo_url || null,
+                  })),
+                },
+              }
+            : {}),
+          ...(crewProducers.length > 0
+            ? {
+                producers: {
+                  create: crewProducers.map((p) => ({
+                    name: p.name.trim(),
+                    photo_url: p.photo_url || null,
+                  })),
+                },
+              }
+            : {}),
+          ...(crewActors.length > 0
+            ? {
+                actors: {
+                  create: crewActors.map((a) => ({
+                    name: a.name.trim(),
+                    photo_url: a.photo_url || null,
+                  })),
+                },
+              }
             : {}),
         },
       });

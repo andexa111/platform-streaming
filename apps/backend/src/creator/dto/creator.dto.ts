@@ -69,6 +69,7 @@ export class CreateMyFilmDto {
   originalityDocUrl?: string;
 
   @IsOptional()
+  @IsObject()
   crewData?: any;
 }
 
@@ -113,6 +114,7 @@ export class UpdateMyFilmDto {
   originalityDocUrl?: string;
 
   @IsOptional()
+  @IsObject()
   crewData?: any;
 }
 
@@ -161,6 +163,7 @@ export class CreateSubmissionDto {
   originalityDocUrl?: string;
 
   @IsOptional()
+  @IsObject()
   crewData?: any;
 }
 
