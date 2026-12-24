@@ -38,6 +38,7 @@ export default function AddMoviePage() {
     is_published: false,
     directors: [{ name: "", photo_url: "" }] as { name: string; photo_url: string }[],
     actors: [{ name: "", photo_url: "" }] as { name: string; photo_url: string }[],
+    others: [{ name: "", role: "", photo_url: "" }] as { name: string; role: string; photo_url: string }[],
   });
 
   const [genreInput, setGenreInput] = useState("");
@@ -62,9 +63,24 @@ export default function AddMoviePage() {
       poster_url: s.posterUrl || prev.poster_url,
       trailer_url: s.trailerUrl || prev.trailer_url,
       genreNames: parsedGenres.length > 0 ? parsedGenres : prev.genreNames,
-      directors: s.director
-        ? [{ name: s.director, photo_url: "" }]
-        : prev.directors,
+      directors:
+        Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+          ? s.crewData.directors.map((d: any) => ({ name: d.name || "", photo_url: d.photo_url || "" }))
+          : s.director
+          ? [{ name: s.director, photo_url: "" }]
+          : prev.directors,
+      producers:
+        Array.isArray(s.crewData?.producers) && s.crewData.producers.length > 0
+          ? s.crewData.producers.map((p: any) => ({ name: p.name || "", photo_url: p.photo_url || "" }))
+          : prev.producers,
+      actors:
+        Array.isArray(s.crewData?.actors) && s.crewData.actors.length > 0
+          ? s.crewData.actors.map((a: any) => ({ name: a.name || "", photo_url: a.photo_url || "" }))
+          : prev.actors,
+      others:
+        Array.isArray(s.crewData?.others) && s.crewData.others.length > 0
+          ? s.crewData.others.map((o: any) => ({ name: o.name || "", role: o.role || "", photo_url: o.photo_url || "" }))
+          : prev.others,
       production_houses: s.creator?.phName
         ? [{ name: s.creator.phName, logo_url: "" }]
         : prev.production_houses,
@@ -641,6 +657,89 @@ export default function AddMoviePage() {
                     >
                       <Icon name="plus" className="w-3.5 h-3.5" />
                       Tambah Aktor
+                    </button>
+                  </div>
+                </div>
+
+                {/* Others Section (Kru & Peran Lainnya di Luar Aktor) */}
+                <div className="space-y-4 md:col-span-2">
+                  <label className="text-xs font-black uppercase text-foreground">Others (Kru &amp; Peran Lainnya)</label>
+                  <div className="space-y-3">
+                    {formData.others.map((other, index) => (
+                      <div key={index} className="flex flex-col md:flex-row items-stretch md:items-center gap-4 p-4 bg-secondary/35 border border-border/50 rounded-2xl">
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            placeholder={`Nama kru ${index + 1}`}
+                            className="w-full px-5 py-3.5 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm text-foreground placeholder:text-muted-foreground"
+                            value={other.name}
+                            onChange={(e) => {
+                              const next = [...formData.others];
+                              next[index].name = e.target.value;
+                              updateField("others", next);
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Peran (misal: Editor, Cameraman, Music)"
+                            className="w-full px-5 py-3.5 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm text-foreground placeholder:text-muted-foreground"
+                            value={other.role}
+                            onChange={(e) => {
+                              const next = [...formData.others];
+                              next[index].role = e.target.value;
+                              updateField("others", next);
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <label className="cursor-pointer flex-shrink-0">
+                            <div className="h-[54px] px-5 bg-secondary border border-border rounded-2xl flex items-center gap-2 hover:border-brand transition-all text-xs font-black uppercase tracking-wider text-muted-foreground hover:text-foreground">
+                              <Icon name="image" className="w-4 h-4" />
+                              {other.photo_url ? "Ganti Foto" : "Upload Foto"}
+                            </div>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (file) {
+                                  const url = await handlePhotoUpload(file);
+                                  const next = [...formData.others];
+                                  next[index].photo_url = url;
+                                  updateField("others", next);
+                                }
+                              }}
+                            />
+                          </label>
+                          {other.photo_url && (
+                            <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
+                              <img src={other.photo_url} alt="Kru" className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          {formData.others.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateField("others", formData.others.filter((_, i) => i !== index));
+                              }}
+                              className="p-3.5 hover:bg-red-500/10 text-muted-foreground hover:text-red-500 rounded-2xl transition-colors border border-transparent hover:border-red-500/20"
+                            >
+                              <Icon name="trash" className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateField("others", [...formData.others, { name: "", role: "", photo_url: "" }]);
+                      }}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-secondary hover:bg-muted border border-border rounded-xl text-xs font-black uppercase tracking-wider transition-all"
+                    >
+                      <Icon name="plus" className="w-3.5 h-3.5" />
+                      Tambah Peran Lain
                     </button>
                   </div>
                 </div>
