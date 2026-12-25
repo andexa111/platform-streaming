@@ -227,7 +227,7 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
                   xhr.withCredentials = true;
                   // Kirim Authorization hanya ke endpoint API /key agar segmen media tidak memicu preflight OPTIONS berulang
                   if (url.includes("/key")) {
-                    const token = Cookies.get("token");
+                    const token = Cookies.get("token") || Cookies.get("portal_token");
                     if (token) {
                       xhr.setRequestHeader("Authorization", `Bearer ${token}`);
                     }
@@ -238,7 +238,7 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
                 if (crossOrigin !== "anonymous") {
                   init.credentials = 'include';
                   if (context?.url?.includes("/key")) {
-                    const token = Cookies.get("token");
+                    const token = Cookies.get("token") || Cookies.get("portal_token");
                     if (token && init.headers) {
                       if (init.headers instanceof Headers) {
                         init.headers.set("Authorization", `Bearer ${token}`);

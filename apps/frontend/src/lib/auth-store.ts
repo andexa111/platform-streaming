@@ -28,7 +28,7 @@ import { useCoinStore } from './coin-store';
 const AUTH_USER_CACHE_KEY = 'sinea_auth_user';
 
 function readCachedUser(): User | null {
-  if (typeof window === 'undefined' || !Cookies.get('token')) return null;
+  if (typeof window === 'undefined' || !(Cookies.get('token') || Cookies.get('portal_token'))) return null;
   try {
     const raw = window.sessionStorage.getItem(AUTH_USER_CACHE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
@@ -52,7 +52,7 @@ function writeCachedUser(user: User | null) {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
-  isAuthenticated: !!Cookies.get('token'), // Initial state based on cookie presence
+  isAuthenticated: !!(Cookies.get('token') || Cookies.get('portal_token')), // Initial state based on cookie presence
   isLoading: true, // Initially loading until checkAuth completes
 
   setAuth: (user, token) => {
@@ -74,10 +74,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: () => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
     const cookieOptions: Cookies.CookieAttributes = { path: '/' };
-    if (hostname.endsWith('sinea.id')) {
-      cookieOptions.domain = '.sinea.id';
-    }
     Cookies.remove('token', cookieOptions);
+    Cookies.remove('portal_token', cookieOptions);
+    if (hostname.endsWith('sinea.id')) {
+      Cookies.remove('token', { path: '/', domain: '.sinea.id' });
+      Cookies.remove('portal_token', { path: '/', domain: '.sinea.id' });
+    }
     writeCachedUser(null);
     useCoinStore.setState({ coins: 0, unlockedFilmIds: [], purchasedFilms: {} });
     set({ user: null, isAuthenticated: false, isLoading: false });
@@ -104,7 +106,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   checkAuth: async (fetchProfileFunc) => {
-    const token = Cookies.get('token');
+    const token = Cookies.get('token') || Cookies.get('portal_token');
     if (!token) {
       writeCachedUser(null);
       set({ user: null, isAuthenticated: false, isLoading: false });

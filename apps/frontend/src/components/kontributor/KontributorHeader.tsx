@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCircle2, ChevronDown, ChevronUp, User, Receipt, LogOut, PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
+import { Bell, CheckCircle2, ChevronDown, ChevronUp, Compass, User, Receipt, LogOut, PanelLeftClose, PanelLeftOpen, Menu, X } from "lucide-react";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
@@ -191,6 +191,16 @@ export function KontributorHeader({
                 <p className="text-xs font-semibold text-foreground">{displayName}</p>
                 <p className="text-xs text-muted-foreground truncate">{displayRole}</p>
               </div>
+
+              <Link
+                href="/home"
+                role="menuitem"
+                onClick={() => setDropdownOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-foreground hover:bg-brand/10 hover:text-brand transition-colors"
+              >
+                <Compass className="w-4 h-4 text-brand" />
+                <span>Halaman User</span>
+              </Link>
 
               <Link
                 href="/kontributor/profile"

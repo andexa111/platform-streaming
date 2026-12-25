@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, Video, FileUp, History, LogOut, ShieldCheck, CreditCard, Lock } from "lucide-react";
+import { Home, Video, FileUp, History, LogOut, ShieldCheck, CreditCard, Lock, Compass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { PortalPatternBg } from "@/components/portal/PortalPatternBg";
@@ -123,6 +123,14 @@ export function KontributorSidebar({
               </Link>
             );
           })}
+          <Link
+            href="/home"
+            onClick={() => onCloseMobile?.()}
+            className="flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-white/90 hover:bg-white/10 transition-colors duration-200 mt-1"
+          >
+            <Compass className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Halaman User</span>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
@@ -233,8 +241,16 @@ export function KontributorSidebar({
           </nav>
         </div>
 
-        {/* Logout */}
-        <div className="relative z-10 pt-8 pr-5">
+        {/* Halaman User & Logout */}
+        <div className="relative z-10 pt-8 pr-5 space-y-1">
+          <Link
+            href="/home"
+            title={collapsed ? "Halaman User" : undefined}
+            className="w-full flex items-center gap-2.5 pl-4 pr-4 py-3 rounded-xl text-white/85 hover:bg-brand-dark hover:text-white transition-colors duration-200 text-[13px] font-semibold"
+          >
+            <Compass className="w-5 h-5 shrink-0" />
+            <span className={cn("overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-300 ease-out", collapsed ? "max-w-0 opacity-0" : "max-w-[140px] opacity-100")}>Halaman User</span>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}
