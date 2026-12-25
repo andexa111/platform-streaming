@@ -678,32 +678,13 @@ export class FilmService {
       };
     }
 
-    // Admin / Superadmin always have access
-    if (user.role === 'admin' || user.role === 'superadmin') {
-      return {
-        has_access: true,
-        expires_at: null,
-        coin_price: film.coin_price || 15,
-        user_coins: user.coins,
-        is_admin: true,
-      };
-    }
-
-    const access = await this.prisma.userFilmAccess.findUnique({
-      where: {
-        userId_filmId: { userId, filmId },
-      },
-    });
-
-    const now = new Date();
-    const hasAccess = !!access && access.expires_at > now;
-
+    // Setiap user yang sudah login memiliki akses menonton (tanpa sistem koin/subscription)
     return {
-      has_access: hasAccess,
-      expires_at: access ? access.expires_at : null,
-      coin_price: film.coin_price || 15,
+      has_access: true,
+      expires_at: null,
+      coin_price: 0,
       user_coins: user.coins,
-      is_admin: false,
+      is_admin: user.role === 'admin' || user.role === 'superadmin',
     };
   }
 

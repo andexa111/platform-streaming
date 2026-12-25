@@ -453,9 +453,6 @@ export default function MovieDetailPage() {
                       className="w-full h-full object-contain absolute inset-0 bg-black"
                       onEnded={() => {
                         setIsPlaying(false);
-                        if (isAuthenticated && !filmUnlocked) {
-                          setShowPurchaseModal(true);
-                        }
                       }}
                     />
                   ) : (

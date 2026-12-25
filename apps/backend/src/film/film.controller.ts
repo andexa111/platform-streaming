@@ -262,21 +262,23 @@ export class FilmController {
 
     const film = await this.filmService.findOne(id);
     const user = req.user;
+    const isAdminUser = user?.role === 'admin' || user?.role === 'superadmin';
 
-    // Check 30-day access or admin privileges
+    if ((film.is_deleted || !film.is_published) && !isAdminUser) {
+      throw new ForbiddenException('Film ini belum tersedia untuk ditonton');
+    }
+
+    // Check user access (wajib login)
     const accessInfo = await this.filmService.getFilmAccess(id, user.id);
     if (!accessInfo.has_access) {
-      throw new ForbiddenException(
-        `Anda belum membeli akses ke film ini (atau masa berlaku 30 hari telah habis). Silakan beli dengan ${film.coin_price || 15} koin.`
-      );
+      throw new ForbiddenException('Silakan login terlebih dahulu untuk menonton film ini.');
     }
 
     const now = new Date();
     if (
       film.published_start &&
       new Date(film.published_start) > now &&
-      user?.role !== 'admin' &&
-      user?.role !== 'superadmin'
+      !isAdminUser
     ) {
       throw new BadRequestException('Film ini belum dirilis');
     }

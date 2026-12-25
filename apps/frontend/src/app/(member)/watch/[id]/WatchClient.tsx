@@ -81,7 +81,17 @@ export default function WatchClient({ movieId }: { movieId: number }) {
   }, [streamError]);
 
   useEffect(() => {
+    if (!mounted || authLoading) return;
     if (movieId === undefined || isNaN(movieId)) return;
+
+    if (!isAuthenticated) {
+      setShowAuthModal(true);
+      setStreamUrl(null);
+      setLoading(false);
+      return;
+    }
+
+    setShowAuthModal(false);
     setLoading(true);
     setError(null);
     setStreamError(null);
@@ -137,7 +147,7 @@ export default function WatchClient({ movieId }: { movieId: number }) {
         throw new Error(err.response?.data?.message || "Film tidak ditemukan");
       }),
       api.get(`/films/${movieId}/access`, { withCredentials: true }).catch(() => ({
-        data: { has_access: false, expires_at: null, coin_price: 15, user_coins: 0 },
+        data: { has_access: false, expires_at: null, coin_price: 0, user_coins: 0 },
       })),
       api.get(`/films/${movieId}/stream`, { withCredentials: true }).catch((err) => {
         console.warn("Stream URL fetch failed", err);
@@ -181,7 +191,7 @@ export default function WatchClient({ movieId }: { movieId: number }) {
       .finally(() => {
         setLoading(false);
       });
-  }, [movieId]);
+  }, [movieId, mounted, authLoading, isAuthenticated]);
 
   const handleBuyFilm = async () => {
     if (!isAuthenticated) {
@@ -228,10 +238,49 @@ export default function WatchClient({ movieId }: { movieId: number }) {
     }
   };
 
-  if (!mounted || loading) {
+  if (!mounted || authLoading || loading) {
     return (
       <div className="bg-background min-h-screen flex items-center justify-center">
         <div className="w-12 h-12 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Guest wajib login untuk mengakses halaman pemutar film (/watch/[id])
+  if (!isAuthenticated) {
+    return (
+      <div className="bg-background min-h-screen text-foreground flex items-center justify-center p-6">
+        <div className="relative w-full max-w-md bg-card border border-border rounded-[2.5rem] p-8 md:p-10 shadow-2xl flex flex-col items-center text-center space-y-8">
+          <div className="relative">
+            <div className="w-20 h-20 rounded-3xl bg-brand/10 flex items-center justify-center border border-brand/20">
+              <Icon name="lock" className="w-10 h-10 text-brand" />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="text-2xl md:text-3xl font-black tracking-tight text-foreground">Login Diperlukan</h2>
+            <p className="text-muted-foreground text-sm md:text-base leading-relaxed">
+              Silakan masuk ke akun Anda terlebih dahulu untuk menonton film ini. Tanpa login, Anda hanya dapat melihat halaman deskripsi film.
+            </p>
+          </div>
+
+          <div className="w-full space-y-3">
+            <Link
+              href="/login"
+              className="flex items-center justify-center w-full py-4 bg-brand hover:bg-brand-dark text-white rounded-2xl font-black transition-all hover:scale-[1.02] active:scale-[0.98] shadow-[0_10px_30px_rgba(2,77,148,0.3)]"
+            >
+              Login Sekarang
+            </Link>
+            <button
+              onClick={() => router.push(movieId === 0 ? "/home" : `/movies/${movieId}`)}
+              className="flex items-center justify-center w-full py-4 bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground rounded-2xl font-bold transition-all"
+            >
+              {movieId === 0 ? "Kembali ke Beranda" : "Lihat Deskripsi Film"}
+            </button>
+          </div>
+
+          <p className="text-[10px] text-muted-foreground/50 uppercase tracking-widest font-bold">Premium Cinema Experience</p>
+        </div>
       </div>
     );
   }
@@ -386,7 +435,7 @@ export default function WatchClient({ movieId }: { movieId: number }) {
                 className="w-full h-full"
               />
             ) : (
-              /* Locked Film Banner Overlay */
+              /* Stream Unavailable Banner Overlay */
               <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-6 space-y-5 bg-gradient-to-t from-black via-black/90 to-black/80">
                 {movie.poster_url && (
                   <img
@@ -396,33 +445,18 @@ export default function WatchClient({ movieId }: { movieId: number }) {
                   />
                 )}
 
-                <div className="relative z-10 w-16 h-16 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center justify-center text-amber-400 animate-pulse text-3xl shadow-xl">
-                  🔒
+                <div className="relative z-10 w-16 h-16 bg-brand/10 border border-brand/30 rounded-2xl flex items-center justify-center text-brand shadow-xl">
+                  <Icon name="film" className="w-8 h-8" />
                 </div>
 
                 <div className="relative z-10 space-y-2 max-w-md">
-                  <h3 className="text-2xl font-black text-white">Film Terkunci</h3>
+                  <h3 className="text-2xl font-black text-white">Video Belum Tersedia</h3>
                   <p className="text-xs text-neutral-300 leading-relaxed font-medium">
-                    Beli akses film ini dengan <strong className="text-amber-400 font-bold">{movie.coin_price || 15} Koin</strong> untuk masa aktif <strong className="text-amber-400 font-bold">30 Hari</strong> penuh.
+                    {streamError || "Stream video untuk film ini belum tersedia saat ini."}
                   </p>
                 </div>
 
-                {buyError && (
-                  <div className="relative z-10 text-xs text-red-400 font-semibold bg-red-500/10 border border-red-500/20 px-4 py-2 rounded-xl">
-                    ⚠️ {buyError}
-                  </div>
-                )}
-
                 <div className="relative z-10 flex flex-wrap items-center justify-center gap-4 pt-2">
-                  <button
-                    onClick={handleBuyFilm}
-                    disabled={buyingFilm}
-                    className="px-6 py-3.5 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-xl shadow-amber-500/20 flex items-center gap-2 hover:scale-105 active:scale-95"
-                  >
-                    <span>{buyingFilm ? "Memproses..." : `Beli Akses (${movie.coin_price || 15} Koin)`}</span>
-                    <Icon name="arrow-right" className="w-4 h-4" />
-                  </button>
-
                   {movie.trailer_url && (
                     <button
                       onClick={() => setIsPlayingTrailer(true)}
