@@ -22,13 +22,25 @@ export const api = axios.create({
   },
 });
 
+function isPortalPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const p = window.location.pathname;
+  return (
+    p.startsWith('/kontributor') ||
+    p.startsWith('/peserta') ||
+    p.startsWith('/kurator')
+  );
+}
+
 // Request interceptor to attach JWT token
 api.interceptors.request.use(
   (config) => {
     const hasExplicitAuth =
       config.headers &&
       (config.headers.Authorization || (config.headers as any).authorization);
-    const token = Cookies.get('token') || Cookies.get('portal_token');
+    const token = isPortalPath()
+      ? Cookies.get('portal_token') || Cookies.get('token')
+      : Cookies.get('token') || Cookies.get('portal_token');
     if (token && config.headers && !hasExplicitAuth) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -47,18 +59,16 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Clear token if it's invalid / expired
+      // Clear only the token belonging to the current area so admin and portal sessions do not wipe each other
       const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
       const cookieOptions: Cookies.CookieAttributes = { path: '/' };
       if (hostname.endsWith('sinea.id')) {
         cookieOptions.domain = '.sinea.id';
       }
-      Cookies.remove('token', cookieOptions);
-      Cookies.remove('portal_token', cookieOptions);
-      // If running on client, maybe redirect to login
-      if (typeof window !== 'undefined') {
-        // window.location.href = '/login'; 
-        // We will leave redirection to the components/hooks for better UX
+      if (isPortalPath()) {
+        Cookies.remove('portal_token', cookieOptions);
+      } else {
+        Cookies.remove('token', cookieOptions);
       }
     }
     return Promise.reject(error);

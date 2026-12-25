@@ -2,8 +2,11 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import sharp from 'sharp';
 import {
   CreatorProfile,
@@ -27,11 +30,33 @@ import {
 
 @Injectable()
 export class CreatorPortalService {
+  private readonly logger = new Logger(CreatorPortalService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly r2: R2Service,
     private readonly mail: MailService,
   ) {}
+
+  private saveLocalFallback(subFolder: string, fileName: string, buffer: Buffer): string {
+    const monorepoBackendDir = path.resolve(
+      process.cwd(),
+      'apps',
+      'backend',
+      'public',
+      'uploads',
+      subFolder,
+    );
+    const localBackendDir = path.resolve(process.cwd(), 'public', 'uploads', subFolder);
+    const dir = fs.existsSync(path.resolve(process.cwd(), 'apps', 'backend'))
+      ? monorepoBackendDir
+      : localBackendDir;
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(path.join(dir, fileName), buffer);
+    return `uploads/${subFolder}/${fileName}`;
+  }
 
   private validateGdriveUrl(url: string) {
     const trimmed = (url || '').trim();
@@ -231,15 +256,27 @@ export class CreatorPortalService {
     }
 
     const fileName = `creator-${creatorId}-${Date.now()}.${ext}`;
-    const posterUrl = await this.r2.uploadToStorage(
-      'uploads/posters',
-      fileName,
-      outputBuffer,
-      outMime,
-    );
+    let posterUrl: string;
+    if (!process.env.S3_ENDPOINT) {
+      posterUrl = this.saveLocalFallback('posters', fileName, outputBuffer);
+    } else {
+      try {
+        posterUrl = await this.r2.uploadToStorage(
+          'uploads/posters',
+          fileName,
+          outputBuffer,
+          outMime,
+        );
+      } catch (err: any) {
+        this.logger.warn(
+          `R2 poster upload gagal (${err?.message || err}); fallback ke penyimpanan lokal VPS.`,
+        );
+        posterUrl = this.saveLocalFallback('posters', fileName, outputBuffer);
+      }
+    }
 
     return {
-      message: 'Poster berhasil diunggah ke R2.',
+      message: 'Poster berhasil diunggah.',
       posterUrl,
     };
   }
@@ -258,15 +295,23 @@ export class CreatorPortalService {
     }
 
     const fileName = `creator-${creatorId}-${Date.now()}.pdf`;
-    const originalityDocUrl = await this.r2.uploadToStorage(
-      'uploads/originality-docs',
-      fileName,
-      file.buffer,
-      'application/pdf',
-    );
+    let originalityDocUrl: string;
+    try {
+      originalityDocUrl = await this.r2.uploadToStorage(
+        'uploads/originality-docs',
+        fileName,
+        file.buffer,
+        'application/pdf',
+      );
+    } catch (err: any) {
+      this.logger.warn(
+        `R2 originality doc upload gagal (${err?.message || err}); fallback ke penyimpanan lokal VPS.`,
+      );
+      originalityDocUrl = this.saveLocalFallback('originality-docs', fileName, file.buffer);
+    }
 
     return {
-      message: 'Surat originalitas berhasil diunggah ke R2.',
+      message: 'Surat originalitas berhasil diunggah.',
       originalityDocUrl,
     };
   }

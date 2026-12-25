@@ -43,6 +43,8 @@ export default function KontributorSubmissionDetailPage() {
   const [logs, setLogs] = useState<SubmissionLogEntry[]>([]);
   const [resubmitNotice, setResubmitNotice] = useState<string | null>(null);
   const [resubmitError, setResubmitError] = useState<string | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const [posterLoadError, setPosterLoadError] = useState(false);
   const [uploadingPoster, setUploadingPoster] = useState(false);
   const [submittingResubmit, setSubmittingResubmit] = useState(false);
 
@@ -247,16 +249,22 @@ export default function KontributorSubmissionDetailPage() {
       ["image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp"].includes(file.type) ||
       allowedExts.some((ext) => lowerName.endsWith(ext));
     if (!isValidType) {
-      setResubmitError("Poster harus berformat JPG, PNG, atau WebP.");
+      const msg = "Poster harus berformat JPG, PNG, atau WebP.";
+      setPosterError(msg);
+      setResubmitError(msg);
       e.target.value = "";
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      setResubmitError("Ukuran file poster maksimal 20 MB.");
+      const msg = "Ukuran file poster maksimal 20 MB.";
+      setPosterError(msg);
+      setResubmitError(msg);
       e.target.value = "";
       return;
     }
 
+    setPosterError(null);
+    setPosterLoadError(false);
     setResubmitError(null);
     const prevPosterUrl = formData.posterPreviewUrl;
     const prevPosterName = formData.posterFileName;
@@ -282,10 +290,16 @@ export default function KontributorSubmissionDetailPage() {
         throw new Error("URL poster tidak diterima dari server.");
       }
     } catch (err: any) {
-      const msg = Array.isArray(err?.response?.data?.message)
+      const status = err?.response?.status;
+      const serverMsg = Array.isArray(err?.response?.data?.message)
         ? err.response.data.message[0]
-        : err?.response?.data?.message;
-      setResubmitError(msg || "Gagal mengunggah poster ke server. Coba lagi.");
+        : typeof err?.response?.data?.message === "string"
+        ? err.response.data.message
+        : "";
+      const detail = serverMsg || err?.message || "Gagal menghubungi server.";
+      const fullMsg = `Gagal mengunggah poster${status ? ` (HTTP ${status})` : ""}: ${detail}`;
+      setPosterError(fullMsg);
+      setResubmitError(fullMsg);
       setFormData((p) => ({
         ...p,
         posterFileName: prevPosterName,
@@ -1274,17 +1288,25 @@ export default function KontributorSubmissionDetailPage() {
               <div className="flex flex-col sm:flex-row items-start gap-4 rounded-2xl border border-border bg-muted/25 p-4">
                 {/* Preview Poster */}
                 <div className="w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-border bg-muted shrink-0 shadow-sm flex items-center justify-center">
-                  {formData.posterPreviewUrl ? (
+                  {formData.posterPreviewUrl && !posterLoadError ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={getMediaUrl(formData.posterPreviewUrl)}
                       alt={`Poster ${formData.title}`}
+                      onError={() => {
+                        setPosterLoadError(true);
+                        setPosterError(
+                          "Poster sudah tersimpan, tetapi preview gambar gagal dimuat di browser."
+                        );
+                      }}
                       className="w-full h-full object-cover"
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center text-center p-2 gap-1 text-muted-foreground">
                       <Film className="w-6 h-6 opacity-50" />
-                      <span className="text-[10px] font-medium">Belum ada poster</span>
+                      <span className="text-[10px] font-medium">
+                        {posterLoadError ? "Gagal muat preview" : "Belum ada poster"}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -1299,6 +1321,13 @@ export default function KontributorSubmissionDetailPage() {
                       Format JPG, PNG, atau WebP · Rasio portrait 2:3 (maks. 20 MB)
                     </p>
                   </div>
+
+                  {posterError && (
+                    <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{posterError}</span>
+                    </div>
+                  )}
 
                   {isEditable && (
                     <>

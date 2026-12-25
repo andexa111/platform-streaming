@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, getMediaUrl } from "@/lib/api";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
@@ -131,6 +131,7 @@ export function FilmFormWizard({
   const [torModalOpen, setTorModalOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
   const [uploadingOriginalityDoc, setUploadingOriginalityDoc] = useState(false);
   const [savedBackendId, setSavedBackendId] = useState<string | null>(
@@ -530,16 +531,21 @@ export function FilmFormWizard({
       ["image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp"].includes(file.type) ||
       allowedExts.some((ext) => lowerName.endsWith(ext));
     if (!isValidType) {
-      setValidationError("Poster harus berformat JPG, PNG, atau WebP.");
+      const msg = "Poster harus berformat JPG, PNG, atau WebP.";
+      setPosterError(msg);
+      setValidationError(msg);
       e.target.value = "";
       return;
     }
     if (file.size > 20 * 1024 * 1024) {
-      setValidationError("Ukuran file poster maksimal 20 MB.");
+      const msg = "Ukuran file poster maksimal 20 MB.";
+      setPosterError(msg);
+      setValidationError(msg);
       e.target.value = "";
       return;
     }
 
+    setPosterError(null);
     setValidationError(null);
     const objectUrl = URL.createObjectURL(file);
     setForm((prev) => ({
@@ -563,10 +569,16 @@ export function FilmFormWizard({
         throw new Error("URL poster tidak diterima dari server.");
       }
     } catch (err: any) {
-      const msg = Array.isArray(err?.response?.data?.message)
+      const status = err?.response?.status;
+      const serverMsg = Array.isArray(err?.response?.data?.message)
         ? err.response.data.message[0]
-        : err?.response?.data?.message;
-      setValidationError(msg || "Gagal mengunggah poster ke server. Pastikan ukuran maks. 20 MB dan format JPG/PNG/WebP.");
+        : typeof err?.response?.data?.message === "string"
+        ? err.response.data.message
+        : "";
+      const detail = serverMsg || err?.message || "Gagal menghubungi server.";
+      const fullMsg = `Gagal mengunggah poster${status ? ` (HTTP ${status})` : ""}: ${detail}`;
+      setPosterError(fullMsg);
+      setValidationError(fullMsg);
       setForm((prev) => ({
         ...prev,
         posterFileName: "",
@@ -1606,7 +1618,7 @@ export function FilmFormWizard({
                 <div className="border border-border rounded-2xl p-4 bg-muted/25 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">
                     {form.posterPreviewUrl ? (
-                      <img src={form.posterPreviewUrl} alt="Preview poster film" className="w-14 h-20 object-cover rounded-xl border border-border shrink-0" />
+                      <img src={getMediaUrl(form.posterPreviewUrl)} alt="Preview poster film" className="w-14 h-20 object-cover rounded-xl border border-border shrink-0" />
                     ) : (
                       <div className="w-14 h-20 rounded-xl bg-gradient-to-br from-brand to-sky-500 text-white flex flex-col items-center justify-center shrink-0 shadow-sm">
                         <Film className="w-5 h-5" />
@@ -1636,6 +1648,12 @@ export function FilmFormWizard({
                   >
                     {uploadingPoster ? "Mengunggah..." : "Ganti Poster"}
                   </button>
+                </div>
+              )}
+              {posterError && (
+                <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{posterError}</span>
                 </div>
               )}
             </div>
