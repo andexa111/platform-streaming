@@ -135,8 +135,14 @@ export default function PublicPage() {
               <VideoSection
                 title={sec.title}
                 videos={sec.films}
-                isComingSoon={sec.sectionNum === 2}
-                viewAllHref={sec.sectionNum === 2 ? "/movies?upcoming=true" : sec.categorySlug ? `/movies?category=${encodeURIComponent(sec.categorySlug)}` : "/movies"}
+                isComingSoon={sec.sectionNum === 2 && !sec.categorySlug}
+                viewAllHref={
+                  sec.categorySlug
+                    ? `/movies?category=${encodeURIComponent(sec.categorySlug)}`
+                    : sec.sectionNum === 2
+                      ? "/movies?upcoming=true"
+                      : "/movies"
+                }
                 className={sec.sectionNum % 2 === 0 ? "bg-secondary/20" : ""}
               />
               {index === 0 && <BannerAdsRow />}

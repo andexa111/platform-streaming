@@ -122,8 +122,14 @@ export default function MemberHomePage() {
               title={sec.title}
               subtitle={sec.description}
               videos={sec.films}
-              isComingSoon={sec.sectionNum === 2}
-              viewAllHref={sec.sectionNum === 2 ? "/movies?upcoming=true" : sec.categorySlug ? `/movies?category=${encodeURIComponent(sec.categorySlug)}` : "/movies"}
+              isComingSoon={sec.sectionNum === 2 && !sec.categorySlug}
+              viewAllHref={
+                sec.categorySlug
+                  ? `/movies?category=${encodeURIComponent(sec.categorySlug)}`
+                  : sec.sectionNum === 2
+                    ? "/movies?upcoming=true"
+                    : "/movies"
+              }
               className={sec.sectionNum % 2 === 0 ? "bg-muted/30" : ""}
             />
             {index === 0 && <BannerAdsRow />}
