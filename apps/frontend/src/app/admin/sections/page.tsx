@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
@@ -41,6 +42,12 @@ export default function AdminSectionsPage() {
     categorySlug: "",
   });
   const [creating, setCreating] = useState(false);
+
+  // Quick Category creation modal states
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [catTargetSection, setCatTargetSection] = useState<number | "new" | null>(null);
 
   // Local form states
   const [formData, setFormData] = useState<
@@ -192,6 +199,52 @@ export default function AdminSectionsPage() {
     }
   };
 
+  const openQuickCategoryModal = (target: number | "new" | null, suggestedName = "") => {
+    setCatTargetSection(target);
+    setNewCategoryName(suggestedName);
+    setCatModalOpen(true);
+  };
+
+  const handleCreateQuickCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      alert("Nama kategori wajib diisi.");
+      return;
+    }
+
+    try {
+      setCreatingCat(true);
+      const res = await api.post("/category", { name: trimmed });
+      const created: CategoryOption = res.data;
+
+      setCategories((prev) =>
+        [...prev.filter((c) => c.id !== created.id), created].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+
+      if (catTargetSection === "new") {
+        setNewSection((prev) => ({
+          ...prev,
+          categorySlug: created.slug,
+          title: prev.title.trim() ? prev.title : created.name,
+        }));
+      } else if (typeof catTargetSection === "number") {
+        handleChange(catTargetSection, "categorySlug", created.slug);
+      }
+
+      setNewCategoryName("");
+      setCatTargetSection(null);
+      setCatModalOpen(false);
+    } catch (err: any) {
+      console.error("Gagal membuat kategori:", err);
+      alert(err.response?.data?.message || "Gagal membuat kategori baru.");
+    } finally {
+      setCreatingCat(false);
+    }
+  };
+
   const handleDeleteSection = async (sectionNum: number) => {
     if (!isSuperAdmin || sectionNum <= 3) return;
     if (!confirm(`Hapus Section ${sectionNum}?`)) return;
@@ -251,16 +304,35 @@ export default function AdminSectionsPage() {
           </p>
         </div>
 
-        {isSuperAdmin && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/admin/info"
+            className="px-4 py-3 bg-secondary hover:bg-muted border border-border text-foreground rounded-2xl font-black text-xs uppercase tracking-widest transition-all flex items-center gap-2"
+          >
+            <Icon name="tag" className="w-4 h-4 text-brand" />
+            <span>Kelola Kategori</span>
+          </Link>
+
           <button
             type="button"
-            onClick={() => setAddModalOpen(true)}
-            className="self-start sm:self-auto px-5 py-3 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand/15 flex items-center gap-2 cursor-pointer"
+            onClick={() => openQuickCategoryModal(null, "")}
+            className="px-4 py-3 bg-brand/10 hover:bg-brand/20 border border-brand/30 text-brand rounded-2xl font-black text-xs uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer"
           >
             <Icon name="plus" className="w-4 h-4" />
-            <span>Tambah Section</span>
+            <span>Tambah Kategori</span>
           </button>
-        )}
+
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="self-start sm:self-auto px-5 py-3 bg-brand text-white rounded-2xl font-black text-xs uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-lg shadow-brand/15 flex items-center gap-2 cursor-pointer"
+            >
+              <Icon name="plus" className="w-4 h-4" />
+              <span>Tambah Section</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Grid of Sections */}
@@ -370,9 +442,21 @@ export default function AdminSectionsPage() {
 
                 {/* Category Dropdown (Editable only by Superadmin) */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                    Kategori Film
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                      Kategori Film
+                    </label>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => openQuickCategoryModal(sectionNum, local.title.trim())}
+                        className="text-[11px] font-black text-brand hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Icon name="plus" className="w-3 h-3" />
+                        <span>Buat Kategori Baru</span>
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={local.categorySlug}
                     onChange={(e) =>
@@ -396,6 +480,14 @@ export default function AdminSectionsPage() {
                       </option>
                     ))}
                   </select>
+                  {sectionNum !== 2 && !local.categorySlug && (
+                    <div className="flex items-start gap-2 text-[11px] font-semibold text-amber-500 bg-amber-500/10 px-3.5 py-2.5 rounded-xl border border-amber-500/20">
+                      <Icon name="warning" className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                      <span>
+                        Belum ada Kategori dipilih — section ini akan menampilkan &quot;Belum ada film&quot; di Beranda sampai Kategori dipilih dan film diberi Kategori yang sama.
+                      </span>
+                    </div>
+                  )}
                   {!isSuperAdmin && (
                     <p className="text-[10px] text-muted-foreground/70 font-medium">
                       Hanya Superadmin yang dapat mengubah kategori section.
@@ -473,9 +565,19 @@ export default function AdminSectionsPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                  Kategori Film
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                    Kategori Film
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => openQuickCategoryModal("new", newSection.title.trim())}
+                    className="text-[11px] font-black text-brand hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Icon name="plus" className="w-3 h-3" />
+                    <span>Buat Kategori Baru</span>
+                  </button>
+                </div>
                 <select
                   value={newSection.categorySlug}
                   onChange={(e) => {
@@ -512,6 +614,76 @@ export default function AdminSectionsPage() {
                   className="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-black uppercase tracking-wider hover:bg-brand-dark transition-colors disabled:opacity-50"
                 >
                   {creating ? "Menyimpan..." : "Tambah Section"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Create Category Modal */}
+      {catModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md bg-card border border-border rounded-3xl shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-border flex items-center justify-between">
+              <h3 className="text-lg font-black uppercase italic tracking-tight text-foreground">
+                Tambah Kategori Baru
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              >
+                <Icon name="x" className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateQuickCategory} className="p-6 space-y-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                  Nama Kategori *
+                </label>
+                <input
+                  autoFocus
+                  type="text"
+                  required
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="Contoh: Tari Caping Kalo"
+                  className="w-full px-4 py-3 bg-secondary border border-border rounded-2xl text-sm font-bold text-foreground focus:outline-none focus:border-brand"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Slug otomatis dibuat (contoh:{" "}
+                  <span className="font-mono text-foreground">
+                    {newCategoryName
+                      .toLowerCase()
+                      .trim()
+                      .replace(/\s+/g, "-")
+                      .replace(/[^\w\-]+/g, "")
+                      .replace(/\-\-+/g, "-") || "tari-caping-kalo"}
+                  </span>
+                  ). Setelah dibuat, pastikan film juga diberi Kategori ini dan berstatus Published.
+                </p>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setCatModalOpen(false)}
+                  className="px-5 py-2.5 rounded-xl border border-border bg-secondary text-xs font-bold text-foreground hover:bg-muted transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingCat}
+                  className="px-5 py-2.5 rounded-xl bg-brand text-white text-xs font-black uppercase tracking-wider hover:bg-brand-dark transition-colors disabled:opacity-50"
+                >
+                  {creatingCat ? "Menyimpan..." : "Simpan Kategori"}
                 </button>
               </div>
             </form>

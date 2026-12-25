@@ -55,6 +55,10 @@ export default function AddMoviePage() {
           .map((g: string) => g.trim())
           .filter(Boolean)
       : [];
+    const defaultCategories =
+      s.ownerRole && s.ownerRole !== "kontributor"
+        ? [s.curationPassed ? "Film Lolos Kurasi" : "Film dalam Masa Kurasi"]
+        : [];
     setFormData((prev) => ({
       ...prev,
       title: s.title || prev.title,
@@ -63,6 +67,7 @@ export default function AddMoviePage() {
       poster_url: s.posterUrl || prev.poster_url,
       trailer_url: s.trailerUrl || prev.trailer_url,
       genreNames: parsedGenres.length > 0 ? parsedGenres : prev.genreNames,
+      categories: defaultCategories.length > 0 ? defaultCategories : prev.categories,
       directors:
         Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
           ? s.crewData.directors.map((d: any) => ({ name: d.name || "", photo_url: d.photo_url || "" }))
@@ -137,23 +142,32 @@ export default function AddMoviePage() {
     }
   };
 
+  const commitPendingGenre = () => {
+    const val = genreInput.trim();
+    if (!val) return { genreIds: formData.genreIds, genreNames: formData.genreNames };
+
+    const existing = genresList.find(g => g.name.toLowerCase() === val.toLowerCase());
+    if (existing) {
+      const nextIds = formData.genreIds.includes(existing.id)
+        ? formData.genreIds
+        : [...formData.genreIds, existing.id];
+      updateField("genreIds", nextIds);
+      setGenreInput("");
+      return { genreIds: nextIds, genreNames: formData.genreNames };
+    } else {
+      const nextNames = formData.genreNames.includes(val)
+        ? formData.genreNames
+        : [...formData.genreNames, val];
+      updateField("genreNames", nextNames);
+      setGenreInput("");
+      return { genreIds: formData.genreIds, genreNames: nextNames };
+    }
+  };
+
   const handleAddGenre = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const val = genreInput.trim();
-      if (!val) return;
-
-      const existing = genresList.find(g => g.name.toLowerCase() === val.toLowerCase());
-      if (existing) {
-        if (!formData.genreIds.includes(existing.id)) {
-          updateField("genreIds", [...formData.genreIds, existing.id]);
-        }
-      } else {
-        if (!formData.genreNames.includes(val)) {
-          updateField("genreNames", [...formData.genreNames, val]);
-        }
-      }
-      setGenreInput("");
+      commitPendingGenre();
     }
   };
 
@@ -171,14 +185,22 @@ export default function AddMoviePage() {
     updateField("genreNames", formData.genreNames.filter(name => name !== nameToRemove));
   };
 
+  const commitPendingCategory = () => {
+    const newCat = categoryInput.trim();
+    if (!newCat) return formData.categories;
+    const exists = formData.categories.some(c => c.toLowerCase() === newCat.toLowerCase());
+    const nextCats = exists ? formData.categories : [...formData.categories, newCat];
+    if (!exists) {
+      updateField("categories", nextCats);
+    }
+    setCategoryInput("");
+    return nextCats;
+  };
+
   const handleAddCategory = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const newCat = categoryInput.trim();
-      if (newCat && !formData.categories.includes(newCat)) {
-        updateField("categories", [...formData.categories, newCat]);
-      }
-      setCategoryInput("");
+      commitPendingCategory();
     }
   };
 
@@ -192,7 +214,11 @@ export default function AddMoviePage() {
     }
   };
 
-  const nextStep = () => setCurrentStep((prev) => Math.min(prev + 1, 3));
+  const nextStep = () => {
+    commitPendingGenre();
+    commitPendingCategory();
+    setCurrentStep((prev) => Math.min(prev + 1, 3));
+  };
   const prevStep = () => setCurrentStep((prev) => Math.max(prev - 1, 1));
 
   const [uploadingTrailer, setUploadingTrailer] = useState(false);
@@ -244,6 +270,8 @@ export default function AddMoviePage() {
     setError("");
 
     try {
+      const { genreIds: finalGenreIds, genreNames: finalGenreNames } = commitPendingGenre();
+      const finalCategories = commitPendingCategory();
       const cleanDirectors = formData.directors.filter(d => d.name.trim() !== "");
       const cleanActors = formData.actors.filter(a => a.name.trim() !== "");
       const cleanProducers = formData.producers.filter(p => p.name.trim() !== "");
@@ -255,9 +283,9 @@ export default function AddMoviePage() {
         directorsInput: cleanDirectors.length > 0 ? cleanDirectors : undefined,
         actorsInput: cleanActors.length > 0 ? cleanActors : undefined,
         producersInput: cleanProducers.length > 0 ? cleanProducers : undefined,
-        genreIds: formData.genreIds.length > 0 ? formData.genreIds : undefined,
-        genreNames: formData.genreNames.length > 0 ? formData.genreNames : undefined,
-        categoryNames: formData.categories.length > 0 ? formData.categories : undefined,
+        genreIds: finalGenreIds.length > 0 ? finalGenreIds : undefined,
+        genreNames: finalGenreNames.length > 0 ? finalGenreNames : undefined,
+        categoryNames: finalCategories.length > 0 ? finalCategories : undefined,
         release_year: formData.release_year ? parseInt(formData.release_year) : undefined,
         coin_price: formData.coin_price !== "" && formData.coin_price !== undefined ? parseInt(formData.coin_price) : 0,
         video_id: formData.video_id || undefined,
@@ -281,6 +309,9 @@ export default function AddMoviePage() {
           }
         );
         newFilm = res.data?.film || res.data;
+        if (newFilm?.id) {
+          await api.patch(`/films/${newFilm.id}`, payload);
+        }
       } else {
         const res = await api.post("/films", payload);
         newFilm = res.data;
@@ -485,7 +516,7 @@ export default function AddMoviePage() {
                           </label>
                           {director.photo_url && (
                             <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                              <img src={director.photo_url} alt="Sutradara" className="w-full h-full object-cover" />
+                              <img src={getMediaUrl(director.photo_url)} alt="Sutradara" className="w-full h-full object-cover" />
                             </div>
                           )}
                           {formData.directors.length > 1 && (
@@ -559,7 +590,7 @@ export default function AddMoviePage() {
                           </label>
                           {producer.photo_url && (
                             <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                              <img src={producer.photo_url} alt="Produser" className="w-full h-full object-cover" />
+                              <img src={getMediaUrl(producer.photo_url)} alt="Produser" className="w-full h-full object-cover" />
                             </div>
                           )}
                           {formData.producers.length > 1 && (
@@ -631,7 +662,7 @@ export default function AddMoviePage() {
                           </label>
                           {actor.photo_url && (
                             <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                              <img src={actor.photo_url} alt="Aktor" className="w-full h-full object-cover" />
+                              <img src={getMediaUrl(actor.photo_url)} alt="Aktor" className="w-full h-full object-cover" />
                             </div>
                           )}
                           {formData.actors.length > 1 && (
@@ -714,7 +745,7 @@ export default function AddMoviePage() {
                           </label>
                           {other.photo_url && (
                             <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                              <img src={other.photo_url} alt="Kru" className="w-full h-full object-cover" />
+                              <img src={getMediaUrl(other.photo_url)} alt="Kru" className="w-full h-full object-cover" />
                             </div>
                           )}
                           {formData.others.length > 1 && (
@@ -794,21 +825,28 @@ export default function AddMoviePage() {
                           <Icon name="chevron-down" className="w-4 h-4" />
                         </div>
                       </div>
-                      <div className="flex-[1.5]">
+                      <div className="flex-[1.5] flex gap-2">
                         <input
                           type="text"
                           placeholder="Atau ketik genre baru lalu tekan Enter..."
-                          className="w-full px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
+                          className="flex-1 px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
                           value={genreInput}
                           onChange={(e) => setGenreInput(e.target.value)}
                           onKeyDown={handleAddGenre}
                         />
+                        <button
+                          type="button"
+                          onClick={commitPendingGenre}
+                          className="px-3.5 py-2 bg-card hover:bg-brand hover:text-white border border-border rounded-xl text-xs font-bold transition-colors whitespace-nowrap"
+                        >
+                          + Tambah
+                        </button>
                       </div>
                     </div>
                   </div>
                 </div>
                  <div className="space-y-2 md:col-span-2">
-                  <label className="text-xs font-black uppercase text-foreground">Kategori (Tags)</label>
+                  <label className="text-xs font-black uppercase text-foreground">Kategori (Tags Section Beranda)</label>
                   <div className="p-3 bg-secondary border border-border rounded-2xl focus-within:border-brand transition-all space-y-3">
                     {formData.categories.length > 0 && (
                       <div className="flex flex-wrap gap-2">
@@ -845,18 +883,28 @@ export default function AddMoviePage() {
                           <Icon name="chevron-down" className="w-4 h-4" />
                         </div>
                       </div>
-                      <div className="flex-[1.5]">
+                      <div className="flex-[1.5] flex gap-2">
                         <input
                           type="text"
                           placeholder="Atau ketik kategori baru lalu tekan Enter..."
-                          className="w-full px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
+                          className="flex-1 px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
                           value={categoryInput}
                           onChange={(e) => setCategoryInput(e.target.value)}
                           onKeyDown={handleAddCategory}
                         />
+                        <button
+                          type="button"
+                          onClick={commitPendingCategory}
+                          className="px-3.5 py-2 bg-card hover:bg-brand hover:text-white border border-border rounded-xl text-xs font-bold transition-colors whitespace-nowrap"
+                        >
+                          + Tambah
+                        </button>
                       </div>
                     </div>
                   </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Kategori menentukan di Section Beranda mana film ini tampil (cocokkan dengan pengaturan di menu Home Sections).
+                  </p>
                 </div>
 
                 <div className="space-y-2">
@@ -1077,7 +1125,7 @@ export default function AddMoviePage() {
                     <p className="text-xs font-black uppercase text-foreground mb-3">Preview Poster</p>
                     <div className="w-32 h-48 rounded-xl overflow-hidden border border-border shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={formData.poster_url} alt="Poster preview" className="w-full h-full object-cover" />
+                      <img src={getMediaUrl(formData.poster_url)} alt="Poster preview" className="w-full h-full object-cover" />
                     </div>
                   </div>
                 )}
