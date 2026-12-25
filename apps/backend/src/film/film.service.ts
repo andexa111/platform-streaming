@@ -375,6 +375,38 @@ export class FilmService {
     return film;
   }
 
+  /**
+   * Ambil detail 1 film berdasarkan slug judul atau ID numerik
+   */
+  async findOneBySlugOrId(identifier: string) {
+    const trimmed = decodeURIComponent(identifier || '').trim();
+    if (/^\d+$/.test(trimmed)) {
+      return this.findOne(Number(trimmed));
+    }
+
+    const targetSlug = this.slugify(trimmed);
+    if (!targetSlug) {
+      throw new NotFoundException(`Film "${identifier}" tidak ditemukan`);
+    }
+
+    const candidates = await this.prisma.film.findMany({
+      where: { is_deleted: false },
+      select: { id: true, title: true, is_published: true },
+      orderBy: [{ is_published: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const matched = candidates.find((film) => {
+      const baseSlug = this.slugify(film.title);
+      return baseSlug === targetSlug || `${baseSlug}-${film.id}` === targetSlug;
+    });
+
+    if (!matched) {
+      throw new NotFoundException(`Film "${identifier}" tidak ditemukan`);
+    }
+
+    return this.findOne(matched.id);
+  }
+
   // ==================== UPDATE ====================
 
   /**

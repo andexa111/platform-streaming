@@ -173,6 +173,15 @@ export class FilmController {
   }
 
   /**
+   * GET /films/slug/:slug
+   * Detail 1 film berdasarkan slug judul — PUBLIC (Guest bisa akses)
+   */
+  @Get('slug/:slug')
+  findOneBySlug(@Param('slug') slug: string) {
+    return this.filmService.findOneBySlugOrId(slug);
+  }
+
+  /**
    * GET /films/:id
    * Detail 1 film — PUBLIC (Guest bisa akses)
    */

@@ -21,7 +21,9 @@ import { CaptchaWidget } from "@/components/ui/CaptchaWidget";
 export default function MovieDetailPage() {
   const { id } = useParams();
   const router = useRouter();
-  const movieId = parseInt(id as string);
+  const rawId = typeof id === "string" ? decodeURIComponent(id).trim() : "";
+  const isNumericId = /^\d+$/.test(rawId);
+  const movieId = isNumericId ? parseInt(rawId, 10) : NaN;
   const { isAuthenticated, user } = useAuthStore();
 
   const [movie, setMovie] = useState<any>(null);
@@ -78,11 +80,17 @@ export default function MovieDetailPage() {
             ],
           },
         })
-      : api.get(`/films/${movieId}`).catch((err) => {
+      : (isNumericId
+          ? api.get(`/films/${movieId}`)
+          : api.get(`/films/slug/${encodeURIComponent(rawId)}`)
+        ).catch((err) => {
+          if (err?.response) {
+            return Promise.reject(new Error("Film tidak ditemukan"));
+          }
           // Database offline fallback for other details preview
           return {
             data: {
-              id: movieId,
+              id: isNumericId ? movieId : 0,
               title: "Lakon Film (Preview Offline)",
               genres: [{ id: 1, name: "Drama" }],
               quality: "4K UHD",
@@ -98,30 +106,36 @@ export default function MovieDetailPage() {
         });
 
     const relatedPromise = isMock ? Promise.resolve({ data: { data: [] } }) : api.get("/films?limit=10").catch(() => ({ data: { data: [] } }));
-    const accessPromise = (isAuthenticated && !isMock && !isNaN(movieId))
-      ? api.get(`/films/${movieId}/access`).catch(() => ({ data: { has_access: false } }))
-      : Promise.resolve({ data: { has_access: false } });
-    const likePromise = (isAuthenticated && !isMock && !isNaN(movieId))
-      ? api.get(`/films/${movieId}/like-status`).catch(() => ({ data: { liked: false } }))
-      : Promise.resolve({ data: { liked: false } });
 
-    Promise.all([fetchPromise, relatedPromise, accessPromise, likePromise])
-      .then(([movieRes, relatedRes, accessRes, likeRes]) => {
-        setMovie(movieRes.data);
-        setIsLiked(!!likeRes.data?.liked);
+    Promise.all([fetchPromise, relatedPromise])
+      .then(async ([movieRes, relatedRes]) => {
+        const fetchedMovie = movieRes.data;
+        const resolvedId = typeof fetchedMovie?.id === "number" ? fetchedMovie.id : movieId;
+        setMovie(fetchedMovie);
 
-        if (accessRes.data?.has_access) {
-          setHasBackendAccess(true);
-          useCoinStore.setState((state) => ({
-            unlockedFilmIds: Array.from(new Set([...state.unlockedFilmIds, String(movieId)])),
-          }));
+        if (isAuthenticated && !isMock && typeof resolvedId === "number" && !isNaN(resolvedId) && resolvedId > 0) {
+          const [accessRes, likeRes] = await Promise.all([
+            api.get(`/films/${resolvedId}/access`).catch(() => ({ data: { has_access: false } })),
+            api.get(`/films/${resolvedId}/like-status`).catch(() => ({ data: { liked: false } })),
+          ]);
+          setIsLiked(!!likeRes.data?.liked);
+
+          if (accessRes.data?.has_access) {
+            setHasBackendAccess(true);
+            useCoinStore.setState((state) => ({
+              unlockedFilmIds: Array.from(new Set([...state.unlockedFilmIds, String(resolvedId)])),
+            }));
+          } else {
+            setHasBackendAccess(false);
+          }
         } else {
+          setIsLiked(false);
           setHasBackendAccess(false);
         }
 
         const all = relatedRes.data?.data || [];
         const mapped = all
-          .filter((m: any) => m.id !== movieId)
+          .filter((m: any) => m.id !== resolvedId)
           .slice(0, 6)
           .map(
             (film: any): Video => ({
@@ -146,18 +160,20 @@ export default function MovieDetailPage() {
       .finally(() => {
         setLoading(false);
       });
-  }, [id, movieId, isAuthenticated]);
+  }, [id, rawId, isNumericId, movieId, isAuthenticated]);
 
-  const isMock = typeof id === "string" && id.startsWith("mock");
+  const isMock = rawId.startsWith("mock");
+  const resolvedMovieId = typeof movie?.id === "number" ? movie.id : movieId;
   const filmPrice = movie?.coin_price || 15;
-  const filmUnlocked = isMock ? hasUnlocked(String(movieId)) : (isAuthenticated ? hasBackendAccess : false);
+  const filmUnlocked = isMock ? hasUnlocked(String(resolvedMovieId)) : (isAuthenticated ? hasBackendAccess : false);
 
   const handleWatchNow = () => {
     if (!isAuthenticated) {
       setShowAuthModal(true);
       return;
     }
-    router.push(`/watch/${movieId}`);
+    if (!resolvedMovieId || isNaN(resolvedMovieId)) return;
+    router.push(`/watch/${resolvedMovieId}`);
   };
 
   const handleToggleLike = async () => {
@@ -165,10 +181,11 @@ export default function MovieDetailPage() {
       setShowAuthModal(true);
       return;
     }
+    if (!resolvedMovieId || isNaN(resolvedMovieId)) return;
     const prev = isLiked;
     setIsLiked(!prev);
     try {
-      const res = await api.post(`/films/${movieId}/like`);
+      const res = await api.post(`/films/${resolvedMovieId}/like`);
       setIsLiked(!!res.data?.liked);
     } catch {
       setIsLiked(prev);
@@ -322,7 +339,7 @@ export default function MovieDetailPage() {
                   addReport({
                     name: user?.name || "Tamu / User",
                     email: user?.email || "user@example.com",
-                    movieId: String(movieId),
+                    movieId: String(resolvedMovieId),
                     movieTitle: mappedMovie.title,
                     message: reportText,
                   });
@@ -810,16 +827,16 @@ export default function MovieDetailPage() {
         <PurchaseModal
           isOpen={showPurchaseModal}
           onClose={() => setShowPurchaseModal(false)}
-          filmId={movieId}
+          filmId={resolvedMovieId}
           filmTitle={mappedMovie.title}
           filmPrice={filmPrice}
           filmPoster={mappedMovie.thumbnail}
           onPurchaseSuccess={() => {
             setHasBackendAccess(true);
             useCoinStore.setState((state) => ({
-              unlockedFilmIds: Array.from(new Set([...state.unlockedFilmIds, String(movieId)])),
+              unlockedFilmIds: Array.from(new Set([...state.unlockedFilmIds, String(resolvedMovieId)])),
             }));
-            router.push(`/watch/${movieId}`);
+            router.push(`/watch/${resolvedMovieId}`);
           }}
         />
       )}

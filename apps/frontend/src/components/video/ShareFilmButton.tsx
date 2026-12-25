@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Share2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, slugifyFilmTitle } from "@/lib/utils";
 
 interface ShareFilmButtonProps {
   movieId: string | number;
@@ -25,7 +25,8 @@ export function ShareFilmButton({
 
   const handleShare = async () => {
     if (typeof window === "undefined") return;
-    const shareUrl = `${window.location.origin}/movies/${movieId}`;
+    const slug = slugifyFilmTitle(title);
+    const shareUrl = `${window.location.origin}/movies/${slug || movieId}`;
     const shareText = `Tonton film "${title}" di Sinea.id`;
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
