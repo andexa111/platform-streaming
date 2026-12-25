@@ -23,6 +23,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
+import sharp from 'sharp';
 import { FilmService } from './film.service';
 import { CreateFilmDto } from './dto/create-film.dto';
 import { UpdateFilmDto } from './dto/update-film.dto';
@@ -182,10 +183,11 @@ export class FilmController {
   }
 
   /**
-   * GET /films/:id/poster
-   * Mengirimkan poster film secara publik (agar crawler OG/WhatsApp bisa menampilkan thumbnail tanpa terblokir CORS/bot worker)
+   * GET /films/:id/poster(.jpg)
+   * Mengirimkan poster film terkompresi (<= ~100 KB JPEG) secara publik
+   * agar crawler OG/WhatsApp menampilkan thumbnail tanpa terblokir ukuran atau bot worker.
    */
-  @Get(':id/poster')
+  @Get([':id/poster', ':id/poster.jpg'])
   async getFilmPoster(
     @Param('id', ParseIntPipe) id: number,
     @Res() res: express.Response,
@@ -224,7 +226,7 @@ export class FilmController {
     }
 
     const ext = path.extname(r2Key).toLowerCase();
-    const contentType =
+    let contentType =
       ext === '.png'
         ? 'image/png'
         : ext === '.webp'
@@ -247,8 +249,21 @@ export class FilmController {
       throw new NotFoundException('Berkas poster tidak ditemukan');
     }
 
+    // Kompres ke JPEG <= 600x900 (~40-120 KB) agar memenuhi batas ukuran thumbnail WhatsApp/OG (< 300 KB)
+    try {
+      fileBuffer = await sharp(fileBuffer)
+        .rotate()
+        .resize({ width: 600, height: 900, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 82, progressive: true })
+        .toBuffer();
+      contentType = 'image/jpeg';
+    } catch {
+      // Fallback ke buffer asli jika sharp gagal memproses format tertentu
+    }
+
     res.set({
       'Content-Type': contentType,
+      'Content-Length': String(fileBuffer.length),
       'Cache-Control': 'public, max-age=86400',
     });
     return res.send(fileBuffer);

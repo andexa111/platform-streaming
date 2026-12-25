@@ -111,12 +111,14 @@ export async function buildFilmMetadata(
 
   const versionTag = film.updatedAt ? new Date(film.updatedAt).getTime() : 1;
   let posterUrl = "";
+  let isOptimizedPoster = false;
   if (film.poster_url) {
     const rawPoster = String(film.poster_url).trim();
     if (rawPoster.startsWith("/") && !rawPoster.startsWith("/uploads/")) {
       posterUrl = `${siteOrigin}${rawPoster}`;
     } else {
-      posterUrl = `${siteOrigin}/api/films/${film.id}/poster?v=${versionTag}`;
+      posterUrl = `${siteOrigin}/api/films/${film.id}/poster.jpg?v=${versionTag}`;
+      isOptimizedPoster = true;
     }
   }
 
@@ -134,7 +136,13 @@ export async function buildFilmMetadata(
       url: canonicalUrl,
       siteName: "Sinea.id",
       type: "video.movie",
-      images: posterUrl ? [{ url: posterUrl, alt: film.title }] : [],
+      images: posterUrl
+        ? [
+            isOptimizedPoster
+              ? { url: posterUrl, alt: film.title, type: "image/jpeg", width: 600, height: 900 }
+              : { url: posterUrl, alt: film.title },
+          ]
+        : [],
     },
     twitter: {
       card: "summary_large_image",
