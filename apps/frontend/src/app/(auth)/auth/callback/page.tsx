@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
+import React, { useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Cookies from "js-cookie";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/lib/auth-store";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
@@ -21,6 +22,7 @@ function CallbackContent() {
   const [state, setState] = useState<"loading" | "pending" | "success" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const handledTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (errorParam) {
@@ -37,6 +39,17 @@ function CallbackContent() {
     if (!token) {
       setState("error");
       return;
+    }
+
+    if (handledTokenRef.current === token) return;
+    handledTokenRef.current = token;
+
+    // Bersihkan cookie sesi lama agar tidak menimpa/konflik dengan token Google baru
+    Cookies.remove("token", { path: "/" });
+    Cookies.remove("portal_token", { path: "/" });
+    if (typeof window !== "undefined" && window.location.hostname.endsWith("sinea.id")) {
+      Cookies.remove("token", { path: "/", domain: ".sinea.id" });
+      Cookies.remove("portal_token", { path: "/", domain: ".sinea.id" });
     }
 
     // Token received — fetch profile and set auth
@@ -144,7 +157,11 @@ function CallbackContent() {
 
         window.location.replace("/home");
       } catch (err: any) {
-        setErrorMessage(err?.response?.data?.message || null);
+        const msg =
+          err?.response?.data?.message ||
+          err?.message ||
+          "Gagal memverifikasi sesi login.";
+        setErrorMessage(msg);
         setState("error");
       }
     };

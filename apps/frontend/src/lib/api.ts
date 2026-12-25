@@ -13,8 +13,11 @@ export const api = axios.create({
 // Request interceptor to attach JWT token
 api.interceptors.request.use(
   (config) => {
+    const hasExplicitAuth =
+      config.headers &&
+      (config.headers.Authorization || (config.headers as any).authorization);
     const token = Cookies.get('token') || Cookies.get('portal_token');
-    if (token && config.headers) {
+    if (token && config.headers && !hasExplicitAuth) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     if (config.data instanceof FormData && config.headers) {
