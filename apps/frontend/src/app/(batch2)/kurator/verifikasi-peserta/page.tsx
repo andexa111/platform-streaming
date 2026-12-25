@@ -659,7 +659,23 @@ export default function KuratorVerifikasiPesertaPage() {
 
               {/* Footer Actions */}
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
-                {!showRejectBox ? (
+                {selectedItem.status === "approved" ? (
+                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        Verifikasi sudah disetujui (lanjut ke tahap pembayaran) dan tidak dapat diubah lagi.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem(null)}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 text-sm font-semibold text-foreground"
+                    >
+                      Tutup
+                    </button>
+                  </div>
+                ) : !showRejectBox ? (
                   <>
                     <button
                       type="button"

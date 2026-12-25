@@ -1,7 +1,19 @@
 import axios from 'axios';
 import Cookies from 'js-cookie';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+function getClientBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'sinea.id' || host === 'www.sinea.id') {
+      return '/api';
+    }
+  }
+  return RAW_API_URL;
+}
+
+const API_URL = getClientBaseUrl();
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -65,6 +77,13 @@ export const getMediaUrl = (url: string | null | undefined): string => {
   }
   if (url.includes('localhost:3001')) {
     return url.replace('http://localhost:3001', API_URL);
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'sinea.id' || window.location.hostname === 'www.sinea.id') &&
+    url.startsWith('https://api.sinea.id/')
+  ) {
+    return url.replace('https://api.sinea.id', '/api');
   }
   return url;
 };

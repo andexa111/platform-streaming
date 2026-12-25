@@ -656,6 +656,17 @@ export class CreatorPortalService {
       throw new NotFoundException('Data pendaftar tidak ditemukan.');
     }
 
+    if (
+      profile.onboardingStatus === OnboardingStatus.APPROVED_FOR_PAYMENT ||
+      profile.onboardingStatus === OnboardingStatus.PAID_FILLING_FORM ||
+      profile.onboardingStatus === OnboardingStatus.PENDING_FINAL_ACC ||
+      profile.onboardingStatus === OnboardingStatus.ACTIVE_UNLOCKED
+    ) {
+      throw new BadRequestException(
+        'Verifikasi dokumen sudah disetujui dan tidak dapat diubah lagi.',
+      );
+    }
+
     if (dto.approved) {
       const updated = await this.prisma.creatorProfile.update({
         where: { id: creatorId },
