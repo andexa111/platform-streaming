@@ -317,7 +317,11 @@ export class FilmController {
     });
 
     const mediaHost = process.env.MEDIA_HOST || 'https://media.sinea.id';
-    const streamUrl = `${mediaHost}/${film.video_id}`;
+    const baseStreamUrl = `${mediaHost}/${film.video_id}`;
+    const versionTag = film.updatedAt ? new Date(film.updatedAt).getTime() : Date.now();
+    const streamUrl = baseStreamUrl.includes('?')
+      ? baseStreamUrl
+      : `${baseStreamUrl}?v=${versionTag}`;
 
     return {
       filmId: film.id,
@@ -458,9 +462,10 @@ export class FilmController {
     const tempHlsDir = `./temp-uploads/hls-${filmId}`;
     const absoluteHlsDir = path.resolve(tempHlsDir);
 
-    if (!fs.existsSync(absoluteHlsDir)) {
-      fs.mkdirSync(absoluteHlsDir, { recursive: true });
+    if (fs.existsSync(absoluteHlsDir)) {
+      fs.rmSync(absoluteHlsDir, { recursive: true, force: true });
     }
+    fs.mkdirSync(absoluteHlsDir, { recursive: true });
 
     console.log(`🎬 [HLS Process] Memulai segmentasi HLS AES-128 untuk Film ID: ${filmId}`);
 
@@ -478,8 +483,8 @@ export class FilmController {
     const keyInfoContent = `${keyUri}\n${path.resolve(keyPath)}\n${iv}`;
     fs.writeFileSync(keyInfoPath, keyInfoContent);
 
-    // Segmentasi cepat HLS menggunakan FFmpeg dengan enkripsi
-    const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
+    // Segmentasi cepat HLS menggunakan FFmpeg dengan enkripsi & format piksel yuv420p agar kompatibel di semua browser
+    const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -pix_fmt yuv420p -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
 
     const { exec } = require('child_process');
     exec(cmd, async (err: any) => {
@@ -540,12 +545,13 @@ export class FilmController {
           try { fs.unlinkSync(keyInfoPath); } catch (e) {}
         }
 
-        const r2FolderPath = `films/${filmId}`;
+        const r2FolderPath = `films/${filmId}/v-${Date.now()}`;
+        await this.r2Service.deleteHlsFolder(`films/${filmId}`, [`films/${filmId}/video.mp4`]);
         await this.r2Service.uploadHlsFolder(absoluteHlsDir, r2FolderPath);
 
-        // Perbarui kolom video_id di database dengan path relatif index.m3u8
+        // Perbarui kolom video_id di database dengan path relatif index.m3u8 terversi
         await this.filmService.update(filmId, {
-          video_id: `films/${filmId}/index.m3u8`,
+          video_id: `${r2FolderPath}/index.m3u8`,
         } as any);
 
         console.log(`🎉 [HLS Process] Sukses memproses & mengunggah HLS AES-128 untuk Film ID: ${filmId}`);
@@ -720,9 +726,10 @@ export class FilmController {
     const tempHlsDir = `./temp-uploads/hls-${filmId}`;
     const absoluteHlsDir = path.resolve(tempHlsDir);
 
-    if (!fs.existsSync(absoluteHlsDir)) {
-      fs.mkdirSync(absoluteHlsDir, { recursive: true });
+    if (fs.existsSync(absoluteHlsDir)) {
+      fs.rmSync(absoluteHlsDir, { recursive: true, force: true });
     }
+    fs.mkdirSync(absoluteHlsDir, { recursive: true });
 
     console.log(`🎬 [HLS Process] Mengunduh video mentah dari R2 untuk Film ID: ${filmId}`);
 
@@ -747,7 +754,7 @@ export class FilmController {
       const keyInfoContent = `${keyUri}\n${path.resolve(keyPath)}\n${iv}`;
       fs.writeFileSync(keyInfoPath, keyInfoContent);
 
-      const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
+      const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -pix_fmt yuv420p -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
 
       const { exec } = require('child_process');
       exec(cmd, async (err: any) => {
@@ -790,7 +797,8 @@ export class FilmController {
             try { fs.unlinkSync(keyInfoPath); } catch (e) {}
           }
 
-          const r2FolderPath = `films/${filmId}`;
+          const r2FolderPath = `films/${filmId}/v-${Date.now()}`;
+          await this.r2Service.deleteHlsFolder(`films/${filmId}`, [r2Key]);
           await this.r2Service.uploadHlsFolder(absoluteHlsDir, r2FolderPath);
 
           // Perbarui kolom video_id di database dengan path relatif index.m3u8

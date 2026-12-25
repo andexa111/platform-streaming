@@ -221,25 +221,30 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
 
             provider.config = {
               ...provider.config,
-              debug: true,
+              debug: false,
               xhrSetup: (xhr: XMLHttpRequest, url: string) => {
                 if (crossOrigin !== "anonymous") {
                   xhr.withCredentials = true;
-                  const token = Cookies.get("token");
-                  if (token) {
-                    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+                  // Kirim Authorization hanya ke endpoint API /key agar segmen media tidak memicu preflight OPTIONS berulang
+                  if (url.includes("/key")) {
+                    const token = Cookies.get("token");
+                    if (token) {
+                      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+                    }
                   }
                 }
               },
               fetchSetup: (context: any, init: any) => {
                 if (crossOrigin !== "anonymous") {
                   init.credentials = 'include';
-                  const token = Cookies.get("token");
-                  if (token && init.headers) {
-                    if (init.headers instanceof Headers) {
-                      init.headers.set("Authorization", `Bearer ${token}`);
-                    } else {
-                      init.headers["Authorization"] = `Bearer ${token}`;
+                  if (context?.url?.includes("/key")) {
+                    const token = Cookies.get("token");
+                    if (token && init.headers) {
+                      if (init.headers instanceof Headers) {
+                        init.headers.set("Authorization", `Bearer ${token}`);
+                      } else {
+                        init.headers["Authorization"] = `Bearer ${token}`;
+                      }
                     }
                   }
                 }
@@ -253,6 +258,27 @@ export const Player = forwardRef<MediaPlayerInstance, PlayerProps>(
                 return new Request(reqUrl, init);
               },
             };
+
+            const bustedUrls = new Set<string>();
+            provider.onInstance((hls) => {
+              hls.on("hlsError" as any, (_event: any, data: any) => {
+                const fragUrl = data?.frag?.url;
+                if (
+                  fragUrl &&
+                  !bustedUrls.has(fragUrl) &&
+                  (data?.details === "fragParsingError" || data?.details === "fragDecryptError")
+                ) {
+                  bustedUrls.add(fragUrl);
+                  fetch(fragUrl, { cache: "reload", credentials: "include" })
+                    .then(() => {
+                      try {
+                        hls.startLoad();
+                      } catch (_) {}
+                    })
+                    .catch(() => {});
+                }
+              });
+            });
           }
         }}
       >

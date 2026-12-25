@@ -87,10 +87,15 @@ export class R2Service {
         const r2Key = `${r2FolderPath}/${file}`;
 
         let contentType = 'application/octet-stream';
+        let cacheControl = 'no-cache, must-revalidate';
         if (file.endsWith('.m3u8')) {
           contentType = 'application/x-mpegURL';
+          cacheControl = 'no-cache, no-store, must-revalidate';
         } else if (file.endsWith('.ts')) {
           contentType = 'video/MP2T';
+          cacheControl = r2FolderPath.includes('/v-')
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache, must-revalidate';
         }
 
         await this.s3Client.send(
@@ -99,6 +104,7 @@ export class R2Service {
             Key: r2Key,
             Body: fileContent,
             ContentType: contentType,
+            CacheControl: cacheControl,
           }),
         );
         this.logger.log(`Uploaded HLS file to R2: ${r2Key}`);
@@ -107,9 +113,9 @@ export class R2Service {
   }
 
   /**
-   * Menghapus seluruh folder video di R2
+   * Menghapus seluruh folder video di R2 (opsional mempertahankan key tertentu seperti video.mp4)
    */
-  async deleteHlsFolder(r2FolderPath: string): Promise<void> {
+  async deleteHlsFolder(r2FolderPath: string, excludeKeys: string[] = []): Promise<void> {
     try {
       const prefix = r2FolderPath.endsWith('/') ? r2FolderPath : `${r2FolderPath}/`;
       this.logger.log(`Deleting all objects in R2 with prefix: ${prefix}`);
@@ -122,13 +128,18 @@ export class R2Service {
 
       const listResponse = await this.s3Client.send(listCommand);
 
-      if (!listResponse.Contents || listResponse.Contents.length === 0) {
-        this.logger.log(`No objects found in R2 with prefix: ${prefix}`);
+      const excludeSet = new Set(excludeKeys);
+      const filteredContents = (listResponse.Contents || []).filter(
+        (obj) => obj.Key && !excludeSet.has(obj.Key),
+      );
+
+      if (filteredContents.length === 0) {
+        this.logger.log(`No objects to delete in R2 with prefix: ${prefix}`);
         return;
       }
 
       // 2. Prepare objects for deletion
-      const objectsToDelete = listResponse.Contents.map((obj) => ({
+      const objectsToDelete = filteredContents.map((obj) => ({
         Key: obj.Key,
       }));
 
