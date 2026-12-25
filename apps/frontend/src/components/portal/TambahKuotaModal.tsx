@@ -30,7 +30,11 @@ import {
   type LegalDocKey,
 } from "@/components/legal/LegalDocModal";
 
-const PRICE_PER_QUOTA = 100000;
+function getQuotaPriceByRole(portal: "peserta" | "kontributor", role?: string): number {
+  if (portal === "kontributor" || role === "kontributor") return 500000;
+  if (role === "peserta_pelajar") return 100000;
+  return 200000;
+}
 
 type MidtransPaymentStatus = "idle" | "pending" | "paid" | "failed" | "expired";
 
@@ -39,6 +43,7 @@ interface TambahKuotaModalProps {
   onClose: () => void;
   portal: "peserta" | "kontributor";
   currentQuota?: number;
+  pricePerQuota?: number;
   onSuccessAddQuota?: (addedCount: number) => void;
 }
 
@@ -47,6 +52,7 @@ export function TambahKuotaModal({
   onClose,
   portal,
   currentQuota = 1,
+  pricePerQuota,
   onSuccessAddQuota,
 }: TambahKuotaModalProps) {
   const { user, updatePortalUser } = usePortalAuthStore();
@@ -58,9 +64,10 @@ export function TambahKuotaModal({
   const [viewMode, setViewMode] = useState<"checkout" | "snap" | "paid" | "failed">("checkout");
   const [paymentStatus, setPaymentStatus] = useState<MidtransPaymentStatus>("idle");
 
+  const effectivePricePerQuota = pricePerQuota ?? getQuotaPriceByRole(portal, user?.role);
   const readCount = Number(readDocs.payment) + Number(readDocs.refund);
   const allDocsRead = readDocs.payment && readDocs.refund;
-  const totalPrice = quotaCount * PRICE_PER_QUOTA;
+  const totalPrice = quotaCount * effectivePricePerQuota;
   const invoiceNo = `INV-KUOTA-2026-${String(quotaCount * 104).padStart(3, "0")}`;
 
   const isPeserta = portal === "peserta";
@@ -178,7 +185,7 @@ export function TambahKuotaModal({
                       Tambah Kuota Film
                     </h2>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Kuota aktif: <strong className="text-foreground">{currentQuota} film</strong> · Rp100.000/kuota
+                      Kuota aktif: <strong className="text-foreground">{currentQuota} film</strong> · {formatRupiah(effectivePricePerQuota)}/kuota
                     </p>
                   </div>
                 </div>
@@ -265,7 +272,7 @@ export function TambahKuotaModal({
                       <div className="flex items-center justify-between">
                         <span className="text-muted-foreground">Harga per kuota</span>
                         <span className="font-semibold text-foreground tabular-nums">
-                          {formatRupiah(PRICE_PER_QUOTA)}
+                          {formatRupiah(effectivePricePerQuota)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">

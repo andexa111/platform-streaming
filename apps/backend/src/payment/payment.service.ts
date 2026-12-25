@@ -450,16 +450,20 @@ export class PaymentService {
     });
 
     if (!profile || profile.onboardingStatus !== OnboardingStatus.ACTIVE_UNLOCKED) {
-      throw new BadRequestException('Akun Kontributor Anda harus aktif penuh terlebih dahulu.');
-    }
-    if (String(profile.roleTarget) !== 'kontributor') {
-      throw new BadRequestException('Hanya Kontributor yang dapat membeli slot tambahan.');
+      throw new BadRequestException('Akun Kontributor/Peserta Anda harus aktif penuh terlebih dahulu.');
     }
 
-    const pricePerSlot = parseInt(process.env.EXTRA_SLOT_PRICE || '250000', 10);
+    const roleTarget = String(profile.roleTarget);
+    const pricePerSlot = this.getRegistrationPrice(roleTarget);
     const amount = pricePerSlot * validSlots;
     const orderId = `SLOT-${Date.now()}-U${userId}`;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const isKontributor = roleTarget === 'kontributor';
+    const roleLabel = isKontributor
+      ? 'Kontributor'
+      : roleTarget === 'peserta_pelajar'
+      ? 'Peserta Pelajar'
+      : 'Peserta Umum';
 
     const parameter = {
       transaction_details: {
@@ -472,14 +476,14 @@ export class PaymentService {
       },
       item_details: [
         {
-          id: 'extra-slot-kontributor',
+          id: `extra-slot-${roleTarget}`,
           price: pricePerSlot,
           quantity: validSlots,
-          name: `Tambahan ${validSlots} Slot Film Kontributor`,
+          name: `Tambahan ${validSlots} Kuota Film ${roleLabel}`,
         },
       ],
       callbacks: {
-        finish: `${frontendUrl}/kontributor/dashboard`,
+        finish: `${frontendUrl}/${isKontributor ? 'kontributor' : 'peserta'}/dashboard`,
       },
     };
 

@@ -8,7 +8,7 @@ import { useAuthStore } from "@/lib/auth-store";
 import { Icon } from "@/components/ui/Icon";
 import { ShareFilmButton } from "@/components/video/ShareFilmButton";
 import { VideoCard } from "@/components/video/VideoCard";
-import { cn } from "@/lib/utils";
+import { cn, slugifyFilmTitle } from "@/lib/utils";
 import { Video } from "@/types/video";
 import { api, getMediaUrl } from "@/lib/api";
 import { Player } from "@/components/video/Player";
@@ -57,7 +57,7 @@ export default function MovieDetailPage() {
     setError(null);
 
     const isMock = typeof id === "string" && id.startsWith("mock");
-    const fetchPromise = isMock
+    const fetchFilmPromise = isMock
       ? Promise.resolve({
           data: {
             id: id,
@@ -80,30 +80,54 @@ export default function MovieDetailPage() {
             ],
           },
         })
-      : (isNumericId
-          ? api.get(`/films/${movieId}`)
-          : api.get(`/films/slug/${encodeURIComponent(rawId)}`)
-        ).catch((err) => {
-          if (err?.response) {
-            return Promise.reject(new Error("Film tidak ditemukan"));
+      : (async () => {
+          try {
+            if (isNumericId) {
+              return await api.get(`/films/${movieId}`);
+            }
+            try {
+              return await api.get(`/films/slug/${encodeURIComponent(rawId)}`);
+            } catch (slugErr: any) {
+              if (slugErr?.response) {
+                const targetSlug = slugifyFilmTitle(rawId);
+                if (targetSlug) {
+                  const listRes = await api.get("/films?limit=100");
+                  const list = listRes.data?.data || [];
+                  const matched = list.find((f: any) => {
+                    const base = slugifyFilmTitle(f.title || "");
+                    return base === targetSlug || `${base}-${f.id}` === targetSlug;
+                  });
+                  if (matched?.id) {
+                    return await api.get(`/films/${matched.id}`);
+                  }
+                }
+              }
+              throw slugErr;
+            }
+          } catch (err: any) {
+            if (err?.response) {
+              throw new Error("Film tidak ditemukan");
+            }
+            // Database offline fallback for other details preview
+            return {
+              data: {
+                id: isNumericId ? movieId : 0,
+                title: "Lakon Film (Preview Offline)",
+                genres: [{ id: 1, name: "Drama" }],
+                quality: "4K UHD",
+                poster_url: "/login_bg.png",
+                description: "Database offline. Ini adalah detail film mockup otomatis agar halaman tetap tampil untuk keperluan preview layout.",
+                is_deleted: false,
+                published_start: "2024-01-01T00:00:00Z",
+                published_end: null,
+                duration: 120,
+                release_year: 2026,
+              },
+            };
           }
-          // Database offline fallback for other details preview
-          return {
-            data: {
-              id: isNumericId ? movieId : 0,
-              title: "Lakon Film (Preview Offline)",
-              genres: [{ id: 1, name: "Drama" }],
-              quality: "4K UHD",
-              poster_url: "/login_bg.png",
-              description: "Database offline. Ini adalah detail film mockup otomatis agar halaman tetap tampil untuk keperluan preview layout.",
-              is_deleted: false,
-              published_start: "2024-01-01T00:00:00Z",
-              published_end: null,
-              duration: 120,
-              release_year: 2026,
-            },
-          };
-        });
+        })();
+
+    const fetchPromise = fetchFilmPromise;
 
     const relatedPromise = isMock ? Promise.resolve({ data: { data: [] } }) : api.get("/films?limit=10").catch(() => ({ data: { data: [] } }));
 

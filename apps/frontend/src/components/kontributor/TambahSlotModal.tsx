@@ -8,8 +8,8 @@ import {
   type LegalDocKey,
 } from "@/components/legal/LegalDocModal";
 
-// Harga per slot tambahan (sesuaikan jika nanti diambil dari API/Admin)
-const PRICE_PER_SLOT = 150000;
+// Harga per slot tambahan (sesuai tarif pendaftaran awal Kontributor)
+const PRICE_PER_SLOT = 500000;
 
 interface TambahSlotModalProps {
   isOpen: boolean;
