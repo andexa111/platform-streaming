@@ -182,6 +182,79 @@ export class FilmController {
   }
 
   /**
+   * GET /films/:id/poster
+   * Mengirimkan poster film secara publik (agar crawler OG/WhatsApp bisa menampilkan thumbnail tanpa terblokir CORS/bot worker)
+   */
+  @Get(':id/poster')
+  async getFilmPoster(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: express.Response,
+  ) {
+    const film = await this.filmService.findOne(id);
+    if (!film.poster_url) {
+      throw new NotFoundException('Poster film tidak ditemukan');
+    }
+
+    const posterUrl = film.poster_url.trim();
+    const mediaHost = (process.env.MEDIA_HOST || 'https://media.sinea.id').replace(/\/+$/, '');
+    let r2Key: string | null = null;
+
+    if (posterUrl.startsWith(mediaHost)) {
+      r2Key = posterUrl.slice(mediaHost.length).replace(/^\/+/, '').split('?')[0];
+    } else if (/^https?:\/\//i.test(posterUrl)) {
+      try {
+        const parsed = new URL(posterUrl);
+        if (parsed.hostname === 'media.sinea.id' || parsed.pathname.startsWith('/uploads/')) {
+          r2Key = parsed.pathname.replace(/^\/+/, '');
+        } else {
+          return res.redirect(posterUrl);
+        }
+      } catch {
+        return res.redirect(posterUrl);
+      }
+    } else if (posterUrl.startsWith('/uploads/') || posterUrl.startsWith('uploads/')) {
+      r2Key = posterUrl.replace(/^\/+/, '').split('?')[0];
+    } else if (posterUrl.startsWith('/')) {
+      const siteUrl = (process.env.FRONTEND_URL || 'https://sinea.id').replace(/\/+$/, '');
+      return res.redirect(`${siteUrl}${posterUrl}`);
+    }
+
+    if (!r2Key) {
+      throw new NotFoundException('Poster film tidak ditemukan');
+    }
+
+    const ext = path.extname(r2Key).toLowerCase();
+    const contentType =
+      ext === '.png'
+        ? 'image/png'
+        : ext === '.webp'
+        ? 'image/webp'
+        : ext === '.gif'
+        ? 'image/gif'
+        : 'image/jpeg';
+
+    let fileBuffer: Buffer | null = null;
+    try {
+      fileBuffer = await this.r2Service.getFromStorage(r2Key);
+    } catch {
+      const localPath = path.resolve('./public', r2Key);
+      if (fs.existsSync(localPath)) {
+        fileBuffer = fs.readFileSync(localPath);
+      }
+    }
+
+    if (!fileBuffer) {
+      throw new NotFoundException('Berkas poster tidak ditemukan');
+    }
+
+    res.set({
+      'Content-Type': contentType,
+      'Cache-Control': 'public, max-age=86400',
+    });
+    return res.send(fileBuffer);
+  }
+
+  /**
    * GET /films/:id
    * Detail 1 film — PUBLIC (Guest bisa akses)
    */
