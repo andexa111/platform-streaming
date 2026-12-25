@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api, getMediaUrl } from "@/lib/api";
+import { compressPosterFile } from "@/lib/image-compress";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
@@ -556,13 +557,14 @@ export function FilmFormWizard({
 
     setUploadingPoster(true);
     try {
+      const uploadFile = await compressPosterFile(file);
       const fd = new FormData();
-      fd.append("poster", file);
+      fd.append("poster", uploadFile);
       const res = await api.post("/creator/upload-poster", fd);
       if (res.data?.posterUrl) {
         setForm((prev) => ({
           ...prev,
-          posterFileName: file.name,
+          posterFileName: uploadFile.name,
           posterPreviewUrl: res.data.posterUrl,
         }));
       } else {

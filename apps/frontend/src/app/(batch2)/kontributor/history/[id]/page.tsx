@@ -28,6 +28,7 @@ import {
   type SubmissionStatus,
 } from "@/lib/kontributor-submissions";
 import { api, getMediaUrl } from "@/lib/api";
+import { compressPosterFile } from "@/lib/image-compress";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { cn } from "@/lib/utils";
 
@@ -277,13 +278,14 @@ export default function KontributorSubmissionDetailPage() {
 
     setUploadingPoster(true);
     try {
+      const uploadFile = await compressPosterFile(file);
       const fd = new FormData();
-      fd.append("poster", file);
+      fd.append("poster", uploadFile);
       const res = await api.post("/creator/upload-poster", fd);
       if (res.data?.posterUrl) {
         setFormData((p) => ({
           ...p,
-          posterFileName: file.name,
+          posterFileName: uploadFile.name,
           posterPreviewUrl: res.data.posterUrl,
         }));
       } else {

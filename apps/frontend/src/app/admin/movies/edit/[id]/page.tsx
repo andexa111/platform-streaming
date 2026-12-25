@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import { api, getMediaUrl } from "@/lib/api";
+import { compressPosterFile } from "@/lib/image-compress";
 import axios from "axios";
 
 interface Film {
@@ -211,8 +212,9 @@ export default function EditMoviePage() {
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
 
   const handleImageUpload = async (file: File, field: "poster_url" | "production_house_logo") => {
+    const uploadFile = field === "poster_url" ? await compressPosterFile(file) : file;
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", uploadFile);
 
     try {
       const res = await api.post("/upload/poster", formData);
