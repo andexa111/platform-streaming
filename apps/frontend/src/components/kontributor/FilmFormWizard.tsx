@@ -780,8 +780,14 @@ export function FilmFormWizard({
             setSavedBackendId(createdId);
           }
         }
-      } catch {
-        // Fallback silently if in preview/offline mode
+      } catch (err: any) {
+        const msg = Array.isArray(err?.response?.data?.message)
+          ? err.response.data.message[0]
+          : err?.response?.data?.message;
+        setValidationError(
+          msg || "Gagal menyimpan film ke server. Pastikan sesi login masih aktif dan koneksi lancar."
+        );
+        return;
       }
     }
 

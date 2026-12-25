@@ -188,15 +188,11 @@ export default function PesertaSubmitPage() {
     try {
       await api.post("/creator/submissions", payload);
     } catch (err: any) {
-      if (err?.response?.status && err.response.status !== 401) {
-        const msg = Array.isArray(err.response?.data?.message)
-          ? err.response.data.message[0]
-          : err.response?.data?.message;
-        if (msg) {
-          setFeedbackError(msg);
-          return;
-        }
-      }
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setFeedbackError(msg || "Gagal mengirim pengajuan film ke server. Pastikan Anda masih login dan coba lagi.");
+      return;
     }
 
     const genres =
@@ -246,15 +242,11 @@ export default function PesertaSubmitPage() {
         },
       });
     } catch (err: any) {
-      if (err?.response?.status && err.response.status !== 401) {
-        const msg = Array.isArray(err.response?.data?.message)
-          ? err.response.data.message[0]
-          : err.response?.data?.message;
-        if (msg) {
-          setFeedbackError(msg);
-          return;
-        }
-      }
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setFeedbackError(msg || "Gagal mengirim pengajuan film ke server. Pastikan Anda masih login dan coba lagi.");
+      return;
     }
 
     setSubmittedSlot1({

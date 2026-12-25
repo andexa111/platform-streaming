@@ -161,8 +161,12 @@ export default function AdminVerifikasiFilmDetailPage() {
         await api.patch(`/admin/creator/submissions/${film.id}/review`, {
           action: "ACCEPT",
         });
-      } catch {
-        // Fallback to local preview state
+      } catch (err: any) {
+        const msg = Array.isArray(err?.response?.data?.message)
+          ? err.response.data.message[0]
+          : err?.response?.data?.message;
+        alert(msg || "Gagal menerima film ke server. Silakan coba lagi.");
+        return;
       }
     }
     const updatedItem: KontributorFilmReviewItem = {
@@ -191,8 +195,12 @@ export default function AdminVerifikasiFilmDetailPage() {
           action: "REVISION_REQUIRED",
           note: revisionNote.trim(),
         });
-      } catch {
-        // Fallback to local preview state
+      } catch (err: any) {
+        const msg = Array.isArray(err?.response?.data?.message)
+          ? err.response.data.message[0]
+          : err?.response?.data?.message;
+        alert(msg || "Gagal mengirim permintaan revisi ke server. Silakan coba lagi.");
+        return;
       }
     }
     const updatedItem: KontributorFilmReviewItem = {

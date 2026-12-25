@@ -582,23 +582,34 @@ export class CreatorPortalService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const updateFields = {
+        ...(dto.title !== undefined && { title: dto.title.trim() }),
+        ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
+        ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
+        ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
+        ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
+        ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
+        ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
+        ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
+        ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
+        ...(dto.crewData !== undefined && { crewData: dto.crewData }),
+      };
+
       const saved = await tx.filmSubmission.update({
         where: { id: submissionId },
         data: {
-          ...(dto.title !== undefined && { title: dto.title.trim() }),
-          ...(dto.synopsis !== undefined && { synopsis: dto.synopsis?.trim() || null }),
-          ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
-          ...(dto.genre !== undefined && { genre: dto.genre?.trim() || null }),
-          ...(dto.releaseYear !== undefined && { releaseYear: dto.releaseYear }),
-          ...(dto.posterUrl !== undefined && { posterUrl: dto.posterUrl?.trim() || null }),
-          ...(dto.trailerUrl !== undefined && { trailerUrl: dto.trailerUrl?.trim() || null }),
-          ...(dto.gdriveUrl !== undefined && { gdriveUrl: dto.gdriveUrl.trim() }),
-          ...(dto.originalityDocUrl !== undefined && { originalityDocUrl: dto.originalityDocUrl?.trim() || null }),
-          ...(dto.crewData !== undefined && { crewData: dto.crewData }),
+          ...updateFields,
           status: SubmissionStatus.SUBMITTED,
           revisionNote: null,
         },
       });
+
+      if (sub.myFilmId) {
+        await tx.myFilm.update({
+          where: { id: sub.myFilmId },
+          data: updateFields,
+        }).catch(() => undefined);
+      }
 
       await tx.submissionHistory.create({
         data: {
