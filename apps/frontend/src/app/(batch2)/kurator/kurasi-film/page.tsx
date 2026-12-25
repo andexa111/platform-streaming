@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Eye, Lock, Search, Star } from "lucide-react";
+import { Eye, Film, Lock, Search, Star } from "lucide-react";
 import {
   INITIAL_KURATOR_FILMS,
   KURATOR_ACCOUNTS,
@@ -15,7 +15,7 @@ import {
   type PesertaTrack,
 } from "@/lib/kurator-store";
 import { TablePagination } from "@/components/portal/TablePagination";
-import { api } from "@/lib/api";
+import { api, getMediaUrl } from "@/lib/api";
 
 type RatingFilter = "all" | "unrated" | "rated" | "complete";
 
@@ -60,8 +60,8 @@ export default function KuratorKurasiFilmPage() {
             actors: [],
             pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
             pesertaWhatsapp: s.creator?.phone || "-",
-            posterUrl: s.posterUrl || "/banners/desktop.png",
-            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
             submittedAt:
@@ -268,15 +268,19 @@ export default function KuratorKurasiFilmPage() {
                     >
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={film.posterUrl}
-                              alt={`Poster ${film.title}`}
-                              width={40}
-                              height={56}
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0 flex items-center justify-center">
+                            {film.posterUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={film.posterUrl}
+                                alt={`Poster ${film.title}`}
+                                width={40}
+                                height={56}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Film className="w-4 h-4 text-muted-foreground/60" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-foreground truncate">

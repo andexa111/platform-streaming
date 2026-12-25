@@ -34,7 +34,11 @@ export class CreatorPortalController {
   }
 
   @Post('upload-poster')
-  @UseInterceptors(FileInterceptor('poster'))
+  @UseInterceptors(
+    FileInterceptor('poster', {
+      limits: { fileSize: 22 * 1024 * 1024 },
+    }),
+  )
   uploadPoster(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
     return this.portalService.uploadCreatorPoster(req.creatorProfile.id, file);
   }

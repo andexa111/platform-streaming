@@ -21,7 +21,7 @@ import {
   type AdminFilmReviewStatus,
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
-import { api } from "@/lib/api";
+import { api, getMediaUrl } from "@/lib/api";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -89,8 +89,8 @@ export default function AdminVerifikasiFilmDetailPage() {
             others: Array.isArray(s.crewData?.others) ? s.crewData.others : [],
             kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
             kontributorWhatsapp: s.creator?.phone || "-",
-            posterUrl: s.posterUrl || "/banners/desktop.png",
-            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
             agreementAccepted: true,
@@ -379,19 +379,28 @@ export default function AdminVerifikasiFilmDetailPage() {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPosterLightboxOpen(true)}
-              aria-label={`Lihat poster ${film.title}`}
-              className="group block w-full rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[2/3] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={film.posterUrl}
-                alt={`Poster ${film.title}`}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-              />
-            </button>
+            {film.posterUrl ? (
+              <button
+                type="button"
+                onClick={() => setPosterLightboxOpen(true)}
+                aria-label={`Lihat poster ${film.title}`}
+                className="group block w-full rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[2/3] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={film.posterUrl}
+                  alt={`Poster ${film.title}`}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+              </button>
+            ) : (
+              <div className="w-full rounded-2xl border border-dashed border-border bg-muted/30 aspect-[2/3] flex flex-col items-center justify-center gap-2 text-center p-4">
+                <Film className="w-10 h-10 text-muted-foreground/50" />
+                <p className="text-xs font-semibold text-muted-foreground">
+                  Poster belum diunggah
+                </p>
+              </div>
+            )}
           </section>
 
           {/* Tautan Google Drive */}
@@ -673,7 +682,7 @@ export default function AdminVerifikasiFilmDetailPage() {
       </div>
 
       {/* Lightbox Floating Full Preview Poster */}
-      {posterLightboxOpen && (
+      {posterLightboxOpen && film.posterUrl && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-8 animate-in fade-in duration-200"
           role="dialog"

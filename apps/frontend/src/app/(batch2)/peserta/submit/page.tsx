@@ -94,6 +94,8 @@ export default function PesertaSubmitPage() {
             year: f.releaseYear || 2026,
             completeness: 100,
             driveUrl: f.gdriveUrl || "",
+            posterUrl: f.posterUrl || undefined,
+            originalityDocUrl: f.originalityDocUrl || undefined,
             status: f.status === "SUBMITTED" ? "Sudah Disubmit" : "Draft",
           }));
           const submittable = mapped.filter((f) => f.status !== "Sudah Disubmit");

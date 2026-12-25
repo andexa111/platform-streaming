@@ -28,7 +28,7 @@ import {
   saveKuratorFilms,
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
-import { api } from "@/lib/api";
+import { api, getMediaUrl } from "@/lib/api";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
@@ -93,8 +93,8 @@ export default function KuratorFilmDetailPage() {
             ],
             pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
             pesertaWhatsapp: s.creator?.phone || "-",
-            posterUrl: s.posterUrl || "/banners/desktop.png",
-            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
             submittedAt:
@@ -383,19 +383,28 @@ export default function KuratorFilmDetailPage() {
         <div className="lg:col-span-7 flex flex-col gap-5">
           {/* Poster + Drive Link Card */}
           <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start">
-            <button
-              type="button"
-              onClick={() => setPosterLightboxOpen(true)}
-              aria-label={`Lihat poster penuh ${film.title}`}
-              className="group w-36 sm:w-40 shrink-0 rounded-xl overflow-hidden border border-border bg-muted aspect-[2/3] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={film.posterUrl}
-                alt={`Poster ${film.title}`}
-                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-              />
-            </button>
+            {film.posterUrl ? (
+              <button
+                type="button"
+                onClick={() => setPosterLightboxOpen(true)}
+                aria-label={`Lihat poster penuh ${film.title}`}
+                className="group w-36 sm:w-40 shrink-0 rounded-xl overflow-hidden border border-border bg-muted aspect-[2/3] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={film.posterUrl}
+                  alt={`Poster ${film.title}`}
+                  className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                />
+              </button>
+            ) : (
+              <div className="w-36 sm:w-40 shrink-0 rounded-xl border border-dashed border-border bg-muted/30 aspect-[2/3] flex flex-col items-center justify-center gap-1.5 text-center p-3">
+                <Film className="w-7 h-7 text-muted-foreground/50" />
+                <p className="text-[11px] font-semibold text-muted-foreground">
+                  Poster belum diunggah
+                </p>
+              </div>
+            )}
 
             <div className="flex-1 min-w-0 space-y-4 w-full">
               <div>
@@ -817,7 +826,7 @@ export default function KuratorFilmDetailPage() {
       </div>
 
       {/* Lightbox Floating Full Preview Poster */}
-      {posterLightboxOpen && (
+      {posterLightboxOpen && film.posterUrl && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-8"
           role="dialog"

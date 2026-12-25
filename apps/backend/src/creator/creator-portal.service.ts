@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import sharp from 'sharp';
 import {
   CreatorProfile,
   FilmSourceType,
@@ -190,26 +191,51 @@ export class CreatorPortalService {
     if (!file) {
       throw new BadRequestException('File poster wajib dipilih.');
     }
-    const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
-    if (!allowedMimes.has(file.mimetype)) {
+    const allowedMimes = new Set([
+      'image/jpeg',
+      'image/jpg',
+      'image/pjpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    const extLower = (file.originalname?.split('.').pop() || '').toLowerCase();
+    const allowedExts = new Set(['jpg', 'jpeg', 'png', 'webp']);
+    if (!allowedMimes.has(file.mimetype) && !allowedExts.has(extLower)) {
       throw new BadRequestException('Poster harus berformat JPG, PNG, atau WebP.');
     }
-    if (file.size > 5 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file poster maksimal 5 MB.');
+    const MAX_POSTER_BYTES = 20 * 1024 * 1024;
+    if (file.size > MAX_POSTER_BYTES) {
+      throw new BadRequestException('Ukuran file poster maksimal 20 MB.');
     }
 
-    const ext =
-      file.mimetype === 'image/png'
-        ? 'png'
-        : file.mimetype === 'image/webp'
-        ? 'webp'
-        : 'jpg';
+    const isPng = file.mimetype === 'image/png' || extLower === 'png';
+    const isWebp = file.mimetype === 'image/webp' || extLower === 'webp';
+    const ext = isPng ? 'png' : isWebp ? 'webp' : 'jpg';
+    const outMime = isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
+
+    let outputBuffer = file.buffer;
+    try {
+      let pipeline = sharp(file.buffer)
+        .rotate()
+        .resize({ width: 1200, height: 1600, fit: 'inside', withoutEnlargement: true });
+      if (isPng) {
+        pipeline = pipeline.png({ compressionLevel: 8, palette: true });
+      } else if (isWebp) {
+        pipeline = pipeline.webp({ quality: 82 });
+      } else {
+        pipeline = pipeline.jpeg({ quality: 82, progressive: true });
+      }
+      outputBuffer = await pipeline.toBuffer();
+    } catch {
+      outputBuffer = file.buffer;
+    }
+
     const fileName = `creator-${creatorId}-${Date.now()}.${ext}`;
     const posterUrl = await this.r2.uploadToStorage(
       'uploads/posters',
       fileName,
-      file.buffer,
-      file.mimetype,
+      outputBuffer,
+      outMime,
     );
 
     return {

@@ -295,6 +295,9 @@ export function FilmFormWizard({
         productionHouse: target.productionHouse || prev.productionHouse || "",
         productionHouseLogoUrl: target.productionHouseLogoUrl || prev.productionHouseLogoUrl || "",
         posterPreviewUrl: target.posterUrl || prev.posterPreviewUrl || "",
+        posterFileName:
+          (target as any).posterFileName ||
+          (target.posterUrl ? String(target.posterUrl).split("/").pop() || "Poster_Film.jpg" : prev.posterFileName || ""),
         driveUrl: target.driveUrl || target.gdriveUrl || "",
         originalityDocUrl: target.originalityDocUrl || "",
         originalityDocName: target.originalityDocName || (target.originalityDocUrl ? "Surat_Originalitas.pdf" : ""),
@@ -520,6 +523,24 @@ export function FilmFormWizard({
   const handlePosterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const allowedExts = [".jpg", ".jpeg", ".png", ".webp"];
+    const lowerName = file.name.toLowerCase();
+    const isValidType =
+      ["image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp"].includes(file.type) ||
+      allowedExts.some((ext) => lowerName.endsWith(ext));
+    if (!isValidType) {
+      setValidationError("Poster harus berformat JPG, PNG, atau WebP.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setValidationError("Ukuran file poster maksimal 20 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setValidationError(null);
     const objectUrl = URL.createObjectURL(file);
     setForm((prev) => ({
       ...prev,
@@ -535,11 +556,23 @@ export function FilmFormWizard({
       if (res.data?.posterUrl) {
         setForm((prev) => ({
           ...prev,
+          posterFileName: file.name,
           posterPreviewUrl: res.data.posterUrl,
         }));
+      } else {
+        throw new Error("URL poster tidak diterima dari server.");
       }
-    } catch {
-      // Keep local objectUrl preview if unauthenticated or offline
+    } catch (err: any) {
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setValidationError(msg || "Gagal mengunggah poster ke server. Pastikan ukuran maks. 20 MB dan format JPG/PNG/WebP.");
+      setForm((prev) => ({
+        ...prev,
+        posterFileName: "",
+        posterPreviewUrl: "",
+      }));
+      e.target.value = "";
     } finally {
       setUploadingPoster(false);
     }
@@ -579,9 +612,20 @@ export function FilmFormWizard({
           ...prev,
           originalityDocUrl: res.data.originalityDocUrl,
         }));
+      } else {
+        throw new Error("URL surat originalitas tidak diterima dari server.");
       }
-    } catch {
-      // Keep local objectUrl preview if unauthenticated or offline
+    } catch (err: any) {
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setValidationError(msg || "Gagal mengunggah Surat Originalitas ke server. Coba lagi.");
+      setForm((prev) => ({
+        ...prev,
+        originalityDocName: "",
+        originalityDocUrl: "",
+      }));
+      e.target.value = "";
     } finally {
       setUploadingOriginalityDoc(false);
     }
@@ -683,11 +727,11 @@ export function FilmFormWizard({
       productionHouseLogoUrl: form.productionHouseLogoUrl || undefined,
       driveUrl: form.driveUrl.trim() || undefined,
       posterUrl:
-        form.posterPreviewUrl && form.posterPreviewUrl.startsWith("http")
+        form.posterPreviewUrl && !form.posterPreviewUrl.startsWith("blob:")
           ? form.posterPreviewUrl
           : undefined,
       originalityDocUrl:
-        form.originalityDocUrl && form.originalityDocUrl.startsWith("http")
+        form.originalityDocUrl && !form.originalityDocUrl.startsWith("blob:")
           ? form.originalityDocUrl
           : undefined,
       originalityDocName: form.originalityDocName || undefined,
@@ -767,6 +811,10 @@ export function FilmFormWizard({
 
   const handleNext = () => {
     setValidationError(null);
+    if (uploadingPoster || uploadingOriginalityDoc) {
+      setValidationError("Tunggu hingga proses unggah poster atau dokumen selesai terlebih dahulu.");
+      return;
+    }
     if (step === 1) {
       if (!form.title.trim()) {
         setValidationError("Judul film wajib diisi terlebih dahulu.");
@@ -1532,23 +1580,9 @@ export function FilmFormWizard({
             <div className="flex flex-col gap-3 border-t border-border pt-4">
               <div className="flex items-center justify-between">
                 <label className="text-sm font-semibold text-foreground">Poster Film</label>
-                {!form.posterFileName && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm((p) => ({
-                        ...p,
-                        posterFileName: "Poster_Resmi_Film.jpg",
-                      }))
-                    }
-                    className="text-xs font-semibold text-brand hover:underline"
-                  >
-                    Gunakan Poster Contoh
-                  </button>
-                )}
               </div>
 
-              <input ref={posterInputRef} type="file" accept="image/*" onChange={handlePosterFileChange} className="hidden" />
+              <input ref={posterInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePosterFileChange} className="hidden" />
 
               {!form.posterFileName ? (
                 <button
@@ -1560,7 +1594,7 @@ export function FilmFormWizard({
                     <ImageIcon className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-semibold text-foreground">Unggah Poster Film (Rasio 2:3)</p>
-                  <p className="text-xs text-muted-foreground mt-1">JPG atau PNG • Maksimal 5 MB</p>
+                  <p className="text-xs text-muted-foreground mt-1">JPG, PNG, atau WebP • Maksimal 20 MB</p>
                 </button>
               ) : (
                 <div className="border border-border rounded-2xl p-4 bg-muted/25 flex items-center justify-between gap-4">
@@ -1574,16 +1608,27 @@ export function FilmFormWizard({
                       </div>
                     )}
                     <div className="min-w-0">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 mb-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        Terunggah
-                      </span>
+                      {uploadingPoster ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 mb-1">
+                          Mengunggah...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 mb-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Terunggah
+                        </span>
+                      )}
                       <p className="text-sm font-semibold text-foreground truncate">{form.posterFileName}</p>
                     </div>
                   </div>
 
-                  <button type="button" onClick={() => posterInputRef.current?.click()} className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0">
-                    Ganti Poster
+                  <button
+                    type="button"
+                    disabled={uploadingPoster}
+                    onClick={() => posterInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    {uploadingPoster ? "Mengunggah..." : "Ganti Poster"}
                   </button>
                 </div>
               )}
@@ -1782,15 +1827,21 @@ export function FilmFormWizard({
           {mode === "my-film" && (
             <button
               type="button"
+              disabled={uploadingPoster || uploadingOriginalityDoc}
               onClick={() => saveFilmToStorage(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs sm:text-sm font-semibold text-foreground transition-colors disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               Simpan Draft
             </button>
           )}
 
-          <button type="button" onClick={handleNext} className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors">
+          <button
+            type="button"
+            disabled={uploadingPoster || uploadingOriginalityDoc}
+            onClick={handleNext}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
+          >
             {step < 4 ? (
               <>
                 Lanjut

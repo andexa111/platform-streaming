@@ -17,7 +17,7 @@ import {
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
 import { TablePagination } from "@/components/portal/TablePagination";
-import { api } from "@/lib/api";
+import { api, getMediaUrl } from "@/lib/api";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -68,8 +68,8 @@ export default function AdminVerifikasiFilmPage() {
             actors: [],
             kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
             kontributorWhatsapp: s.creator?.phone || "-",
-            posterUrl: s.posterUrl || "/banners/desktop.png",
-            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "poster.jpg" : "poster.jpg",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             agreementAccepted: true,
             submittedAt:
@@ -263,13 +263,17 @@ export default function AdminVerifikasiFilmPage() {
                     >
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.posterUrl}
-                              alt={item.title}
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0 flex items-center justify-center">
+                            {item.posterUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={item.posterUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Film className="w-4 h-4 text-muted-foreground/60" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-foreground truncate">
