@@ -20,6 +20,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api";
+import { triggerCreatorExtraSlotCheckout } from "@/lib/midtrans-snap";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import {
   formatNowWib,
@@ -30,10 +32,17 @@ import {
   type LegalDocKey,
 } from "@/components/legal/LegalDocModal";
 
-function getQuotaPriceByRole(portal: "peserta" | "kontributor", role?: string): number {
-  if (portal === "kontributor" || role === "kontributor") return 500000;
-  if (role === "peserta_pelajar") return 100000;
-  return 200000;
+function getQuotaPackageConfig(
+  portal: "peserta" | "kontributor",
+  role?: string
+): { pricePerPackage: number; slotsPerPackage: number } {
+  if (portal === "kontributor" || role === "kontributor") {
+    return { pricePerPackage: 500000, slotsPerPackage: 2 };
+  }
+  if (role === "peserta_pelajar") {
+    return { pricePerPackage: 100000, slotsPerPackage: 1 };
+  }
+  return { pricePerPackage: 200000, slotsPerPackage: 1 };
 }
 
 type MidtransPaymentStatus = "idle" | "pending" | "paid" | "failed" | "expired";
@@ -57,18 +66,26 @@ export function TambahKuotaModal({
 }: TambahKuotaModalProps) {
   const { user, updatePortalUser } = usePortalAuthStore();
   const { upsertTransaction } = usePortalTransactionStore();
-  const [quotaCount, setQuotaCount] = useState(1);
+  const [packageCount, setPackageCount] = useState(1);
   const [readDocs, setReadDocs] = useState({ payment: false, refund: false });
   const [agreedPolicy, setAgreedPolicy] = useState(false);
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
   const [viewMode, setViewMode] = useState<"checkout" | "snap" | "paid" | "failed">("checkout");
   const [paymentStatus, setPaymentStatus] = useState<MidtransPaymentStatus>("idle");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [confirmedSlots, setConfirmedSlots] = useState<number>(0);
 
-  const effectivePricePerQuota = pricePerQuota ?? getQuotaPriceByRole(portal, user?.role);
+  const pkgConfig = getQuotaPackageConfig(portal, user?.role);
+  const effectivePricePerPackage = pricePerQuota ?? pkgConfig.pricePerPackage;
+  const slotsPerPackage = pkgConfig.slotsPerPackage;
+  const addedSlots = packageCount * slotsPerPackage;
   const readCount = Number(readDocs.payment) + Number(readDocs.refund);
   const allDocsRead = readDocs.payment && readDocs.refund;
-  const totalPrice = quotaCount * effectivePricePerQuota;
-  const invoiceNo = `INV-KUOTA-2026-${String(quotaCount * 104).padStart(3, "0")}`;
+  const totalPrice = packageCount * effectivePricePerPackage;
+  const displayInvoiceNo =
+    activeOrderId || `SLOT-${new Date().getFullYear()}-${String(packageCount).padStart(2, "0")}`;
 
   const isPeserta = portal === "peserta";
   const accentBg = isPeserta
@@ -91,6 +108,9 @@ export function TambahKuotaModal({
   const handleClose = () => {
     setViewMode("checkout");
     setPaymentStatus("idle");
+    setPaymentError(null);
+    setSubmittingPayment(false);
+    setActiveOrderId(null);
     onClose();
   };
 
@@ -99,49 +119,111 @@ export function TambahKuotaModal({
   const formatRupiah = (val: number) =>
     `Rp${new Intl.NumberFormat("id-ID").format(val)}`;
 
-  const handleOpenSnap = () => {
-    upsertTransaction({
-      id: `tx-${invoiceNo}`,
-      invoiceNo,
-      portal,
-      type: "tambah_kuota",
-      title: `Tambah Kuota (+${quotaCount} Film)`,
-      quotaAdded: quotaCount,
-      amount: totalPrice,
-      status: "pending",
-      paymentMethod: "Payment Gateway (VA / QRIS / E-Wallet)",
-      createdAt: formatNowWib(),
-    });
-    setPaymentStatus("pending");
-  };
+  const handleOpenSnap = async () => {
+    if (!allDocsRead || !agreedPolicy || submittingPayment) return;
+    setSubmittingPayment(true);
+    setPaymentError(null);
 
-  const handleMidtransCallback = (status: "paid" | "pending" | "failed" | "expired") => {
-    setPaymentStatus(status);
-    upsertTransaction({
-      id: `tx-${invoiceNo}`,
-      invoiceNo,
-      portal,
-      type: "tambah_kuota",
-      title: `Tambah Kuota (+${quotaCount} Film)`,
-      quotaAdded: quotaCount,
-      amount: totalPrice,
-      status,
-      paymentMethod: "Payment Gateway (VA / QRIS / E-Wallet)",
-      createdAt: formatNowWib(),
-      paidAt: status === "paid" ? formatNowWib() : undefined,
-    });
-    if (status === "paid") {
-      if (user) {
-        updatePortalUser({
-          submissionQuota: (user.submissionQuota || currentQuota) + quotaCount,
-        });
+    let createdOrderId = activeOrderId || `SLOT-${Date.now()}`;
+    let createdAmount = totalPrice;
+    let createdSlots = addedSlots;
+
+    try {
+      const opened = await triggerCreatorExtraSlotCheckout(packageCount, {
+        onCreated: ({ orderId, amount, slots, snapToken }) => {
+          createdOrderId = orderId;
+          createdAmount = amount || totalPrice;
+          createdSlots = slots || addedSlots;
+          setActiveOrderId(orderId);
+          upsertTransaction({
+            id: `tx-${orderId}`,
+            invoiceNo: orderId,
+            portal,
+            type: "tambah_kuota",
+            title: `Penambahan ${createdSlots} Kuota Film`,
+            quotaAdded: createdSlots,
+            amount: createdAmount,
+            status: "pending",
+            paymentMethod: "Midtrans Payment Gateway",
+            snapToken,
+            createdAt: formatNowWib(),
+          });
+        },
+        onSuccess: async (verifyData) => {
+          const finalOrderId = verifyData?.orderId || createdOrderId;
+          const finalSlots = verifyData?.slotsAdded || createdSlots;
+          setConfirmedSlots(finalSlots);
+          setPaymentStatus("paid");
+          upsertTransaction({
+            id: `tx-${finalOrderId}`,
+            invoiceNo: finalOrderId,
+            portal,
+            type: "tambah_kuota",
+            title: `Penambahan ${finalSlots} Kuota Film`,
+            quotaAdded: finalSlots,
+            amount: createdAmount,
+            status: "paid",
+            paymentMethod: "Midtrans Payment Gateway",
+            createdAt: formatNowWib(),
+            paidAt: formatNowWib(),
+          });
+
+          try {
+            const profRes = await api.get("/creator/profile");
+            if (profRes?.data) {
+              updatePortalUser({
+                submissionQuota: profRes.data.totalQuota ?? (currentQuota + finalSlots),
+                usedQuota: profRes.data.usedQuota ?? user?.usedQuota ?? 0,
+              });
+            }
+          } catch {
+            if (user) {
+              updatePortalUser({
+                submissionQuota: (user.submissionQuota || currentQuota) + finalSlots,
+              });
+            }
+          }
+
+          onSuccessAddQuota?.(finalSlots);
+          setSubmittingPayment(false);
+          setViewMode("paid");
+        },
+        onPending: () => {
+          setPaymentStatus("pending");
+          setSubmittingPayment(false);
+          setViewMode("checkout");
+        },
+        onError: () => {
+          setPaymentStatus("failed");
+          upsertTransaction({
+            id: `tx-${createdOrderId}`,
+            invoiceNo: createdOrderId,
+            portal,
+            type: "tambah_kuota",
+            title: `Penambahan ${createdSlots} Kuota Film`,
+            quotaAdded: createdSlots,
+            amount: createdAmount,
+            status: "failed",
+            paymentMethod: "Midtrans Payment Gateway",
+            createdAt: formatNowWib(),
+          });
+          setSubmittingPayment(false);
+          setViewMode("failed");
+        },
+      });
+
+      if (!opened) {
+        setPaymentError("Gagal membuka halaman pembayaran Midtrans. Silakan coba lagi.");
       }
-      onSuccessAddQuota?.(quotaCount);
-      setViewMode("paid");
-    } else if (status === "failed") {
-      setViewMode("failed");
-    } else {
-      setViewMode("checkout");
+      setSubmittingPayment(false);
+    } catch (err: any) {
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setPaymentError(
+        msg || "Gagal membuat transaksi Midtrans. Pastikan akun Anda aktif dan koneksi stabil."
+      );
+      setSubmittingPayment(false);
     }
   };
 
@@ -185,7 +267,8 @@ export function TambahKuotaModal({
                       Tambah Kuota Film
                     </h2>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Kuota aktif: <strong className="text-foreground">{currentQuota} film</strong> · {formatRupiah(effectivePricePerQuota)}/kuota
+                      Kuota aktif: <strong className="text-foreground">{currentQuota} film</strong> ·{" "}
+                      {formatRupiah(effectivePricePerPackage)} = <strong className="text-foreground">+{slotsPerPackage} kuota</strong>
                     </p>
                   </div>
                 </div>
@@ -198,6 +281,13 @@ export function TambahKuotaModal({
                   <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
+
+              {paymentError && (
+                <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 p-3 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{paymentError}</span>
+                </div>
+              )}
 
               {/* Status Inline (Pending / Expired) */}
               {(paymentStatus === "pending" || paymentStatus === "expired") && (
@@ -223,7 +313,7 @@ export function TambahKuotaModal({
                     <p className="opacity-90 mt-0.5">
                       {paymentStatus === "pending"
                         ? "Selesaikan pembayaran melalui penyedia layanan pembayaran resmi (payment gateway) sebelum batas waktu 72 jam."
-                        : "Tagihan melewati batas waktu 72 jam. Klik Buat Tagihan Ulang untuk membayar."}
+                        : "Tagihan melewati batas waktu 72 jam. Klik Tagihan Ulang untuk membayar."}
                     </p>
                   </div>
                 </div>
@@ -237,28 +327,31 @@ export function TambahKuotaModal({
                   <div className="bg-muted/40 border border-border rounded-2xl p-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-xs sm:text-sm font-semibold text-foreground">
-                        Jumlah Kuota
+                        Jumlah Paket
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        +{addedSlots} kuota film
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setQuotaCount((q) => Math.max(1, q - 1))}
-                        disabled={quotaCount <= 1}
-                        aria-label="Kurangi jumlah kuota"
+                        onClick={() => setPackageCount((q) => Math.max(1, q - 1))}
+                        disabled={packageCount <= 1 || submittingPayment}
+                        aria-label="Kurangi jumlah paket kuota"
                         className="w-8 h-8 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                       <span className="w-7 text-center text-sm font-bold text-foreground tabular-nums">
-                        {quotaCount}
+                        {packageCount}
                       </span>
                       <button
                         type="button"
-                        onClick={() => setQuotaCount((q) => Math.min(10, q + 1))}
-                        disabled={quotaCount >= 10}
-                        aria-label="Tambah jumlah kuota"
+                        onClick={() => setPackageCount((q) => Math.min(10, q + 1))}
+                        disabled={packageCount >= 10 || submittingPayment}
+                        aria-label="Tambah jumlah paket kuota"
                         className="w-8 h-8 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -269,16 +362,16 @@ export function TambahKuotaModal({
                   {/* Price Summary */}
                   <div className="rounded-2xl border border-border bg-muted/25 p-3.5 space-y-2 text-xs flex-1 flex flex-col justify-between">
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Harga per kuota</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">Harga per paket</span>
                         <span className="font-semibold text-foreground tabular-nums">
-                          {formatRupiah(effectivePricePerQuota)}
+                          {formatRupiah(effectivePricePerPackage)} (+{slotsPerPackage} film)
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Jumlah</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">Tambahan kuota</span>
                         <span className="font-semibold text-foreground tabular-nums">
-                          {quotaCount} kuota
+                          {packageCount} paket (+{addedSlots} film)
                         </span>
                       </div>
                     </div>
@@ -413,32 +506,28 @@ export function TambahKuotaModal({
                   >
                     Batal
                   </button>
-                  {paymentStatus === "expired" ? (
-                    <button
-                      type="button"
-                      onClick={() => setPaymentStatus("pending")}
-                      className={cn(
-                        "inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors",
-                        accentBg
-                      )}
-                    >
+                  <button
+                    type="button"
+                    disabled={!allDocsRead || !agreedPolicy || submittingPayment}
+                    onClick={handleOpenSnap}
+                    className={cn(
+                      "inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+                      accentBg
+                    )}
+                  >
+                    {paymentStatus === "expired" ? (
                       <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Tagihan Ulang</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!allDocsRead || !agreedPolicy}
-                      onClick={handleOpenSnap}
-                      className={cn(
-                        "inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
-                        accentBg
-                      )}
-                    >
+                    ) : (
                       <CreditCard className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Bayar Sekarang</span>
-                    </button>
-                  )}
+                    )}
+                    <span>
+                      {submittingPayment
+                        ? "Memproses..."
+                        : paymentStatus === "expired"
+                        ? "Tagihan Ulang"
+                        : "Bayar Sekarang"}
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -463,8 +552,8 @@ export function TambahKuotaModal({
                   Pembayaran Berhasil
                 </h3>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Pembayaran <strong className="text-foreground">{formatRupiah(totalPrice)}</strong> ({invoiceNo}) telah terkonfirmasi oleh penyedia layanan pembayaran resmi (payment gateway). Kuota film Anda bertambah{" "}
-                  <strong className="text-foreground">+{quotaCount} film</strong>.
+                  Pembayaran <strong className="text-foreground">{formatRupiah(totalPrice)}</strong> ({displayInvoiceNo}) telah terkonfirmasi oleh penyedia layanan pembayaran resmi (payment gateway). Kuota film Anda bertambah{" "}
+                  <strong className="text-foreground">+{confirmedSlots || addedSlots} film</strong>.
                 </p>
               </div>
               <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
@@ -520,7 +609,10 @@ export function TambahKuotaModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode("snap")}
+                  onClick={() => {
+                    setViewMode("checkout");
+                    setPaymentStatus("idle");
+                  }}
                   className={cn(
                     "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors",
                     accentBg

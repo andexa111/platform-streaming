@@ -257,7 +257,23 @@ export default function KontributorDashboardPage() {
 
       <PortalOfficialDocsCard portal="kontributor" />
 
-      <TambahKuotaModal isOpen={showTambahKuota} onClose={() => setShowTambahKuota(false)} portal="kontributor" currentQuota={totalQuota} onSuccessAddQuota={(added) => setExtraQuota((prev) => prev + added)} />
+      <TambahKuotaModal
+        isOpen={showTambahKuota}
+        onClose={() => setShowTambahKuota(false)}
+        portal="kontributor"
+        currentQuota={totalQuota}
+        onSuccessAddQuota={() => {
+          setExtraQuota(0);
+          api.get('/creator/profile').then((profRes) => {
+            if (profRes?.data) {
+              updatePortalUser({
+                submissionQuota: profRes.data.totalQuota ?? totalQuota,
+                usedQuota: profRes.data.usedQuota ?? usedQuota,
+              });
+            }
+          }).catch(() => undefined);
+        }}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ export interface PortalTransaction {
   amount: number;
   status: PortalTransactionStatus;
   paymentMethod: string;
+  snapToken?: string;
   customerName?: string;
   customerEmail?: string;
   customerPhone?: string;

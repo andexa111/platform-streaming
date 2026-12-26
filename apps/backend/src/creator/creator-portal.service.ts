@@ -226,6 +226,7 @@ export class CreatorPortalService {
         paymentMethod: p.snapToken
           ? 'Midtrans Payment Gateway'
           : 'Aktivasi Manual Admin',
+        snapToken: p.snapToken || undefined,
         customerName: profile.fullName || user?.name || '-',
         customerEmail: user?.email || '-',
         customerPhone: profile.phone || '-',

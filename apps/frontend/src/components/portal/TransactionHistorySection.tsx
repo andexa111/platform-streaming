@@ -15,6 +15,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import {
+  resumeCreatorMidtransPayment,
+  triggerCreatorExtraSlotCheckout,
+  triggerCreatorMidtransCheckout,
+} from "@/lib/midtrans-snap";
 import { TablePagination } from "@/components/portal/TablePagination";
 import {
   usePortalTransactionStore,
@@ -68,6 +73,8 @@ export function TransactionHistorySection({
   const { transactions, hydrate, setTransactions, updateTransactionStatus } =
     usePortalTransactionStore();
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
+  const [processingTx, setProcessingTx] = useState(false);
+  const [txError, setTxError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
@@ -109,10 +116,63 @@ export function TransactionHistorySection({
     : "bg-brand hover:bg-brand-dark text-white";
   const accentText = isPeserta ? "text-peserta" : "text-brand";
 
-  const handleContinueOrRetryPayment = (tx: PortalTransaction) => {
-    updateTransactionStatus(tx.id, "paid");
-    if (tx.type === "tambah_kuota" && tx.status !== "paid") {
-      onQuotaPaid?.(tx.quotaAdded);
+  const refreshTransactionsFromServer = async () => {
+    try {
+      const res = await api.get("/creator/transactions");
+      if (Array.isArray(res.data)) {
+        setTransactions(res.data);
+      }
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  const handleContinueOrRetryPayment = async (tx: PortalTransaction) => {
+    if (processingTx) return;
+    setProcessingTx(true);
+    setTxError(null);
+
+    const onSuccess = async (verifyData?: { slotsAdded?: number }) => {
+      updateTransactionStatus(tx.id, "paid");
+      await refreshTransactionsFromServer();
+      if (tx.type === "tambah_kuota" && tx.status !== "paid") {
+        onQuotaPaid?.(verifyData?.slotsAdded || tx.quotaAdded);
+      }
+      setProcessingTx(false);
+    };
+    const onPending = () => {
+      setProcessingTx(false);
+    };
+    const onError = () => {
+      updateTransactionStatus(tx.id, "failed");
+      setTxError("Pembayaran gagal diproses. Silakan coba lagi.");
+      setProcessingTx(false);
+    };
+
+    try {
+      if (tx.status === "pending" && tx.snapToken) {
+        const opened = await resumeCreatorMidtransPayment(
+          tx.snapToken,
+          tx.invoiceNo,
+          { onSuccess, onPending, onError }
+        );
+        if (opened) {
+          setProcessingTx(false);
+          return;
+        }
+      }
+
+      if (tx.type === "tambah_kuota") {
+        const pkgCount = portal === "kontributor" ? Math.max(1, Math.round((tx.quotaAdded || 2) / 2)) : Math.max(1, tx.quotaAdded || 1);
+        await triggerCreatorExtraSlotCheckout(pkgCount, { onSuccess, onPending, onError });
+      } else {
+        await triggerCreatorMidtransCheckout({ onSuccess, onPending, onError });
+      }
+      setProcessingTx(false);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      setTxError(typeof msg === "string" ? msg : "Gagal membuka Midtrans payment gateway.");
+      setProcessingTx(false);
     }
   };
 
@@ -353,9 +413,17 @@ export function TransactionHistorySection({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
+              {txError && (
+                <p className="col-span-2 text-xs text-rose-600 dark:text-rose-400 font-medium">
+                  {txError}
+                </p>
+              )}
               <button
                 type="button"
-                onClick={() => setSelectedTxId(null)}
+                onClick={() => {
+                  setTxError(null);
+                  setSelectedTxId(null);
+                }}
                 className="px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
               >
                 Tutup
@@ -376,26 +444,28 @@ export function TransactionHistorySection({
               ) : selectedTx.status === "pending" ? (
                 <button
                   type="button"
+                  disabled={processingTx}
                   onClick={() => handleContinueOrRetryPayment(selectedTx)}
                   className={cn(
-                    "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors",
+                    "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors disabled:opacity-50",
                     accentBtn
                   )}
                 >
                   <CreditCard className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Lanjutkan Bayar</span>
+                  <span>{processingTx ? "Memproses..." : "Lanjutkan Bayar"}</span>
                 </button>
               ) : (
                 <button
                   type="button"
+                  disabled={processingTx}
                   onClick={() => handleContinueOrRetryPayment(selectedTx)}
                   className={cn(
-                    "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors",
+                    "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors disabled:opacity-50",
                     accentBtn
                   )}
                 >
                   <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Bayar Ulang</span>
+                  <span>{processingTx ? "Memproses..." : "Bayar Ulang"}</span>
                 </button>
               )}
             </div>

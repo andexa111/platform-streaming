@@ -451,7 +451,7 @@ export const PAYMENT_FEES_TABLE: TableData = {
     ['Kontributor', 'Rp500.000', 'Biaya pendaftaran sebagai Kontributor, kuota 2 film'],
     ['Peserta Umum', 'Rp200.000', 'Biaya pendaftaran kategori Umum, 1 film per peserta'],
     ['Peserta Pelajar', 'Rp100.000', 'Biaya pendaftaran kategori Pelajar, 1 film per peserta'],
-    ['Kuota tambahan', 'Sesuai nominal pendaftaran awal', 'Penambahan kuota film apabila kuota sudah habis (baik peserta maupun kontributor)'],
+    ['Kuota tambahan', 'Sesuai tarif paket pendaftaran awal', 'Kontributor: Rp500.000 (+2 film); Peserta Umum: Rp200.000 (+1 film); Peserta Pelajar: Rp100.000 (+1 film)'],
   ],
 };
 

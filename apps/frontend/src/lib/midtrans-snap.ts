@@ -10,25 +10,64 @@ export const MIDTRANS_SNAP_SCRIPT_URL = MIDTRANS_IS_PRODUCTION
   ? "https://app.midtrans.com/snap/snap.js"
   : "https://app.sandbox.midtrans.com/snap/snap.js";
 
-export async function triggerCreatorMidtransCheckout(callbacks: {
-  onSuccess: () => void;
+export interface CreatorMidtransCallbacks {
+  onCreated?: (meta: { orderId: string; amount: number; slots?: number; snapToken?: string }) => void;
+  onSuccess: (verifyData?: { slotsAdded?: number; amount?: number; orderId?: string }) => void | Promise<void>;
   onPending: () => void;
   onError: () => void;
-}) {
-  const res = await api.post("/payment/creator-checkout");
-  const { token, order_id, redirect_url } = res.data;
+}
+
+let snapLoadPromise: Promise<boolean> | null = null;
+
+export function ensureMidtransSnapLoaded(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if ((window as any).snap) return Promise.resolve(true);
+  if (snapLoadPromise) return snapLoadPromise;
+
+  snapLoadPromise = new Promise<boolean>((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${MIDTRANS_SNAP_SCRIPT_URL}"]`
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(Boolean((window as any).snap)));
+      existing.addEventListener("error", () => resolve(false));
+      setTimeout(() => resolve(Boolean((window as any).snap)), 3000);
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = MIDTRANS_SNAP_SCRIPT_URL;
+    script.setAttribute("data-client-key", MIDTRANS_CLIENT_KEY);
+    script.async = true;
+    script.onload = () => resolve(Boolean((window as any).snap));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+  return snapLoadPromise;
+}
+
+export async function resumeCreatorMidtransPayment(
+  token: string,
+  orderId: string,
+  callbacks: CreatorMidtransCallbacks,
+  redirectUrl?: string
+): Promise<boolean> {
+  await ensureMidtransSnapLoaded();
 
   if (typeof window !== "undefined" && (window as any).snap && token) {
     (window as any).snap.pay(token, {
       onSuccess: async () => {
+        let verifyData: { slotsAdded?: number; amount?: number } = {};
         try {
-          if (order_id) {
-            await api.post("/payment/verify-creator-payment", { orderId: order_id });
+          if (orderId) {
+            const vRes = await api.post("/payment/verify-creator-payment", { orderId });
+            verifyData = vRes.data || {};
           }
         } catch {
           // webhook fallback
         }
-        callbacks.onSuccess();
+        await callbacks.onSuccess({ ...verifyData, orderId });
       },
       onPending: () => {
         callbacks.onPending();
@@ -37,13 +76,13 @@ export async function triggerCreatorMidtransCheckout(callbacks: {
         callbacks.onError();
       },
       onClose: async () => {
-        if (!order_id) return;
+        if (!orderId) return;
         try {
           const verifyRes = await api.post("/payment/verify-creator-payment", {
-            orderId: order_id,
+            orderId,
           });
           if (verifyRes.data?.paid) {
-            callbacks.onSuccess();
+            await callbacks.onSuccess({ ...verifyRes.data, orderId });
           }
         } catch {
           // ignore
@@ -53,11 +92,33 @@ export async function triggerCreatorMidtransCheckout(callbacks: {
     return true;
   }
 
-  if (redirect_url && typeof window !== "undefined") {
-    window.location.href = redirect_url;
+  if (redirectUrl && typeof window !== "undefined") {
+    window.location.href = redirectUrl;
     return true;
   }
 
   return false;
 }
 
+export async function triggerCreatorMidtransCheckout(
+  callbacks: CreatorMidtransCallbacks
+): Promise<boolean> {
+  const res = await api.post("/payment/creator-checkout");
+  const { token, order_id, redirect_url, amount } = res.data;
+  if (order_id) {
+    callbacks.onCreated?.({ orderId: order_id, amount, snapToken: token });
+  }
+  return resumeCreatorMidtransPayment(token, order_id, callbacks, redirect_url);
+}
+
+export async function triggerCreatorExtraSlotCheckout(
+  packages: number,
+  callbacks: CreatorMidtransCallbacks
+): Promise<boolean> {
+  const res = await api.post("/payment/creator-extra-slot", { packages });
+  const { token, order_id, redirect_url, amount, slots } = res.data;
+  if (order_id) {
+    callbacks.onCreated?.({ orderId: order_id, amount, slots, snapToken: token });
+  }
+  return resumeCreatorMidtransPayment(token, order_id, callbacks, redirect_url);
+}

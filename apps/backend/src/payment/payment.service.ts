@@ -362,11 +362,25 @@ export class PaymentService {
 
   // ==================== BATCH 2: CREATOR REGISTRATION & EXTRA SLOT PAYMENTS ====================
 
+  getExtraQuotaConfig(roleTarget: string): {
+    pricePerPackage: number;
+    slotsPerPackage: number;
+    roleLabel: string;
+  } {
+    if (roleTarget === 'kontributor') {
+      return { pricePerPackage: 500000, slotsPerPackage: 2, roleLabel: 'Kontributor' };
+    }
+    if (roleTarget === 'peserta_umum') {
+      return { pricePerPackage: 200000, slotsPerPackage: 1, roleLabel: 'Peserta Umum' };
+    }
+    if (roleTarget === 'peserta_pelajar') {
+      return { pricePerPackage: 100000, slotsPerPackage: 1, roleLabel: 'Peserta Pelajar' };
+    }
+    throw new BadRequestException('Tipe pendaftaran tidak valid untuk tambah kuota.');
+  }
+
   getRegistrationPrice(roleTarget: string): number {
-    if (roleTarget === 'kontributor') return 500000;
-    if (roleTarget === 'peserta_umum') return 200000;
-    if (roleTarget === 'peserta_pelajar') return 100000;
-    throw new BadRequestException('Tipe pendaftaran tidak valid untuk pembayaran.');
+    return this.getExtraQuotaConfig(roleTarget).pricePerPackage;
   }
 
   async createCreatorRegistrationTransaction(userId: number) {
@@ -442,8 +456,8 @@ export class PaymentService {
     }
   }
 
-  async createExtraSlotTransaction(userId: number, slots: number = 1) {
-    const validSlots = Math.max(1, Math.min(10, Math.floor(slots || 1)));
+  async createExtraSlotTransaction(userId: number, packages: number = 1) {
+    const validPackages = Math.max(1, Math.min(10, Math.floor(packages || 1)));
     const profile = await this.prisma.creatorProfile.findUnique({
       where: { userId },
       include: { user: true },
@@ -454,16 +468,12 @@ export class PaymentService {
     }
 
     const roleTarget = String(profile.roleTarget);
-    const pricePerSlot = this.getRegistrationPrice(roleTarget);
-    const amount = pricePerSlot * validSlots;
+    const { pricePerPackage, slotsPerPackage, roleLabel } = this.getExtraQuotaConfig(roleTarget);
+    const totalSlotsAdded = validPackages * slotsPerPackage;
+    const amount = pricePerPackage * validPackages;
     const orderId = `SLOT-${Date.now()}-U${userId}`;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     const isKontributor = roleTarget === 'kontributor';
-    const roleLabel = isKontributor
-      ? 'Kontributor'
-      : roleTarget === 'peserta_pelajar'
-      ? 'Peserta Pelajar'
-      : 'Peserta Umum';
 
     const parameter = {
       transaction_details: {
@@ -473,13 +483,14 @@ export class PaymentService {
       customer_details: {
         first_name: profile.fullName || profile.user.name,
         email: profile.user.email,
+        phone: profile.phone || undefined,
       },
       item_details: [
         {
           id: `extra-slot-${roleTarget}`,
-          price: pricePerSlot,
-          quantity: validSlots,
-          name: `Tambahan ${validSlots} Kuota Film ${roleLabel}`,
+          price: pricePerPackage,
+          quantity: validPackages,
+          name: `Tambah Kuota ${roleLabel} (+${totalSlotsAdded} Film)`,
         },
       ],
       callbacks: {
@@ -496,7 +507,7 @@ export class PaymentService {
           creatorId: profile.id,
           userId,
           paymentType: 'extra_slot',
-          slotsAdded: validSlots,
+          slotsAdded: totalSlotsAdded,
           amount,
           status: PaymentStatus.pending,
           snapToken: transaction.token,
@@ -508,7 +519,8 @@ export class PaymentService {
         redirect_url: transaction.redirect_url,
         order_id: orderId,
         amount,
-        slots: validSlots,
+        slots: totalSlotsAdded,
+        packages: validPackages,
       };
     } catch (error) {
       this.logger.error('Failed to create Midtrans extra slot transaction', error);
@@ -526,7 +538,13 @@ export class PaymentService {
     }
 
     if (regPayment.status === PaymentStatus.paid) {
-      return { message: 'Pembayaran sudah dikonfirmasi', paid: true };
+      return {
+        message: 'Pembayaran sudah dikonfirmasi',
+        paid: true,
+        paymentType: regPayment.paymentType,
+        slotsAdded: regPayment.slotsAdded,
+        amount: regPayment.amount,
+      };
     }
 
     try {
@@ -544,6 +562,9 @@ export class PaymentService {
       return {
         message: updated?.status === PaymentStatus.paid ? 'Pembayaran berhasil dikonfirmasi!' : 'Menunggu pembayaran',
         paid: updated?.status === PaymentStatus.paid,
+        paymentType: updated?.paymentType ?? regPayment.paymentType,
+        slotsAdded: updated?.slotsAdded ?? regPayment.slotsAdded,
+        amount: updated?.amount ?? regPayment.amount,
       };
     } catch (error) {
       this.logger.error(`Gagal cek status pembayaran kreator ${orderId}`, error);

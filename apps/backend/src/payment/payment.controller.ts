@@ -62,9 +62,15 @@ export class PaymentController {
 
   @UseGuards(JwtAuthGuard)
   @Post('creator-extra-slot')
-  async creatorExtraSlot(@Req() req: any, @Body('slots') slots?: number) {
+  async creatorExtraSlot(
+    @Req() req: any,
+    @Body() body: { packages?: number; slots?: number },
+  ) {
     const userId = req.user.sub || req.user.id;
-    return this.paymentService.createExtraSlotTransaction(userId, slots);
+    return this.paymentService.createExtraSlotTransaction(
+      userId,
+      body?.packages ?? body?.slots ?? 1,
+    );
   }
 
   @UseGuards(JwtAuthGuard)
