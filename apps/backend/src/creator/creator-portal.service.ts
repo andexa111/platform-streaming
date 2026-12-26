@@ -1447,5 +1447,170 @@ export class CreatorPortalService {
       ...result,
     };
   }
+
+  private slugifyName(text: string): string {
+    return text
+      .toString()
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/[^\w\-]+/g, '')
+      .replace(/\-\-+/g, '-')
+      .replace(/(^-+|-+$)/g, '');
+  }
+
+  async getPublicContributors(options?: { random?: boolean; limit?: number }) {
+    const now = new Date();
+    const [films, submissions, activeProfiles] = await Promise.all([
+      this.prisma.film.findMany({
+        where: {
+          is_published: true,
+          is_deleted: false,
+          AND: [
+            { OR: [{ scheduled_at: null }, { scheduled_at: { lte: now } }] },
+            { OR: [{ published_start: null }, { published_start: { lte: now } }] },
+            { OR: [{ published_end: null }, { published_end: { gte: now } }] },
+          ],
+        },
+        include: {
+          genres: true,
+          production_houses: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.filmSubmission.findMany({
+        where: {
+          ownerRole: Role.kontributor,
+          publishedFilmId: { not: null },
+        },
+        include: {
+          creator: {
+            select: { phName: true, fullName: true },
+          },
+        },
+      }),
+      this.prisma.creatorProfile.findMany({
+        where: {
+          roleTarget: Role.kontributor,
+          onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+          phName: { not: null },
+        },
+        select: { phName: true },
+      }),
+    ]);
+
+    const submissionByFilmId = new Map<number, { phName?: string | null; fullName?: string | null }>();
+    for (const sub of submissions) {
+      if (sub.publishedFilmId) {
+        submissionByFilmId.set(sub.publishedFilmId, sub.creator);
+      }
+    }
+
+    const contributorMap = new Map<
+      string,
+      { id: string; name: string; logoUrl?: string; films: any[]; filmIds: Set<number> }
+    >();
+
+    const ensureBucket = (rawName: string, logoUrl?: string | null) => {
+      const cleanName = rawName.trim();
+      if (!cleanName || cleanName === '-') return null;
+      const slug = this.slugifyName(cleanName);
+      if (!slug) return null;
+
+      let bucket = contributorMap.get(slug);
+      if (!bucket) {
+        bucket = {
+          id: slug,
+          name: cleanName,
+          logoUrl: logoUrl && logoUrl.trim() ? logoUrl.trim() : undefined,
+          films: [],
+          filmIds: new Set<number>(),
+        };
+        contributorMap.set(slug, bucket);
+      } else if (!bucket.logoUrl && logoUrl && logoUrl.trim()) {
+        bucket.logoUrl = logoUrl.trim();
+      }
+      return bucket;
+    };
+
+    for (const cp of activeProfiles) {
+      if (cp.phName) {
+        ensureBucket(cp.phName);
+      }
+    }
+
+    for (const film of films) {
+      const phEntries: Array<{ name: string; logo?: string | null }> = [];
+      if (film.production_houses && film.production_houses.length > 0) {
+        for (const ph of film.production_houses) {
+          if (ph.name?.trim()) {
+            phEntries.push({
+              name: ph.name,
+              logo: ph.logo_url || film.production_house_logo,
+            });
+          }
+        }
+      } else if (film.production_house?.trim()) {
+        phEntries.push({
+          name: film.production_house,
+          logo: film.production_house_logo,
+        });
+      } else {
+        const linked = submissionByFilmId.get(film.id);
+        const fallbackName = linked?.phName || linked?.fullName;
+        if (fallbackName?.trim()) {
+          phEntries.push({
+            name: fallbackName,
+            logo: film.production_house_logo,
+          });
+        }
+      }
+
+      for (const entry of phEntries) {
+        const bucket = ensureBucket(entry.name, entry.logo);
+        if (!bucket || bucket.filmIds.has(film.id)) continue;
+        bucket.filmIds.add(film.id);
+        bucket.films.push({
+          id: film.id,
+          title: film.title,
+          genre: film.genres?.[0]?.name || 'Other',
+          rating: '4.8',
+          quality: '4K UHD',
+          year: film.release_year || undefined,
+          thumbnail: film.poster_url || '',
+          backdrop: film.poster_url || '',
+          description: film.description || '',
+          trailerUrl: film.trailer_url || '',
+          productionHouse: bucket.name,
+          productionHouseLogo: bucket.logoUrl || '',
+          publishedStart: film.published_start ? film.published_start.toISOString() : undefined,
+        });
+      }
+    }
+
+    let list = Array.from(contributorMap.values()).map(({ filmIds: _filmIds, ...rest }) => rest);
+
+    if (options?.random) {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    } else {
+      list.sort((a, b) => a.name.localeCompare(b.name, 'id', { sensitivity: 'base' }));
+    }
+
+    if (options?.limit && options.limit > 0) {
+      list = list.slice(0, options.limit);
+    }
+
+    return list;
+  }
+
+  async getPublicContributorById(identifier: string) {
+    const target = this.slugifyName(decodeURIComponent(identifier || ''));
+    if (!target) return null;
+    const all = await this.getPublicContributors();
+    return all.find((item) => item.id === target) || null;
+  }
 }
 

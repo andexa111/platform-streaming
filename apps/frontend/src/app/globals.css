@@ -345,3 +345,54 @@ media-player img[src=""] {
 .logo-contrast-dark {
   filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.75)) drop-shadow(0 4px 16px rgba(255, 255, 255, 0.25));
 }
+
+/* Minimalist custom scrollbar for Admin Sidebar */
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-scrollbar:hover {
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(2, 77, 148, 0.55);
+}
+
+/* Gentle floating animation for Contributors Constellation */
+@keyframes contributor-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.animate-contributor-float {
+  animation: contributor-float var(--float-duration, 6s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-contributor-float {
+    animation: none;
+  }
+}

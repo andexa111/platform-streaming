@@ -7,6 +7,7 @@ import { CreatorOnboardingController } from './creator-onboarding.controller';
 import { CreatorPortalService } from './creator-portal.service';
 import { CreatorPortalController } from './creator-portal.controller';
 import { AdminCreatorController } from './admin-creator.controller';
+import { PublicContributorsController } from './public-contributors.controller';
 import { ActiveCreatorGuard } from './guards/active-creator.guard';
 
 @Module({
@@ -15,6 +16,7 @@ import { ActiveCreatorGuard } from './guards/active-creator.guard';
     CreatorOnboardingController,
     CreatorPortalController,
     AdminCreatorController,
+    PublicContributorsController,
   ],
   providers: [CreatorOnboardingService, CreatorPortalService, ActiveCreatorGuard],
   exports: [CreatorOnboardingService, CreatorPortalService],
