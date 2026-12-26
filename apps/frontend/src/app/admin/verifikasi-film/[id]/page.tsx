@@ -279,7 +279,7 @@ export default function AdminVerifikasiFilmDetailPage() {
 
         {/* Quick Decision Buttons */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-          {film.status === "diterima" && (
+          {film.status === "diterima" ? (
             <Link
               href={`/admin/movies/add?submissionId=${encodeURIComponent(film.id)}`}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
@@ -287,23 +287,26 @@ export default function AdminVerifikasiFilmDetailPage() {
               <span>Upload Video &amp; Tayangkan ke Katalog</span>
               <ExternalLink className="w-4 h-4" />
             </Link>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowRevisionBox((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <AlertTriangle className="w-4 h-4" />
+                <span>Minta Revisi</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAcceptFilm}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Terima Film</span>
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={() => setShowRevisionBox((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition-colors"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span>Minta Revisi</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleAcceptFilm}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Terima Film</span>
-          </button>
         </div>
       </div>
 
@@ -325,7 +328,7 @@ export default function AdminVerifikasiFilmDetailPage() {
       )}
 
       {/* Form Catatan Revisi (muncul saat klik Minta Revisi) */}
-      {showRevisionBox && (
+      {showRevisionBox && film.status !== "diterima" && (
         <section className="rounded-2xl border border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <label
