@@ -16,7 +16,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ActiveCreatorGuard } from './guards/active-creator.guard';
 import { CreatorPortalService } from './creator-portal.service';
-import { CreateMyFilmDto, CreateSubmissionDto, UpdateMyFilmDto } from './dto/creator.dto';
+import { CreateMyFilmDto, CreateSubmissionDto, UpdateMyFilmDto, UpdatePortalProfileDto } from './dto/creator.dto';
 
 @Controller('creator')
 @UseGuards(JwtAuthGuard, ActiveCreatorGuard)
@@ -26,6 +26,11 @@ export class CreatorPortalController {
   @Get('profile')
   getProfile(@Req() req: any) {
     return this.portalService.getPortalProfile(req.creatorProfile);
+  }
+
+  @Patch('profile')
+  updateProfile(@Req() req: any, @Body() dto: UpdatePortalProfileDto) {
+    return this.portalService.updatePortalProfile(req.creatorProfile, dto);
   }
 
   @Get('transactions')

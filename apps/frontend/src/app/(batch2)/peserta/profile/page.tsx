@@ -28,7 +28,7 @@ interface ProfileData {
 }
 
 export default function PesertaProfilePage() {
-  const { user } = usePortalAuthStore();
+  const { user, updatePortalUser } = usePortalAuthStore();
   const [jalur, setJalur] = useState<JalurPeserta>(
     user?.role === "peserta_pelajar" ? "pelajar" : "umum"
   );
@@ -104,16 +104,35 @@ export default function PesertaProfilePage() {
     setIsEditing(true);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
+    const nextName = draft.name.trim() || profile.name;
+    const nextWhatsapp = draft.whatsapp.trim() || profile.whatsapp;
+    const nextSchool = draft.schoolName.trim() || profile.schoolName;
     setProfile({
-      name: draft.name.trim() || profile.name,
+      name: nextName,
       email: draft.email.trim() || profile.email,
-      whatsapp: draft.whatsapp.trim() || profile.whatsapp,
+      whatsapp: nextWhatsapp,
       city: draft.city.trim() || profile.city,
-      schoolName: draft.schoolName.trim() || profile.schoolName,
+      schoolName: nextSchool,
       schoolLevel: draft.schoolLevel,
     });
+    if (user) {
+      updatePortalUser({
+        name: nextName,
+        phone: nextWhatsapp,
+        schoolName: nextSchool,
+      });
+    }
     setIsEditing(false);
+    try {
+      await api.patch("/creator/profile", {
+        fullName: nextName,
+        phone: nextWhatsapp,
+        schoolName: nextSchool,
+      });
+    } catch {
+      // ignore if offline
+    }
   };
 
   return (

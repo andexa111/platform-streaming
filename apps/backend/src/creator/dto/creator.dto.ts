@@ -195,3 +195,21 @@ export class PublishSubmissionDto {
   coin_price?: number;
 }
 
+export class UpdatePortalProfileDto {
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsOptional()
+  @IsString()
+  phName?: string;
+
+  @IsOptional()
+  @IsString()
+  schoolName?: string;
+}
+

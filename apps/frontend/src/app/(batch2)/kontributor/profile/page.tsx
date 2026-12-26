@@ -94,11 +94,14 @@ export default function KontributorProfilePage() {
           whatsapp: d.phone && d.phone !== "-" ? d.phone : prev.whatsapp,
           productionHouseName: d.phName || prev.productionHouseName,
         }));
+        if (d.phName) {
+          updatePortalUser({ productionHouseName: d.phName });
+        }
       })
       .catch(() => {
         // ignore
       });
-  }, []);
+  }, [updatePortalUser]);
 
   const initials = profile.name
     .split(" ")
@@ -125,7 +128,7 @@ export default function KontributorProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     const nextProfile: ProfileData = {
       name: draft.name.trim() || profile.name,
       email: draft.email.trim() || profile.email,
@@ -155,6 +158,15 @@ export default function KontributorProfilePage() {
       // ignore storage errors
     }
     setIsEditing(false);
+    try {
+      await api.patch("/creator/profile", {
+        fullName: nextProfile.name,
+        phone: nextProfile.whatsapp,
+        phName: nextProfile.productionHouseName,
+      });
+    } catch {
+      // local state & storage already updated
+    }
   };
 
   return (

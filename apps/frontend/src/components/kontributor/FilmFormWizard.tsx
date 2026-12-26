@@ -352,29 +352,6 @@ export function FilmFormWizard({
     };
   }, [editId, storageKey, wipStorageKey, isKontributor]);
 
-  // Sync Rumah Produksi from user profile
-  useEffect(() => {
-    let phName = user?.productionHouseName || "";
-    let phLogo = user?.productionHouseLogoUrl || "";
-    try {
-      const raw = window.localStorage.getItem(phStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw) as { name?: string; logoUrl?: string };
-        if (!phName && parsed.name) phName = parsed.name;
-        if (!phLogo && parsed.logoUrl) phLogo = parsed.logoUrl;
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    if (phName || phLogo) {
-      setForm((prev) => ({
-        ...prev,
-        productionHouse: phName || prev.productionHouse,
-        productionHouseLogoUrl: phLogo || prev.productionHouseLogoUrl,
-      }));
-    }
-  }, [phStorageKey, user?.productionHouseName, user?.productionHouseLogoUrl]);
-
   // Restore unsaved work-in-progress form & step (e.g. after visiting Profile)
   useEffect(() => {
     try {
@@ -389,6 +366,10 @@ export function FilmFormWizard({
           setForm((prev) => ({
             ...prev,
             ...parsed.form,
+            // Rumah Produksi selalu mengikuti data terbaru dari Profil (jangan tertimpa snapshot kosong sebelum ke Profil)
+            productionHouse: prev.productionHouse || parsed.form?.productionHouse || "",
+            productionHouseLogoUrl:
+              prev.productionHouseLogoUrl || parsed.form?.productionHouseLogoUrl || "",
             genres: !isKontributor
               ? [...PESERTA_FIXED_GENRES]
               : parsed.form?.genres || prev.genres,
@@ -407,6 +388,50 @@ export function FilmFormWizard({
       setWipHydrated(true);
     }
   }, [wipStorageKey, isKontributor]);
+
+  // Sync Rumah Produksi from user profile, localStorage, and backend /creator/profile
+  useEffect(() => {
+    let active = true;
+    const syncProductionHouse = async () => {
+      let phName = user?.productionHouseName || "";
+      let phLogo = user?.productionHouseLogoUrl || "";
+      try {
+        const raw = window.localStorage.getItem(phStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { name?: string; logoUrl?: string };
+          if (!phName && parsed.name) phName = parsed.name;
+          if (!phLogo && parsed.logoUrl) phLogo = parsed.logoUrl;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      if (!phName) {
+        try {
+          const res = await api.get("/creator/profile");
+          if (res.data?.phName) {
+            phName = res.data.phName;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!active) return;
+      if (phName || phLogo) {
+        setForm((prev) => ({
+          ...prev,
+          productionHouse: phName || prev.productionHouse,
+          productionHouseLogoUrl: phLogo || prev.productionHouseLogoUrl,
+        }));
+      }
+    };
+
+    syncProductionHouse();
+    return () => {
+      active = false;
+    };
+  }, [phStorageKey, wipHydrated, user?.productionHouseName, user?.productionHouseLogoUrl]);
 
   // Auto-save work-in-progress form & step so navigating to Profile never loses input
   useEffect(() => {

@@ -94,6 +94,32 @@ export class CreatorPortalService {
     };
   }
 
+  async updatePortalProfile(
+    profile: CreatorProfile,
+    dto: { fullName?: string; phone?: string; phName?: string; schoolName?: string },
+  ) {
+    const updated = await this.prisma.creatorProfile.update({
+      where: { id: profile.id },
+      data: {
+        ...(dto.fullName !== undefined && dto.fullName.trim() && { fullName: dto.fullName.trim() }),
+        ...(dto.phone !== undefined && dto.phone.trim() && { phone: dto.phone.trim() }),
+        ...(dto.phName !== undefined && { phName: dto.phName.trim() || null }),
+        ...(dto.schoolName !== undefined && { schoolName: dto.schoolName.trim() || null }),
+      },
+    });
+
+    if (dto.fullName && dto.fullName.trim()) {
+      await this.prisma.user
+        .update({
+          where: { id: profile.userId },
+          data: { name: dto.fullName.trim() },
+        })
+        .catch(() => undefined);
+    }
+
+    return this.getPortalProfile(updated);
+  }
+
   private async generateNextInvoiceNo(
     tx: { registrationPayment: PrismaService['registrationPayment'] },
     date = new Date(),
