@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import {
+  buildProfessionalInvoiceHtml,
+  printOfficialDocument,
+} from "@/lib/official-docs";
 import { triggerCreatorExtraSlotCheckout } from "@/lib/midtrans-snap";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import {
@@ -559,7 +563,25 @@ export function TambahKuotaModal({
               <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const slots = confirmedSlots || addedSlots;
+                    const nowDate = formatNowWib();
+                    const html = buildProfessionalInvoiceHtml({
+                      invoiceNumber: displayInvoiceNo,
+                      status: "paid",
+                      statusLabel: "PAID (LUNAS)",
+                      issuedDate: nowDate,
+                      paidDate: nowDate,
+                      customerName: user?.name || "-",
+                      customerEmail: user?.email || "-",
+                      customerPhone: user?.phone || undefined,
+                      schoolName: user?.productionHouseName || user?.schoolName || null,
+                      packageName: `Penambahan ${slots} Kuota Film`,
+                      serviceNote: `Penambahan kuota film (+${slots} slot film) portal SINEA.ID`,
+                      amount: totalPrice,
+                    });
+                    printOfficialDocument(`Invoice - ${displayInvoiceNo}`, html);
+                  }}
                   className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />

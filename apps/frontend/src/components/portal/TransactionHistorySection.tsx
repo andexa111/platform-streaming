@@ -16,6 +16,10 @@ import {
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import {
+  buildProfessionalInvoiceHtml,
+  printOfficialDocument,
+} from "@/lib/official-docs";
+import {
   resumeCreatorMidtransPayment,
   triggerCreatorExtraSlotCheckout,
   triggerCreatorMidtransCheckout,
@@ -432,7 +436,32 @@ export function TransactionHistorySection({
               {selectedTx.status === "paid" ? (
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    const html = buildProfessionalInvoiceHtml({
+                      invoiceNumber: selectedTx.invoiceNo,
+                      status: "paid",
+                      statusLabel: "PAID (LUNAS)",
+                      issuedDate: selectedTx.createdAt,
+                      paidDate: selectedTx.paidAt || selectedTx.createdAt,
+                      customerName: selectedTx.customerName || "-",
+                      customerEmail: selectedTx.customerEmail || "-",
+                      customerPhone:
+                        selectedTx.customerPhone && selectedTx.customerPhone !== "-"
+                          ? selectedTx.customerPhone
+                          : undefined,
+                      schoolName:
+                        selectedTx.institutionOrPh && selectedTx.institutionOrPh !== "-"
+                          ? selectedTx.institutionOrPh
+                          : null,
+                      packageName: selectedTx.title,
+                      serviceNote:
+                        selectedTx.type === "tambah_kuota"
+                          ? `Penambahan kuota film (+${selectedTx.quotaAdded} slot film) portal SINEA.ID`
+                          : "Biaya pendaftaran resmi & aktivasi portal SINEA.ID",
+                      amount: selectedTx.amount,
+                    });
+                    printOfficialDocument(`Invoice - ${selectedTx.invoiceNo}`, html);
+                  }}
                   className={cn(
                     "inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shadow-sm transition-colors",
                     accentBtn

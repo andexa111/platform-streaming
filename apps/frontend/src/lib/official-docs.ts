@@ -16,6 +16,7 @@ export interface ProfessionalInvoiceParams {
   customerPhone?: string;
   schoolName?: string | null;
   packageName: string;
+  serviceNote?: string;
   amount: number;
 }
 
@@ -77,7 +78,7 @@ export function buildProfessionalInvoiceHtml(p: ProfessionalInvoiceParams): stri
             <tr>
               <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0;">
                 <div style="font-weight: 700; color: #0f172a;">${p.packageName}</div>
-                <div style="font-size: 12px; color: #64748b; margin-top: 3px;">Biaya pendaftaran resmi &amp; aktivasi portal SINEA.ID</div>
+                <div style="font-size: 12px; color: #64748b; margin-top: 3px;">${p.serviceNote || "Biaya pendaftaran resmi &amp; aktivasi portal SINEA.ID"}</div>
               </td>
               <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0; text-align: center;">1</td>
               <td style="padding: 16px 14px; border-bottom: 1px solid #e2e8f0; text-align: right;">${formattedAmount}</td>
