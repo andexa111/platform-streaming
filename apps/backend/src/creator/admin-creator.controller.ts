@@ -8,8 +8,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import * as express from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -90,6 +92,24 @@ export class AdminCreatorController {
   @Get('submissions')
   listContributorSubmissions() {
     return this.portalService.adminListContributorSubmissions();
+  }
+
+  @Get('submissions/:id/originality-doc')
+  @Roles('kurator', 'admin', 'superadmin')
+  async getSubmissionOriginalityDoc(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: express.Response,
+  ) {
+    const doc = await this.portalService.getSubmissionOriginalityDoc(id);
+    if (doc.redirectUrl) {
+      return res.redirect(doc.redirectUrl);
+    }
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${doc.fileName}"`,
+      'Cache-Control': 'private, max-age=300',
+    });
+    return res.send(doc.buffer);
   }
 
   @Get('peserta-submissions')

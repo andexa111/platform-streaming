@@ -342,6 +342,103 @@ export class CreatorPortalService {
     };
   }
 
+  private extractOriginalityDocKey(rawUrl: string): string | null {
+    const trimmed = (rawUrl || '').trim();
+    if (!trimmed) return null;
+    const mediaHost = (process.env.MEDIA_HOST || 'https://media.sinea.id').replace(/\/+$/, '');
+
+    let candidate = '';
+    if (trimmed.startsWith(mediaHost)) {
+      candidate = trimmed.slice(mediaHost.length);
+    } else if (/^https?:\/\//i.test(trimmed)) {
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.hostname === 'media.sinea.id' || parsed.pathname.startsWith('/uploads/')) {
+          candidate = parsed.pathname;
+        } else {
+          return null;
+        }
+      } catch {
+        return null;
+      }
+    } else {
+      candidate = trimmed;
+    }
+
+    const cleanKey = candidate.replace(/^\/+/, '').split('?')[0];
+    if (!cleanKey.startsWith('uploads/originality-docs/') || cleanKey.includes('..')) {
+      return null;
+    }
+    return cleanKey;
+  }
+
+  private async readStoredFileBuffer(r2Key: string): Promise<Buffer> {
+    try {
+      return await this.r2.getFromStorage(r2Key);
+    } catch {
+      const candidates = [
+        path.resolve(process.cwd(), 'apps', 'backend', 'public', r2Key),
+        path.resolve(process.cwd(), 'public', r2Key),
+      ];
+      for (const localPath of candidates) {
+        if (fs.existsSync(localPath)) {
+          return fs.readFileSync(localPath);
+        }
+      }
+      throw new NotFoundException('Berkas dokumen tidak ditemukan.');
+    }
+  }
+
+  async getSubmissionOriginalityDoc(submissionId: number): Promise<{
+    buffer?: Buffer;
+    redirectUrl?: string;
+    fileName: string;
+  }> {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      select: { id: true, originalityDocUrl: true },
+    });
+    if (!sub || !sub.originalityDocUrl) {
+      throw new NotFoundException('Surat originalitas belum diunggah.');
+    }
+
+    const r2Key = this.extractOriginalityDocKey(sub.originalityDocUrl);
+    if (!r2Key) {
+      return { redirectUrl: sub.originalityDocUrl, fileName: `surat-originalitas-${submissionId}.pdf` };
+    }
+
+    const buffer = await this.readStoredFileBuffer(r2Key);
+    return {
+      buffer,
+      fileName: path.basename(r2Key) || `surat-originalitas-${submissionId}.pdf`,
+    };
+  }
+
+  async getCreatorOriginalityDoc(creatorId: number, rawUrl: string): Promise<{
+    buffer?: Buffer;
+    redirectUrl?: string;
+    fileName: string;
+  }> {
+    const r2Key = this.extractOriginalityDocKey(rawUrl);
+    if (!r2Key) {
+      if (/^https?:\/\//i.test(rawUrl || '')) {
+        return { redirectUrl: rawUrl, fileName: 'surat-originalitas.pdf' };
+      }
+      throw new BadRequestException('Path dokumen tidak valid.');
+    }
+
+    const expectedPrefix = `uploads/originality-docs/creator-${creatorId}-`;
+    if (!r2Key.startsWith(expectedPrefix)) {
+      throw new ForbiddenException('Anda tidak memiliki akses ke dokumen ini.');
+    }
+
+    const buffer = await this.readStoredFileBuffer(r2Key);
+    return {
+      buffer,
+      fileName: path.basename(r2Key) || 'surat-originalitas.pdf',
+    };
+  }
+
   async getMyFilms(creatorId: number) {
     return this.prisma.myFilm.findMany({
       where: { creatorId },

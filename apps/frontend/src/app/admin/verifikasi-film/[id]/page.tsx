@@ -22,6 +22,7 @@ import {
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
 import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedPdf } from "@/lib/pdf-viewer";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -459,15 +460,19 @@ export default function AdminVerifikasiFilmDetailPage() {
             </div>
 
             {film.originalityDocUrl ? (
-              <a
-                href={film.originalityDocUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() =>
+                  openProtectedPdf(
+                    `/admin/creator/submissions/${film.id}/originality-doc`,
+                    film.originalityDocUrl
+                  )
+                }
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
               >
                 <span>Buka Surat Orisinalitas (PDF)</span>
                 <ExternalLink className="w-4 h-4" />
-              </a>
+              </button>
             ) : (
               <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs text-muted-foreground">
                 Kontributor belum mengunggah surat orisinalitas.

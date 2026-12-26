@@ -7,11 +7,14 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import * as express from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ActiveCreatorGuard } from './guards/active-creator.guard';
@@ -52,6 +55,24 @@ export class CreatorPortalController {
   @UseInterceptors(FileInterceptor('file'))
   uploadOriginalityDoc(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
     return this.portalService.uploadOriginalityDoc(req.creatorProfile.id, file);
+  }
+
+  @Get('originality-doc')
+  async getOwnOriginalityDoc(
+    @Req() req: any,
+    @Query('url') url: string,
+    @Res() res: express.Response,
+  ) {
+    const doc = await this.portalService.getCreatorOriginalityDoc(req.creatorProfile.id, url);
+    if (doc.redirectUrl) {
+      return res.redirect(doc.redirectUrl);
+    }
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${doc.fileName}"`,
+      'Cache-Control': 'private, max-age=300',
+    });
+    return res.send(doc.buffer);
   }
 
   @Get('my-films')

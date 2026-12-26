@@ -29,6 +29,7 @@ import {
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
 import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedPdf } from "@/lib/pdf-viewer";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
@@ -449,15 +450,19 @@ export default function KuratorFilmDetailPage() {
                       Surat Originalitas Karya (PDF)
                     </span>
                   </div>
-                  <a
-                    href={film.originalityDocUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openProtectedPdf(
+                        `/admin/creator/submissions/${film.id}/originality-doc`,
+                        film.originalityDocUrl
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-peserta shrink-0"
                   >
                     <span>Lihat PDF</span>
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </a>
+                  </button>
                 </div>
               )}
             </div>

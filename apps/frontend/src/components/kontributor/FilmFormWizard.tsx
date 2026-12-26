@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedPdf } from "@/lib/pdf-viewer";
 import { compressPosterFile } from "@/lib/image-compress";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
@@ -1765,15 +1766,19 @@ export function FilmFormWizard({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {form.originalityDocUrl && (
-                      <a
-                        href={form.originalityDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openProtectedPdf(
+                            `/creator/originality-doc?url=${encodeURIComponent(form.originalityDocUrl)}`,
+                            form.originalityDocUrl
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-brand transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Lihat PDF
-                      </a>
+                      </button>
                     )}
                     <button
                       type="button"
