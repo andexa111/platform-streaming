@@ -40,6 +40,8 @@ export const NAV_LINKS = {
     { name: "Kelola Users", href: "/admin/users", icon: "users", group: "Users" },
     { name: "Verifikasi Kontributor", href: "/admin/verifikasi-kontributor", icon: "shield-check", group: "Users" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag", group: "Users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check", group: "Users" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ] as AdminNavLink[],
 
   // Menu tambahan untuk superadmin (semua + management)
@@ -56,6 +58,8 @@ export const NAV_LINKS = {
     { name: "Kelola Users", href: "/superadmin/users", icon: "users", group: "Users" },
     { name: "Verifikasi Kontributor", href: "/admin/verifikasi-kontributor", icon: "shield-check", group: "Users" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag", group: "Users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check", group: "Users" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
     { name: "Subscriptions", href: "/superadmin/subscriptions", icon: "coins" },
     { name: "Discounts", href: "/superadmin/discounts", icon: "tag" },
   ] as AdminNavLink[],
@@ -66,11 +70,12 @@ export const NAV_LINKS = {
     { name: "Movies", href: "/admin/movies", icon: "film" },
     { name: "Home Sections", href: "/admin/sections", icon: "sliders-horizontal" },
 
-    { name: "Informasi", href: "/admin/info", icon: "info" },
+    { name: "Genre & Kategori", href: "/admin/info", icon: "info" },
     { name: "Banners", href: "/admin/banners", icon: "image" },
-    { name: "Koin & Transaksi", href: "/admin/subscriptions", icon: "coins" },
     { name: "Ads", href: "/admin/ads", icon: "ads" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
+    { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check" },
+    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 };

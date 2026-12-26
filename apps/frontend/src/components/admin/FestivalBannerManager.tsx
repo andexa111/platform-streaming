@@ -17,6 +17,7 @@ import {
   saveFestivalBannerConfig,
   type FestivalBannerConfig,
 } from "@/lib/festival-banner-store";
+import { api } from "@/lib/api";
 
 export function FestivalBannerManager() {
   const [config, setConfig] = useState<FestivalBannerConfig>(
@@ -24,12 +25,23 @@ export function FestivalBannerManager() {
   );
   const [previewMode, setPreviewMode] = useState<"desktop" | "mobile">("desktop");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [uploadingField, setUploadingField] = useState<"desktop" | "mobile" | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setConfig(loadFestivalBannerConfig());
+    api
+      .get("/banner-ad/festival")
+      .then((res) => {
+        if (res.data) {
+          setConfig({ ...DEFAULT_FESTIVAL_BANNER, ...res.data });
+        }
+      })
+      .catch(() => {
+        setConfig(loadFestivalBannerConfig());
+      });
   }, []);
 
-  const handleImageUpload = (
+  const handleImageUpload = async (
     field: "desktop" | "mobile",
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -39,26 +51,48 @@ export function FestivalBannerManager() {
       setFeedback("Format file harus gambar (PNG, JPG, atau WebP).");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      if (result) {
-        setConfig((prev) => ({ ...prev, [field]: result }));
+
+    setUploadingField(field);
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await api.post("/banner-ad/festival/upload", fd);
+      if (res.data?.url) {
+        setConfig((prev) => ({ ...prev, [field]: res.data.url }));
         setFeedback(
-          `Gambar ${field} siap disimpan (${file.name}). Klik Simpan Perubahan untuk menerbitkan.`
+          `Gambar ${field} berhasil diunggah ke R2 (${file.name}). Klik Simpan Perubahan untuk menerbitkan ke semua pengunjung.`
         );
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message ||
+          `Gagal mengunggah gambar ${field} ke R2. Pastikan ukuran maks 5 MB.`
+      );
+    } finally {
+      setUploadingField(null);
+    }
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveFestivalBannerConfig(config);
-    setConfig(loadFestivalBannerConfig());
-    setFeedback(
-      "Konfigurasi Banner Festival berhasil disimpan dan langsung aktif di halaman Beranda."
-    );
+    setSaving(true);
+    try {
+      const res = await api.post("/banner-ad/festival", config);
+      const saved = { ...DEFAULT_FESTIVAL_BANNER, ...res.data };
+      setConfig(saved);
+      saveFestivalBannerConfig(saved);
+      setFeedback(
+        "Konfigurasi Banner Festival berhasil disimpan ke database & langsung aktif untuk semua browser."
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message ||
+          "Gagal menyimpan konfigurasi Banner Festival ke server."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const previewDesktopSrc = config.desktop || DEFAULT_FESTIVAL_BANNER.desktop;

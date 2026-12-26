@@ -7,10 +7,11 @@ interface ButtonActionProps {
   onDelete?: () => void;
   onReset?: () => void;
   onView?: () => void;
+  viewTitle?: string;
   className?: string;
 }
 
-export function ButtonAction({ onEdit, onDelete, onReset, onView, className }: ButtonActionProps) {
+export function ButtonAction({ onEdit, onDelete, onReset, onView, viewTitle, className }: ButtonActionProps) {
   return (
     <div className={cn("flex items-center justify-end gap-2", className)}>
       {onView && (
@@ -18,7 +19,7 @@ export function ButtonAction({ onEdit, onDelete, onReset, onView, className }: B
           type="button"
           onClick={(e) => { e.preventDefault(); onView(); }}
           className="p-2.5 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl transition-all shadow-md shadow-emerald-200 border-none"
-          title="View / Detail"
+          title={viewTitle || "View / Detail"}
         >
           <Icon name="eye" className="w-4 h-4" />
         </button>

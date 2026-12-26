@@ -21,6 +21,8 @@ import {
   type AdminFilmReviewStatus,
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
+import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedPdf } from "@/lib/pdf-viewer";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -64,12 +66,75 @@ export default function AdminVerifikasiFilmDetailPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    const list = loadKontributorFilms();
-    setAllItems(list);
-    const found = list.find((item) => item.id === filmId) || null;
-    setFilm(found);
-    setRevisionNote(found?.revisionNote || "");
-    setLoaded(true);
+    api
+      .get("/admin/creator/submissions")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: KontributorFilmReviewItem[] = res.data.map((s: any) => ({
+            id: String(s.id),
+            code: `SUB-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            synopsis: s.synopsis || "",
+            director:
+              Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+                ? s.crewData.directors.map((d: any) => d.name).filter(Boolean).join(", ")
+                : s.director || s.creator?.fullName || "-",
+            directors: Array.isArray(s.crewData?.directors) ? s.crewData.directors : undefined,
+            producers: Array.isArray(s.crewData?.producers) ? s.crewData.producers : undefined,
+            productionHouse: s.creator?.phName || "-",
+            actors: Array.isArray(s.crewData?.actors) ? s.crewData.actors : [],
+            others: Array.isArray(s.crewData?.others) ? s.crewData.others : [],
+            kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
+            kontributorWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
+            gdriveLink: s.gdriveUrl || "",
+            originalityDocUrl: s.originalityDocUrl || undefined,
+            agreementAccepted: true,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            status:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED"
+                ? "diterima"
+                : s.status === "REVISION_REQUIRED"
+                ? "revisi"
+                : "submitted",
+            revisionNote: s.revisionNote || undefined,
+          }));
+          const foundApi = mapped.find((item) => item.id === filmId);
+          if (foundApi) {
+            setAllItems(mapped);
+            setFilm(foundApi);
+            setRevisionNote(foundApi.revisionNote || "");
+            setLoaded(true);
+            return;
+          }
+        }
+        const list = loadKontributorFilms();
+        setAllItems(list);
+        const found = list.find((item) => item.id === filmId) || null;
+        setFilm(found);
+        setRevisionNote(found?.revisionNote || "");
+        setLoaded(true);
+      })
+      .catch(() => {
+        const list = loadKontributorFilms();
+        setAllItems(list);
+        const found = list.find((item) => item.id === filmId) || null;
+        setFilm(found);
+        setRevisionNote(found?.revisionNote || "");
+        setLoaded(true);
+      });
   }, [filmId]);
 
   useEffect(() => {
@@ -90,8 +155,21 @@ export default function AdminVerifikasiFilmDetailPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleAcceptFilm = () => {
+  const handleAcceptFilm = async () => {
     if (!film) return;
+    if (/^\d+$/.test(film.id)) {
+      try {
+        await api.patch(`/admin/creator/submissions/${film.id}/review`, {
+          action: "ACCEPT",
+        });
+      } catch (err: any) {
+        const msg = Array.isArray(err?.response?.data?.message)
+          ? err.response.data.message[0]
+          : err?.response?.data?.message;
+        alert(msg || "Gagal menerima film ke server. Silakan coba lagi.");
+        return;
+      }
+    }
     const updatedItem: KontributorFilmReviewItem = {
       ...film,
       status: "diterima",
@@ -110,8 +188,22 @@ export default function AdminVerifikasiFilmDetailPage() {
     );
   };
 
-  const handleRequestRevision = () => {
+  const handleRequestRevision = async () => {
     if (!film || !revisionNote.trim()) return;
+    if (/^\d+$/.test(film.id)) {
+      try {
+        await api.patch(`/admin/creator/submissions/${film.id}/review`, {
+          action: "REVISION_REQUIRED",
+          note: revisionNote.trim(),
+        });
+      } catch (err: any) {
+        const msg = Array.isArray(err?.response?.data?.message)
+          ? err.response.data.message[0]
+          : err?.response?.data?.message;
+        alert(msg || "Gagal mengirim permintaan revisi ke server. Silakan coba lagi.");
+        return;
+      }
+    }
     const updatedItem: KontributorFilmReviewItem = {
       ...film,
       status: "revisi",
@@ -187,22 +279,34 @@ export default function AdminVerifikasiFilmDetailPage() {
 
         {/* Quick Decision Buttons */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-          <button
-            type="button"
-            onClick={() => setShowRevisionBox((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition-colors"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span>Minta Revisi</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleAcceptFilm}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Terima Film</span>
-          </button>
+          {film.status === "diterima" ? (
+            <Link
+              href={`/admin/movies/add?submissionId=${encodeURIComponent(film.id)}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+            >
+              <span>Upload Video &amp; Tayangkan ke Katalog</span>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowRevisionBox((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <AlertTriangle className="w-4 h-4" />
+                <span>Minta Revisi</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleAcceptFilm}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Terima Film</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -224,7 +328,7 @@ export default function AdminVerifikasiFilmDetailPage() {
       )}
 
       {/* Form Catatan Revisi (muncul saat klik Minta Revisi) */}
-      {showRevisionBox && (
+      {showRevisionBox && film.status !== "diterima" && (
         <section className="rounded-2xl border border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <label
@@ -287,19 +391,28 @@ export default function AdminVerifikasiFilmDetailPage() {
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPosterLightboxOpen(true)}
-              aria-label={`Lihat poster ${film.title}`}
-              className="group block w-full rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[2/3] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={film.posterUrl}
-                alt={`Poster ${film.title}`}
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-              />
-            </button>
+            {film.posterUrl ? (
+              <button
+                type="button"
+                onClick={() => setPosterLightboxOpen(true)}
+                aria-label={`Lihat poster ${film.title}`}
+                className="group block w-full rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[2/3] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={film.posterUrl}
+                  alt={`Poster ${film.title}`}
+                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+              </button>
+            ) : (
+              <div className="w-full rounded-2xl border border-dashed border-border bg-muted/30 aspect-[2/3] flex flex-col items-center justify-center gap-2 text-center p-4">
+                <Film className="w-10 h-10 text-muted-foreground/50" />
+                <p className="text-xs font-semibold text-muted-foreground">
+                  Poster belum diunggah
+                </p>
+              </div>
+            )}
           </section>
 
           {/* Tautan Google Drive */}
@@ -331,6 +444,43 @@ export default function AdminVerifikasiFilmDetailPage() {
               <span>Buka Google Drive</span>
               <ExternalLink className="w-4 h-4" />
             </a>
+          </section>
+
+          {/* Surat Orisinalitas (PDF) */}
+          <section className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-[#E6F0FA] dark:bg-brand/25 text-brand dark:text-[#9AC0FF] flex items-center justify-center shrink-0">
+                <FileCheck2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-foreground">
+                  Surat Orisinalitas Karya
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Dokumen Pernyataan Orisinalitas (PDF)
+                </p>
+              </div>
+            </div>
+
+            {film.originalityDocUrl ? (
+              <button
+                type="button"
+                onClick={() =>
+                  openProtectedPdf(
+                    `/admin/creator/submissions/${film.id}/originality-doc`,
+                    film.originalityDocUrl
+                  )
+                }
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <span>Buka Surat Orisinalitas (PDF)</span>
+                <ExternalLink className="w-4 h-4" />
+              </button>
+            ) : (
+              <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs text-muted-foreground">
+                Kontributor belum mengunggah surat orisinalitas.
+              </div>
+            )}
           </section>
         </div>
 
@@ -475,6 +625,47 @@ export default function AdminVerifikasiFilmDetailPage() {
                 </p>
               )}
             </div>
+
+            {film.producers && film.producers.length > 0 && (
+              <div className="pt-3 border-t border-border/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Produser ({film.producers.length})
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {film.producers.map((p, idx) => (
+                    <div
+                      key={`${p.name}-${idx}`}
+                      className="rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5 text-sm font-semibold text-foreground"
+                    >
+                      {p.name}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {film.others && film.others.length > 0 && (
+              <div className="pt-3 border-t border-border/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Tim / Crew Lainnya ({film.others.length})
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {film.others.map((o, idx) => (
+                    <div
+                      key={`${o.name}-${idx}`}
+                      className="rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5"
+                    >
+                      <p className="text-sm font-semibold text-foreground">
+                        {o.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {o.role || "Crew"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* 3. Pernyataan & Agreement */}
@@ -507,7 +698,7 @@ export default function AdminVerifikasiFilmDetailPage() {
       </div>
 
       {/* Lightbox Floating Full Preview Poster */}
-      {posterLightboxOpen && (
+      {posterLightboxOpen && film.posterUrl && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-8 animate-in fade-in duration-200"
           role="dialog"

@@ -5,6 +5,7 @@ import { Readable } from 'stream';
 import * as fs from 'fs';
 import * as path from 'path';
 import sharp from 'sharp';
+import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 
 @Injectable()
 export class R2Service {
@@ -86,10 +87,15 @@ export class R2Service {
         const r2Key = `${r2FolderPath}/${file}`;
 
         let contentType = 'application/octet-stream';
+        let cacheControl = 'no-cache, must-revalidate';
         if (file.endsWith('.m3u8')) {
           contentType = 'application/x-mpegURL';
+          cacheControl = 'no-cache, no-store, must-revalidate';
         } else if (file.endsWith('.ts')) {
           contentType = 'video/MP2T';
+          cacheControl = r2FolderPath.includes('/v-')
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache, must-revalidate';
         }
 
         await this.s3Client.send(
@@ -98,6 +104,7 @@ export class R2Service {
             Key: r2Key,
             Body: fileContent,
             ContentType: contentType,
+            CacheControl: cacheControl,
           }),
         );
         this.logger.log(`Uploaded HLS file to R2: ${r2Key}`);
@@ -106,9 +113,9 @@ export class R2Service {
   }
 
   /**
-   * Menghapus seluruh folder video di R2
+   * Menghapus seluruh folder video di R2 (opsional mempertahankan key tertentu seperti video.mp4)
    */
-  async deleteHlsFolder(r2FolderPath: string): Promise<void> {
+  async deleteHlsFolder(r2FolderPath: string, excludeKeys: string[] = []): Promise<void> {
     try {
       const prefix = r2FolderPath.endsWith('/') ? r2FolderPath : `${r2FolderPath}/`;
       this.logger.log(`Deleting all objects in R2 with prefix: ${prefix}`);
@@ -121,13 +128,18 @@ export class R2Service {
 
       const listResponse = await this.s3Client.send(listCommand);
 
-      if (!listResponse.Contents || listResponse.Contents.length === 0) {
-        this.logger.log(`No objects found in R2 with prefix: ${prefix}`);
+      const excludeSet = new Set(excludeKeys);
+      const filteredContents = (listResponse.Contents || []).filter(
+        (obj) => obj.Key && !excludeSet.has(obj.Key),
+      );
+
+      if (filteredContents.length === 0) {
+        this.logger.log(`No objects to delete in R2 with prefix: ${prefix}`);
         return;
       }
 
       // 2. Prepare objects for deletion
-      const objectsToDelete = listResponse.Contents.map((obj) => ({
+      const objectsToDelete = filteredContents.map((obj) => ({
         Key: obj.Key,
       }));
 
@@ -246,9 +258,51 @@ export class R2Service {
   }
 
   /**
-   * Menambahkan watermark pelindung pada foto KTP sebelum disimpan
+   * Menambahkan watermark pelindung pada foto KTP maupun dokumen PDF sebelum disimpan
    */
   async watermarkKtpBuffer(buffer: Buffer, mimeType: string): Promise<Buffer> {
+    const dateStr = new Date().toISOString().slice(0, 10);
+
+    if (mimeType === 'application/pdf') {
+      try {
+        const pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+        const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+        const pages = pdfDoc.getPages();
+
+        for (const page of pages) {
+          const { width, height } = page.getSize();
+          const fontSize = Math.max(18, Math.min(34, Math.floor(width / 18)));
+          const line1 = 'KHUSUS VERIFIKASI SINEA.ID';
+          const line2 = `TANGGAL: ${dateStr}`;
+
+          page.drawText(line1, {
+            x: width * 0.16,
+            y: height * 0.45,
+            size: fontSize,
+            font,
+            color: rgb(0.15, 0.25, 0.45),
+            opacity: 0.24,
+            rotate: degrees(32),
+          });
+          page.drawText(line2, {
+            x: width * 0.22,
+            y: height * 0.38,
+            size: Math.floor(fontSize * 0.78),
+            font,
+            color: rgb(0.15, 0.25, 0.45),
+            opacity: 0.24,
+            rotate: degrees(32),
+          });
+        }
+
+        const pdfBytes = await pdfDoc.save();
+        return Buffer.from(pdfBytes);
+      } catch (err: any) {
+        this.logger.warn(`Gagal menambahkan watermark PDF, menyimpan file asli: ${err.message}`);
+        return buffer;
+      }
+    }
+
     if (!mimeType.startsWith('image/')) {
       return buffer;
     }
@@ -256,7 +310,6 @@ export class R2Service {
       const metadata = await sharp(buffer).metadata();
       const width = metadata.width || 800;
       const height = metadata.height || 500;
-      const dateStr = new Date().toISOString().slice(0, 10);
       const fontSize = Math.max(18, Math.floor(width / 22));
 
       const svgOverlay = Buffer.from(`

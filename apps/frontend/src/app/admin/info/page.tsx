@@ -24,8 +24,8 @@ const Modal = ({ isOpen, onClose, title, children }: any) => {
 };
 
 export default function AdminInfoPage() {
-  const [genres, setGenres] = useState<{ id: number; name: string; slug: string }[]>([]);
-  const [categories, setCategories] = useState<{ id: number; name: string; slug: string }[]>([]);
+  const [genres, setGenres] = useState<{ id: number; name: string; slug: string; _count?: { films: number } }[]>([]);
+  const [categories, setCategories] = useState<{ id: number; name: string; slug: string; _count?: { films: number } }[]>([]);
   const [loadingGenres, setLoadingGenres] = useState(true);
   const [loadingCategories, setLoadingCategories] = useState(true);
 
@@ -165,9 +165,18 @@ export default function AdminInfoPage() {
   return (
     <div className="space-y-8 animate-in fade-in duration-700">
       {/* Header */}
-      <div className="space-y-1">
-        <h1 className="text-3xl font-black text-foreground tracking-tight uppercase italic">Kelola Informasi</h1>
-        <p className="text-muted-foreground text-sm font-medium">Manajemen Referensi Genre Film dan Kategori Tag.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-black text-foreground tracking-tight uppercase italic">Kelola Genre & Kategori</h1>
+          <p className="text-muted-foreground text-sm font-medium">Manajemen referensi Genre Film dan Kategori untuk penempatan film ke Section Beranda.</p>
+        </div>
+        <Link
+          href="/admin/sections"
+          className="self-start sm:self-auto flex items-center gap-2 px-5 py-3 bg-secondary hover:bg-muted border border-border text-foreground rounded-2xl text-xs font-black uppercase tracking-wider transition-all"
+        >
+          <Icon name="sliders-horizontal" className="w-4 h-4 text-brand" />
+          <span>Atur Home Sections</span>
+        </Link>
       </div>
 
       {/* Grid Container */}
@@ -227,7 +236,7 @@ export default function AdminInfoPage() {
                       /{genre.slug}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => handleShowMovies("genre", genre)}
                       className="p-2 hover:bg-brand/10 hover:text-brand rounded-lg text-muted-foreground transition-colors"
@@ -306,11 +315,18 @@ export default function AdminInfoPage() {
                     <span className="font-bold text-foreground group-hover:text-brand transition-all text-sm uppercase">
                       {cat.name}
                     </span>
-                    <span className="block text-[10px] text-muted-foreground font-mono">
-                      /{cat.slug}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        /{cat.slug}
+                      </span>
+                      {typeof cat._count?.films === "number" && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-brand/10 text-brand">
+                          {cat._count.films} Film
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => handleShowMovies("category", cat)}
                       className="p-2 hover:bg-brand/10 hover:text-brand rounded-lg text-muted-foreground transition-colors"

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Eye, Lock, Search, Star } from "lucide-react";
+import { Eye, Film, Lock, Search, Star } from "lucide-react";
 import {
   INITIAL_KURATOR_FILMS,
   KURATOR_ACCOUNTS,
@@ -15,6 +15,7 @@ import {
   type PesertaTrack,
 } from "@/lib/kurator-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api, getMediaUrl } from "@/lib/api";
 
 type RatingFilter = "all" | "unrated" | "rated" | "complete";
 
@@ -32,7 +33,62 @@ export default function KuratorKurasiFilmPage() {
       setActiveKuratorId(getActiveKuratorId());
       setFilms(loadKuratorFilms());
     };
-    sync();
+
+    api
+      .get("/curator/submissions")
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) {
+          sync();
+          return;
+        }
+        const activeId = getActiveKuratorId();
+        setActiveKuratorId(activeId);
+        const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
+          const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
+          return {
+            id: String(s.id),
+            code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
+            actors: [],
+            pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
+            pesertaWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
+            gdriveLink: s.gdriveUrl || "",
+            originalityDocUrl: s.originalityDocUrl || undefined,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            ratings: assessments.map((a: any, idx: number) => ({
+              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
+              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
+              note: a.notes || "",
+              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
+            })),
+            adminPassed: Boolean(s.adminPassed),
+            curationPassed: Boolean(s.curationPassed),
+            finalDecision: s.curationPassed ? "lolos" : "pending",
+          };
+        });
+        setFilms(mapped);
+      })
+      .catch(() => {
+        sync();
+      });
+
     window.addEventListener(KURATOR_STATE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -212,15 +268,19 @@ export default function KuratorKurasiFilmPage() {
                     >
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={film.posterUrl}
-                              alt={`Poster ${film.title}`}
-                              width={40}
-                              height={56}
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0 flex items-center justify-center">
+                            {film.posterUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={film.posterUrl}
+                                alt={`Poster ${film.title}`}
+                                width={40}
+                                height={56}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Film className="w-4 h-4 text-muted-foreground/60" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-foreground truncate">
@@ -268,7 +328,26 @@ export default function KuratorKurasiFilmPage() {
                       </td>
 
                       <td className="py-4 px-4">
-                        {complete && avg !== null ? (
+                        {!film.adminPassed ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60 whitespace-nowrap">
+                            Cek Administrasi
+                          </span>
+                        ) : film.curationPassed || film.finalDecision === "lolos" ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {avg !== null && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
+                                <Star
+                                  className="w-3.5 h-3.5 fill-amber-500 text-amber-500"
+                                  aria-hidden="true"
+                                />
+                                <span>{avg.toFixed(1)}</span>
+                              </span>
+                            )}
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 whitespace-nowrap">
+                              Lolos Kurasi
+                            </span>
+                          </div>
+                        ) : complete && avg !== null ? (
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
                               <Star
@@ -277,16 +356,14 @@ export default function KuratorKurasiFilmPage() {
                               />
                               <span>{avg.toFixed(1)}</span>
                             </span>
-                            {film.finalDecision === "lolos" && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-                                Lolos
-                              </span>
-                            )}
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40 whitespace-nowrap">
+                              Siap Disetujui PIC
+                            </span>
                           </div>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
                             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Menunggu 4/4</span>
+                            <span>Lolos Adm · Menunggu 4/4</span>
                           </span>
                         )}
                       </td>

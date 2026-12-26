@@ -55,6 +55,65 @@ export class CuratorService {
     });
   }
 
+  async passAdministration(submissionId: number, curatorId: number) {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+    });
+
+    if (!sub) {
+      throw new NotFoundException('Pengajuan film peserta tidak ditemukan.');
+    }
+
+    if (
+      sub.ownerRole !== Role.peserta_umum &&
+      sub.ownerRole !== Role.peserta_pelajar
+    ) {
+      throw new ForbiddenException(
+        'Hanya pengajuan film Peserta yang melalui tahap lolos administrasi kurator.',
+      );
+    }
+
+    if (sub.adminPassed) {
+      return {
+        message: 'Film sudah berstatus Lolos Administrasi.',
+        submission: sub,
+      };
+    }
+
+    const nextStatus =
+      sub.status === SubmissionStatus.SUBMITTED
+        ? SubmissionStatus.UNDER_REVIEW
+        : sub.status;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          adminPassed: true,
+          adminPassedBy: curatorId,
+          adminPassedAt: new Date(),
+          status: nextStatus,
+        },
+      });
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId,
+          status: nextStatus,
+          note: 'Film dinyatakan Lolos Administrasi oleh kurator dan masuk tahap penilaian kurasi.',
+          actorId: curatorId,
+        },
+      });
+
+      return saved;
+    });
+
+    return {
+      message: 'Film berhasil ditetapkan Lolos Administrasi.',
+      submission: updated,
+    };
+  }
+
   async assessSubmission(submissionId: number, curatorId: number, dto: AssessSubmissionDto) {
     const sub = await this.prisma.filmSubmission.findUnique({
       where: { id: submissionId },
@@ -67,6 +126,12 @@ export class CuratorService {
 
     if (sub.ownerRole !== Role.peserta_umum && sub.ownerRole !== Role.peserta_pelajar) {
       throw new ForbiddenException('Kurator FFAB hanya menilai pengajuan film dari Peserta.');
+    }
+
+    if (!sub.adminPassed) {
+      throw new BadRequestException(
+        'Film harus dinyatakan Lolos Administrasi terlebih dahulu sebelum dapat dinilai.',
+      );
     }
 
     const existingOwn = sub.assessments.find((a) => a.curatorId === curatorId);
@@ -107,7 +172,7 @@ export class CuratorService {
       const nextStatus =
         sub.status === SubmissionStatus.PUBLISHED
           ? SubmissionStatus.PUBLISHED
-          : curatorCount >= 4
+          : sub.curationPassed
           ? SubmissionStatus.ACCEPTED
           : SubmissionStatus.UNDER_REVIEW;
 
@@ -141,6 +206,93 @@ export class CuratorService {
     return {
       message: 'Penilaian kurator berhasil disimpan.',
       ...result,
+    };
+  }
+
+  async approveCuration(submissionId: number, curatorId: number) {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      include: { assessments: true },
+    });
+
+    if (!sub) {
+      throw new NotFoundException('Pengajuan film peserta tidak ditemukan.');
+    }
+
+    if (!sub.adminPassed) {
+      throw new BadRequestException(
+        'Film belum dinyatakan Lolos Administrasi.',
+      );
+    }
+
+    if (sub.assessments.length < 4) {
+      throw new BadRequestException(
+        `Seluruh 4 kurator harus memberi bintang terlebih dahulu (${sub.assessments.length}/4 selesai).`,
+      );
+    }
+
+    if (sub.curationPassed) {
+      return {
+        message: 'Film sudah berstatus Lolos Kurasi.',
+        submission: sub,
+      };
+    }
+
+    const nextStatus = sub.publishedFilmId
+      ? SubmissionStatus.PUBLISHED
+      : SubmissionStatus.ACCEPTED;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          curationPassed: true,
+          curationPassedBy: curatorId,
+          curationPassedAt: new Date(),
+          status: nextStatus,
+        },
+      });
+
+      // Jika film sudah terlanjur diupload oleh admin Sinea ke katalog,
+      // pindahkan kategorinya dari "dalam-masa-kurasi" ke "lolos-kurasi"
+      if (sub.publishedFilmId) {
+        const dalamKurasiCat = await tx.category.findUnique({
+          where: { slug: 'dalam-masa-kurasi' },
+        });
+        const lolosKurasiCat = await tx.category.upsert({
+          where: { slug: 'lolos-kurasi' },
+          update: {},
+          create: { name: 'Film Lolos Kurasi', slug: 'lolos-kurasi' },
+        });
+
+        await tx.film.update({
+          where: { id: sub.publishedFilmId },
+          data: {
+            categories: {
+              ...(dalamKurasiCat
+                ? { disconnect: [{ id: dalamKurasiCat.id }] }
+                : {}),
+              connect: [{ id: lolosKurasiCat.id }],
+            },
+          },
+        });
+      }
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId,
+          status: nextStatus,
+          note: 'PIC Kurator menyetujui & meloloskan film menjadi Lolos Kurasi.',
+          actorId: curatorId,
+        },
+      });
+
+      return saved;
+    });
+
+    return {
+      message: 'Film berhasil disetujui dan dinyatakan Lolos Kurasi.',
+      submission: updated,
     };
   }
 }

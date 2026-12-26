@@ -10,14 +10,16 @@ import { usePortalAuthStore } from '@/lib/portal-auth-store';
 import { formatNowWib, usePortalTransactionStore } from '@/lib/portal-transactions';
 import { cn } from '@/lib/utils';
 import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModal';
+import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
+import { printPortalInvoice } from '@/lib/official-docs';
 
 type FormPreviewState = 'default' | 'filled' | 'error' | 'uploading';
 type VerifikasiSubState = 'form' | 'waiting' | 'rejected' | 'verified';
 type PaymentStatusState = 'pending' | 'paid' | 'failed' | 'expired';
 
 const INVOICE_NO = 'INV-SINEA-2026-084';
-const PRICE_AMOUNT = 300000;
-const PRICE_LABEL = 'Rp300.000';
+const PRICE_AMOUNT = 500000;
+const PRICE_LABEL = 'Rp500.000';
 
 export default function KontributorAktivasiPage() {
   const { user, updatePortalUser } = usePortalAuthStore();
@@ -26,45 +28,73 @@ export default function KontributorAktivasiPage() {
   // 2-step flow: Step 1 Verifikasi Data (KTP) -> Step 2 Pembayaran (Midtrans)
   const [step, setStep] = useState<1 | 2>(1);
   const [verifikasiState, setVerifikasiState] = useState<VerifikasiSubState>('form');
-  const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('filled');
+  const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('default');
 
   // Form fields (KTP Kontributor)
-  const [nama, setNama] = useState(user?.name || 'Dimas Pratama');
-  const [whatsapp, setWhatsapp] = useState(user?.phone || '081234567890');
+  const [nama, setNama] = useState(user?.name || '');
+  const [whatsapp, setWhatsapp] = useState(user?.phone || '');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [docName, setDocName] = useState('ktp_dimas_pratama.jpg');
+  const [docName, setDocName] = useState('');
   const [submittingApi, setSubmittingApi] = useState(false);
+  const [googleNamePopupOpen, setGoogleNamePopupOpen] = useState(false);
 
   useEffect(() => {
-    api
-      .get('/onboarding/status')
-      .then((res) => {
-        const d = res.data;
-        if (!d?.started) return;
-        if (d.fullName) setNama(d.fullName);
-        if (d.phone) setWhatsapp(d.phone);
-        if (d.onboardingStatus === 'PENDING_DOCS') {
-          setStep(1);
-          setVerifikasiState('waiting');
-        } else if (d.onboardingStatus === 'REJECTED') {
-          setStep(1);
-          setVerifikasiState('rejected');
-        } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
-          setVerifikasiState('verified');
-          setStep(2);
-        } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
-          setVerifikasiState('verified');
-          setPaymentStatus('paid');
-          setStep(2);
-        } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
-          updatePortalUser({ status: 'unlocked' });
-        }
-      })
-      .catch(() => {
-        // fallback to local preview state if not authenticated
-      });
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("google") === "1") {
+        setGoogleNamePopupOpen(true);
+      }
+    }
   }, []);
-  const [docSize, setDocSize] = useState('1,4 MB');
+
+  useEffect(() => {
+    if (user?.name && !nama) setNama(user.name);
+    if (user?.phone && !whatsapp) setWhatsapp(user.phone);
+  }, [user, nama, whatsapp]);
+
+  useEffect(() => {
+    const syncStatus = () => {
+      api
+        .get('/onboarding/status')
+        .then((res) => {
+          const d = res.data;
+          if (!d?.started) return;
+          if (d.fullName) setNama(d.fullName);
+          if (d.phone) setWhatsapp(d.phone);
+          if (d.onboardingStatus === 'PENDING_DOCS') {
+            setStep(1);
+            setVerifikasiState('waiting');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'REJECTED') {
+            setStep(1);
+            setVerifikasiState('rejected');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
+            setVerifikasiState('verified');
+            updatePortalUser({ status: 'waiting_payment' });
+            setStep(2);
+          } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+            setStep(2);
+          } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+          }
+        })
+        .catch(() => {
+          // fallback if unauthenticated
+        });
+    };
+
+    syncStatus();
+    if (user?.status === 'unlocked') return;
+    const timer = setInterval(syncStatus, 8000);
+    return () => clearInterval(timer);
+  }, [user?.status]);
+  const [docSize, setDocSize] = useState('');
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
     nama?: string;
@@ -130,10 +160,8 @@ export default function KontributorAktivasiPage() {
     }
 
     if (state === 'filled') {
-      setNama('Dimas Pratama');
-      setWhatsapp('081234567890');
-      setDocName('ktp_dimas_pratama.jpg');
-      setDocSize('1,4 MB');
+      setNama(user?.name || '');
+      setWhatsapp(user?.phone || '');
       return;
     }
 
@@ -151,10 +179,6 @@ export default function KontributorAktivasiPage() {
     }
 
     if (state === 'uploading') {
-      setNama('Dimas Pratama');
-      setWhatsapp('081234567890');
-      setDocName('ktp_dimas_pratama.jpg');
-      setDocSize('1,4 MB');
       setUploadProgress(68);
     }
   };
@@ -162,6 +186,14 @@ export default function KontributorAktivasiPage() {
   const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        doc: 'Ukuran file maksimal 1 MB. Silakan kompres file terlebih dahulu.',
+      }));
+      e.target.value = '';
+      return;
+    }
     if (uploadTimerRef.current) clearInterval(uploadTimerRef.current);
 
     const sizeText = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
@@ -220,8 +252,18 @@ export default function KontributorAktivasiPage() {
         fd.append('ktp', selectedFile);
         await api.post('/onboarding/upload-documents', fd);
       }
-    } catch {
-      // Allow UI preview state transition even in offline/demo mode
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFieldErrors({ doc: msg });
+          setSubmittingApi(false);
+          return;
+        }
+      }
+      // Allow UI preview state transition in offline/demo mode
     } finally {
       setSubmittingApi(false);
     }
@@ -321,12 +363,14 @@ export default function KontributorAktivasiPage() {
       <Script src={MIDTRANS_SNAP_SCRIPT_URL} data-client-key={MIDTRANS_CLIENT_KEY} strategy="lazyOnload" />
       {/* Top Bar Back Link + Page Title */}
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/kontributor/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Dashboard</span>
-          </Link>
-        </div>
+        {user?.status === 'unlocked' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/kontributor/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Kembali ke Dashboard</span>
+            </Link>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -343,22 +387,37 @@ export default function KontributorAktivasiPage() {
             { id: 1 as const, label: 'Verifikasi Data' },
             { id: 2 as const, label: 'Pembayaran' },
           ].map((item) => {
+            const isPaymentStep = item.id === 2;
+            const isLockedStep = isPaymentStep && verifikasiState !== 'verified';
             const isActive = step === item.id;
-            const isDone = step > item.id;
+            const isDone = step > item.id || (item.id === 1 && verifikasiState === 'verified');
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setStep(item.id)}
+                disabled={isLockedStep}
+                onClick={() => {
+                  if (!isLockedStep) setStep(item.id);
+                }}
+                title={isLockedStep ? 'Dokumen harus diverifikasi Admin terlebih dahulu' : undefined}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl p-3 text-left transition-colors',
-                  isActive ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-brand text-brand' : isDone ? 'bg-muted/50 text-foreground' : 'bg-muted/35 text-muted-foreground hover:text-foreground',
+                  'flex items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors',
+                  isLockedStep
+                    ? 'bg-muted/25 text-muted-foreground/60 cursor-not-allowed'
+                    : isActive
+                    ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-brand text-brand'
+                    : isDone
+                    ? 'bg-muted/50 text-foreground'
+                    : 'bg-muted/35 text-muted-foreground hover:text-foreground',
                 )}
               >
-                <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-brand text-white' : 'bg-muted text-muted-foreground')}>
-                  {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                <span className="flex items-center gap-3">
+                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-brand text-white' : 'bg-muted text-muted-foreground')}>
+                    {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
                 </span>
-                <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
+                {isLockedStep && <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />}
               </button>
             );
           })}
@@ -790,7 +849,29 @@ export default function KontributorAktivasiPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Kontributor Sinea",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        packageName:
+                          "Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)",
+                        amount: PRICE_AMOUNT,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
@@ -858,7 +939,29 @@ export default function KontributorAktivasiPage() {
                 <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Kontributor Sinea",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        packageName:
+                          "Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)",
+                        amount: PRICE_AMOUNT,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -967,19 +1070,47 @@ export default function KontributorAktivasiPage() {
         </div>
       )}
 
+      <GoogleFullNamePopup
+        open={googleNamePopupOpen}
+        initialName={user?.name || nama}
+        accent="kontributor"
+        onConfirm={(confirmedName) => {
+          setNama(confirmedName);
+          updatePortalUser({ name: confirmedName });
+          setGoogleNamePopupOpen(false);
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("google");
+            window.history.replaceState({}, "", url.toString());
+          }
+        }}
+      />
+
       <LegalDocModal
         docType={activeLegalDoc}
         onClose={() => setActiveLegalDoc(null)}
         requireScrollToBottom={activeLegalDoc === 'terms' || activeLegalDoc === 'privacy' || activeLegalDoc === 'payment' || activeLegalDoc === 'refund'}
         onConfirmRead={
           activeLegalDoc === 'terms'
-            ? () => setReadDocs((prev) => ({ ...prev, terms: true }))
+            ? () => {
+                setReadDocs((prev) => ({ ...prev, terms: true }));
+                setTimeout(() => setActiveLegalDoc('privacy'), 160);
+              }
             : activeLegalDoc === 'privacy'
-              ? () => setReadDocs((prev) => ({ ...prev, privacy: true }))
+              ? () => {
+                  setReadDocs((prev) => ({ ...prev, privacy: true }));
+                  setAgreeVerifikasi(true);
+                }
               : activeLegalDoc === 'payment'
-                ? () => setReadPaymentDocs((prev) => ({ ...prev, payment: true }))
+                ? () => {
+                    setReadPaymentDocs((prev) => ({ ...prev, payment: true }));
+                    setTimeout(() => setActiveLegalDoc('refund'), 160);
+                  }
                 : activeLegalDoc === 'refund'
-                  ? () => setReadPaymentDocs((prev) => ({ ...prev, refund: true }))
+                  ? () => {
+                      setReadPaymentDocs((prev) => ({ ...prev, refund: true }));
+                      setAgreedToPayment(true);
+                    }
                   : undefined
         }
       />

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { api } from "@/lib/api";
 import {
   Check,
   Film,
@@ -27,22 +28,69 @@ interface ProfileData {
 }
 
 export default function PesertaProfilePage() {
-  const { user } = usePortalAuthStore();
-  const [jalur, setJalur] = useState<JalurPeserta>("pelajar");
+  const { user, updatePortalUser } = usePortalAuthStore();
+  const [jalur, setJalur] = useState<JalurPeserta>(
+    user?.role === "peserta_pelajar" ? "pelajar" : "umum"
+  );
 
   const [profile, setProfile] = useState<ProfileData>({
-    name: user?.name || "Dimas Pratama",
-    email: user?.email || "peserta@sinea.id",
-    whatsapp: "+62 812-3456-7890",
-    city: "Yogyakarta",
-    schoolName: "SMA Negeri 3 Yogyakarta",
+    name: user?.name || "",
+    email: user?.email || "",
+    whatsapp: user?.phone || "",
+    city: "",
+    schoolName: user?.schoolName || "",
     schoolLevel: "SMA",
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
+
+  React.useEffect(() => {
+    if (!user) return;
+    if (user.role === "peserta_pelajar") setJalur("pelajar");
+    if (user.role === "peserta_umum") setJalur("umum");
+    setProfile((prev) => ({
+      ...prev,
+      name: user.name || prev.name,
+      email: user.email || prev.email,
+      whatsapp: user.phone || prev.whatsapp,
+      schoolName: user.schoolName || prev.schoolName,
+    }));
+  }, [user]);
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 1);
-  const usedQuota = user?.usedQuota ?? 1;
+  const [usedQuota, setUsedQuota] = useState(user?.usedQuota ?? 0);
+  const [activatedAt, setActivatedAt] = useState<string>("-");
+
+  React.useEffect(() => {
+    api
+      .get("/creator/profile")
+      .then((res) => {
+        const d = res.data;
+        if (!d) return;
+        if (d.roleTarget === "peserta_pelajar") setJalur("pelajar");
+        if (d.roleTarget === "peserta_umum") setJalur("umum");
+        if (d.totalQuota !== undefined) setTotalQuota(d.totalQuota);
+        if (d.usedQuota !== undefined) setUsedQuota(d.usedQuota);
+        if (d.activatedAt) {
+          setActivatedAt(
+            new Date(d.activatedAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          );
+        }
+        setProfile((prev) => ({
+          ...prev,
+          name: d.fullName || prev.name,
+          whatsapp: d.phone && d.phone !== "-" ? d.phone : prev.whatsapp,
+          schoolName: d.schoolName || prev.schoolName,
+        }));
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   const initials = profile.name
     .split(" ")
@@ -56,52 +104,39 @@ export default function PesertaProfilePage() {
     setIsEditing(true);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
+    const nextName = draft.name.trim() || profile.name;
+    const nextWhatsapp = draft.whatsapp.trim() || profile.whatsapp;
+    const nextSchool = draft.schoolName.trim() || profile.schoolName;
     setProfile({
-      name: draft.name.trim() || profile.name,
+      name: nextName,
       email: draft.email.trim() || profile.email,
-      whatsapp: draft.whatsapp.trim() || profile.whatsapp,
+      whatsapp: nextWhatsapp,
       city: draft.city.trim() || profile.city,
-      schoolName: draft.schoolName.trim() || profile.schoolName,
+      schoolName: nextSchool,
       schoolLevel: draft.schoolLevel,
     });
+    if (user) {
+      updatePortalUser({
+        name: nextName,
+        phone: nextWhatsapp,
+        schoolName: nextSchool,
+      });
+    }
     setIsEditing(false);
+    try {
+      await api.patch("/creator/profile", {
+        fullName: nextName,
+        phone: nextWhatsapp,
+        schoolName: nextSchool,
+      });
+    } catch {
+      // ignore if offline
+    }
   };
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Preview switcher Jalur Pelajar / Umum */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-card/70 border border-border/60 text-xs">
-        <span className="text-muted-foreground font-medium">
-          Preview Jalur Peserta:
-        </span>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setJalur("pelajar")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-              jalur === "pelajar"
-                ? "bg-peserta text-white"
-                : "bg-muted text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Peserta Pelajar
-          </button>
-          <button
-            type="button"
-            onClick={() => setJalur("umum")}
-            className={cn(
-              "px-2.5 py-1 rounded-lg font-semibold transition-colors",
-              jalur === "umum"
-                ? "bg-peserta text-white"
-                : "bg-muted text-muted-foreground hover:text-foreground"
-            )}
-          >
-            Peserta Umum
-          </button>
-        </div>
-      </div>
 
       {/* Top Profile Card */}
       <section
@@ -349,7 +384,7 @@ export default function PesertaProfilePage() {
                 Tanggal Aktivasi
               </p>
               <p className="text-sm font-bold text-foreground mt-1.5 tabular-nums">
-                10 Okt 2026
+                {activatedAt}
               </p>
             </div>
           </div>

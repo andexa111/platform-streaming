@@ -15,18 +15,26 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/Input";
 import AuthLayout from "@/components/layout/AuthLayout";
 
+function getPostLoginPath(role?: string): string {
+  if (role === "admin" || role === "superadmin") return "/admin";
+  if (role === "kontributor") return "/kontributor/dashboard";
+  if (role === "kurator") return "/kurator/dashboard";
+  if (role === "peserta_umum" || role === "peserta_pelajar") return "/peserta/dashboard";
+  return "/home";
+}
+
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
-  const { isAuthenticated, setAuth } = useAuthStore();
+  const { isAuthenticated, user, setAuth } = useAuthStore();
 
   React.useEffect(() => {
-    if (isAuthenticated) {
-      router.replace("/home");
+    if (isAuthenticated && user) {
+      router.replace(getPostLoginPath(user.role));
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, user, router]);
 
   const {
     register,
@@ -36,7 +44,7 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   });
 
-  if (isAuthenticated) return null;
+  if (isAuthenticated && user) return null;
 
   const onSubmit = async (data: LoginInput) => {
     try {
@@ -62,18 +70,10 @@ export default function LoginPage() {
           },
           accessToken
         );
-        const dest =
-          role === "kontributor"
-            ? "/kontributor/dashboard"
-            : role === "kurator"
-            ? "/kurator/dashboard"
-            : "/peserta/dashboard";
-        window.location.replace(dest);
-        return;
       }
 
       // Redirect using window.location.replace for clean navigation without history entries
-      window.location.replace("/home");
+      window.location.replace(getPostLoginPath(role));
 
     } catch (err: any) {
       setError(err.response?.data?.message || "Login gagal. Periksa kembali email dan password Anda.");

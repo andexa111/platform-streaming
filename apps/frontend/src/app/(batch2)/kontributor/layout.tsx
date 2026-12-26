@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { KontributorSidebar } from "@/components/kontributor/KontributorSidebar";
 import { KontributorHeader } from "@/components/kontributor/KontributorHeader";
 import { PortalLockGate } from "@/components/portal/PortalLockGate";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 
 export default function KontributorLayout({
   children,
@@ -14,6 +15,13 @@ export default function KontributorLayout({
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, hydratePortalAuth } = usePortalAuthStore();
+
+  useEffect(() => {
+    if (!user) {
+      hydratePortalAuth();
+    }
+  }, [user, hydratePortalAuth]);
   const isAuthPage =
     pathname === "/kontributor/login" || pathname === "/kontributor/register";
 

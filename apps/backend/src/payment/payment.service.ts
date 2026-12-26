@@ -363,7 +363,7 @@ export class PaymentService {
   // ==================== BATCH 2: CREATOR REGISTRATION & EXTRA SLOT PAYMENTS ====================
 
   getRegistrationPrice(roleTarget: string): number {
-    if (roleTarget === 'kontributor') return 300000;
+    if (roleTarget === 'kontributor') return 500000;
     if (roleTarget === 'peserta_umum') return 200000;
     if (roleTarget === 'peserta_pelajar') return 100000;
     throw new BadRequestException('Tipe pendaftaran tidak valid untuk pembayaran.');
@@ -450,16 +450,20 @@ export class PaymentService {
     });
 
     if (!profile || profile.onboardingStatus !== OnboardingStatus.ACTIVE_UNLOCKED) {
-      throw new BadRequestException('Akun Kontributor Anda harus aktif penuh terlebih dahulu.');
-    }
-    if (String(profile.roleTarget) !== 'kontributor') {
-      throw new BadRequestException('Hanya Kontributor yang dapat membeli slot tambahan.');
+      throw new BadRequestException('Akun Kontributor/Peserta Anda harus aktif penuh terlebih dahulu.');
     }
 
-    const pricePerSlot = parseInt(process.env.EXTRA_SLOT_PRICE || '250000', 10);
+    const roleTarget = String(profile.roleTarget);
+    const pricePerSlot = this.getRegistrationPrice(roleTarget);
     const amount = pricePerSlot * validSlots;
     const orderId = `SLOT-${Date.now()}-U${userId}`;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const isKontributor = roleTarget === 'kontributor';
+    const roleLabel = isKontributor
+      ? 'Kontributor'
+      : roleTarget === 'peserta_pelajar'
+      ? 'Peserta Pelajar'
+      : 'Peserta Umum';
 
     const parameter = {
       transaction_details: {
@@ -472,14 +476,14 @@ export class PaymentService {
       },
       item_details: [
         {
-          id: 'extra-slot-kontributor',
+          id: `extra-slot-${roleTarget}`,
           price: pricePerSlot,
           quantity: validSlots,
-          name: `Tambahan ${validSlots} Slot Film Kontributor`,
+          name: `Tambahan ${validSlots} Kuota Film ${roleLabel}`,
         },
       ],
       callbacks: {
-        finish: `${frontendUrl}/kontributor/dashboard`,
+        finish: `${frontendUrl}/${isKontributor ? 'kontributor' : 'peserta'}/dashboard`,
       },
     };
 
@@ -570,17 +574,32 @@ export class PaymentService {
 
       if (updateResult.count > 0) {
         if (regPayment.paymentType === 'registration') {
-          await this.prisma.creatorProfile.update({
-            where: { id: regPayment.creatorId },
-            data: { onboardingStatus: OnboardingStatus.PAID_FILLING_FORM },
-          });
+          await this.prisma.$transaction([
+            this.prisma.creatorProfile.update({
+              where: { id: regPayment.creatorId },
+              data: {
+                onboardingStatus: OnboardingStatus.ACTIVE_UNLOCKED,
+                finalApprovedAt: new Date(),
+                rejectionReason: null,
+              },
+            }),
+            this.prisma.user.update({
+              where: { id: regPayment.creator.userId },
+              data: { role: regPayment.creator.roleTarget },
+            }),
+          ]);
 
           await this.mailService.sendCreatorPaymentConfirmedEmail(
             regPayment.creator.user.email,
             regPayment.creator.fullName || regPayment.creator.user.name,
             regPayment.amount,
           );
-          this.logger.log(`Registration payment paid for creator ${regPayment.creatorId} -> PAID_FILLING_FORM`);
+          await this.mailService.sendCreatorFinalUnlockedEmail(
+            regPayment.creator.user.email,
+            regPayment.creator.fullName || regPayment.creator.user.name,
+            String(regPayment.creator.roleTarget),
+          );
+          this.logger.log(`Registration payment paid for creator ${regPayment.creatorId} -> ACTIVE_UNLOCKED`);
         } else if (regPayment.paymentType === 'extra_slot') {
           await this.prisma.creatorProfile.update({
             where: { id: regPayment.creatorId },

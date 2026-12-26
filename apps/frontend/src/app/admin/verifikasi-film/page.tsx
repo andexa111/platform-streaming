@@ -17,6 +17,7 @@ import {
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api, getMediaUrl } from "@/lib/api";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -40,9 +41,7 @@ const STATUS_META: Record<
 };
 
 export default function AdminVerifikasiFilmPage() {
-  const [items, setItems] = useState<KontributorFilmReviewItem[]>(
-    INITIAL_KONTRIBUTOR_FILMS
-  );
+  const [items, setItems] = useState<KontributorFilmReviewItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "all" | AdminFilmReviewStatus
@@ -51,7 +50,52 @@ export default function AdminVerifikasiFilmPage() {
   const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
-    setItems(loadKontributorFilms());
+    api
+      .get("/admin/creator/submissions")
+      .then((res) => {
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          const mapped: KontributorFilmReviewItem[] = res.data.map((s: any) => ({
+            id: String(s.id),
+            code: `SUB-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            synopsis: s.synopsis || "",
+            director: s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || "-",
+            actors: [],
+            kontributorName: s.creator?.fullName || s.creator?.user?.name || "-",
+            kontributorWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
+            gdriveLink: s.gdriveUrl || "",
+            agreementAccepted: true,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            status:
+              s.status === "ACCEPTED" || s.status === "PUBLISHED"
+                ? "diterima"
+                : s.status === "REVISION_REQUIRED"
+                ? "revisi"
+                : "submitted",
+            revisionNote: s.revisionNote || undefined,
+          }));
+          setItems(mapped);
+          return;
+        }
+        setItems([]);
+      })
+      .catch(() => {
+        setItems([]);
+      });
   }, []);
 
   const stats = useMemo(
@@ -219,13 +263,17 @@ export default function AdminVerifikasiFilmPage() {
                     >
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={item.posterUrl}
-                              alt={item.title}
-                              className="w-full h-full object-cover"
-                            />
+                          <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0 flex items-center justify-center">
+                            {item.posterUrl ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={item.posterUrl}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Film className="w-4 h-4 text-muted-foreground/60" />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <p className="font-bold text-foreground truncate">

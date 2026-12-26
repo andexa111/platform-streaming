@@ -7,10 +7,12 @@ import {
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Film,
   FolderOpen,
   Lock,
   Phone,
+  ShieldCheck,
   Star,
   Users,
   X,
@@ -26,6 +28,8 @@ import {
   saveKuratorFilms,
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
+import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedPdf } from "@/lib/pdf-viewer";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
@@ -42,6 +46,7 @@ export default function KuratorFilmDetailPage() {
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [posterLightboxOpen, setPosterLightboxOpen] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -57,7 +62,78 @@ export default function KuratorFilmDetailPage() {
       setNote(myExisting?.note || "");
       setLoaded(true);
     };
-    sync();
+
+    api
+      .get("/curator/submissions")
+      .then((res) => {
+        if (!Array.isArray(res.data) || res.data.length === 0) {
+          sync();
+          return;
+        }
+        const activeId = getActiveKuratorId();
+        const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
+          const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
+          return {
+            id: String(s.id),
+            code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+            title: s.title,
+            genre: s.genre || "Fiksi",
+            year: s.releaseYear || 2026,
+            durationMinutes: s.durationMinutes || 15,
+            language: "Bahasa Indonesia",
+            track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
+            synopsis: s.synopsis || "",
+            director:
+              Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+                ? s.crewData.directors.map((d: any) => d.name).filter(Boolean).join(", ")
+                : s.director || s.creator?.fullName || "-",
+            productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
+            actors: [
+              ...(Array.isArray(s.crewData?.actors) ? s.crewData.actors : []),
+              ...(Array.isArray(s.crewData?.others) ? s.crewData.others : []),
+            ],
+            pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
+            pesertaWhatsapp: s.creator?.phone || "-",
+            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
+            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
+            gdriveLink: s.gdriveUrl || "",
+            originalityDocUrl: s.originalityDocUrl || undefined,
+            submittedAt:
+              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+            ratings: assessments.map((a: any, idx: number) => ({
+              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
+              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
+              note: a.notes || "",
+              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
+            })),
+            adminPassed: Boolean(s.adminPassed),
+            curationPassed: Boolean(s.curationPassed),
+            finalDecision: s.curationPassed ? "lolos" : "pending",
+          };
+        });
+        const foundApi = mapped.find((item) => item.id === filmId);
+        if (foundApi) {
+          setActiveKuratorId(activeId);
+          setAllFilms(mapped);
+          setFilm(foundApi);
+          const myExisting = foundApi.ratings.find((r) => r.kuratorId === activeId);
+          setSelectedStars(myExisting?.stars || 0);
+          setNote(myExisting?.note || "");
+          setLoaded(true);
+          return;
+        }
+        sync();
+      })
+      .catch(() => {
+        sync();
+      });
+
     window.addEventListener(KURATOR_STATE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -88,9 +164,29 @@ export default function KuratorFilmDetailPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleSaveRating = (e: React.FormEvent) => {
+  const handleSaveRating = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!film || selectedStars < 1 || selectedStars > 5) return;
+
+    if (/^\d+$/.test(film.id)) {
+      const predicate =
+        selectedStars >= 5
+          ? "baik_sekali"
+          : selectedStars === 4
+            ? "baik"
+            : selectedStars === 3
+              ? "cukup"
+              : "kurang_baik";
+      try {
+        await api.post(`/curator/submissions/${film.id}/assess`, {
+          predicate,
+          score: selectedStars * 20,
+          notes: note.trim() || undefined,
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
 
     const newRating = {
       kuratorId: activeKuratorId,
@@ -128,25 +224,65 @@ export default function KuratorFilmDetailPage() {
     );
   };
 
-  const handleToggleFinalDecision = () => {
-    if (!film || !isFilmVotingComplete(film)) return;
-    const nextDecision: "pending" | "lolos" =
-      film.finalDecision === "lolos" ? "pending" : "lolos";
-    const updatedFilm: KuratorFilmItem = {
-      ...film,
-      finalDecision: nextDecision,
-    };
-    const updatedList = allFilms.map((item) =>
-      item.id === film.id ? updatedFilm : item
-    );
-    setAllFilms(updatedList);
-    setFilm(updatedFilm);
-    saveKuratorFilms(updatedList);
-    setFeedback(
-      nextDecision === "lolos"
-        ? `Film "${film.title}" ditetapkan Lolos Seleksi.`
-        : `Status Lolos Seleksi untuk "${film.title}" dibatalkan.`
-    );
+  const handlePassAdministration = async () => {
+    if (!film || film.adminPassed) return;
+    setSubmittingAction(true);
+    try {
+      if (/^\d+$/.test(film.id)) {
+        await api.post(`/curator/submissions/${film.id}/pass-admin`);
+      }
+      const updatedFilm: KuratorFilmItem = {
+        ...film,
+        adminPassed: true,
+      };
+      const updatedList = allFilms.map((item) =>
+        item.id === film.id ? updatedFilm : item
+      );
+      setAllFilms(updatedList);
+      setFilm(updatedFilm);
+      saveKuratorFilms(updatedList);
+      setFeedback(
+        `Film "${film.title}" dinyatakan Lolos Administrasi dan siap dinilai pada tahap kurasi (serta siap diupload Admin Sinea ke section Film dalam Masa Kurasi).`
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal menetapkan Lolos Administrasi."
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleApproveCuration = async () => {
+    if (!film || !film.adminPassed || !isFilmVotingComplete(film)) return;
+    if (film.curationPassed || film.finalDecision === "lolos") return;
+
+    setSubmittingAction(true);
+    try {
+      if (/^\d+$/.test(film.id)) {
+        await api.post(`/curator/submissions/${film.id}/approve-curation`);
+      }
+      const updatedFilm: KuratorFilmItem = {
+        ...film,
+        curationPassed: true,
+        finalDecision: "lolos",
+      };
+      const updatedList = allFilms.map((item) =>
+        item.id === film.id ? updatedFilm : item
+      );
+      setAllFilms(updatedList);
+      setFilm(updatedList.find((item) => item.id === film.id) || updatedFilm);
+      saveKuratorFilms(updatedList);
+      setFeedback(
+        `Film "${film.title}" resmi disetujui PIC Kurator sebagai Lolos Kurasi dan dipindahkan ke section Film Lolos Kurasi.`
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal menyetujui kelolosan kurasi."
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
   };
 
   if (!loaded) {
@@ -201,9 +337,17 @@ export default function KuratorFilmDetailPage() {
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-peserta/10 text-peserta dark:text-sky-200 border border-peserta/25">
             Jalur {film.track === "pelajar" ? "Pelajar" : "Umum"}
           </span>
-          {film.finalDecision === "lolos" && (
+          {!film.adminPassed ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
+              Tahap 1: Cek Administrasi
+            </span>
+          ) : film.curationPassed || film.finalDecision === "lolos" ? (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
-              Lolos Seleksi
+              Lolos Kurasi
+            </span>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40">
+              Lolos Administrasi · Kurasi On Progress
             </span>
           )}
         </div>
@@ -240,19 +384,28 @@ export default function KuratorFilmDetailPage() {
         <div className="lg:col-span-7 flex flex-col gap-5">
           {/* Poster + Drive Link Card */}
           <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start">
-            <button
-              type="button"
-              onClick={() => setPosterLightboxOpen(true)}
-              aria-label={`Lihat poster penuh ${film.title}`}
-              className="group w-36 sm:w-40 shrink-0 rounded-xl overflow-hidden border border-border bg-muted aspect-[2/3] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={film.posterUrl}
-                alt={`Poster ${film.title}`}
-                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-              />
-            </button>
+            {film.posterUrl ? (
+              <button
+                type="button"
+                onClick={() => setPosterLightboxOpen(true)}
+                aria-label={`Lihat poster penuh ${film.title}`}
+                className="group w-36 sm:w-40 shrink-0 rounded-xl overflow-hidden border border-border bg-muted aspect-[2/3] cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={film.posterUrl}
+                  alt={`Poster ${film.title}`}
+                  className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                />
+              </button>
+            ) : (
+              <div className="w-36 sm:w-40 shrink-0 rounded-xl border border-dashed border-border bg-muted/30 aspect-[2/3] flex flex-col items-center justify-center gap-1.5 text-center p-3">
+                <Film className="w-7 h-7 text-muted-foreground/50" />
+                <p className="text-[11px] font-semibold text-muted-foreground">
+                  Poster belum diunggah
+                </p>
+              </div>
+            )}
 
             <div className="flex-1 min-w-0 space-y-4 w-full">
               <div>
@@ -288,6 +441,30 @@ export default function KuratorFilmDetailPage() {
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               </div>
+
+              {film.originalityDocUrl && (
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-bold text-foreground truncate">
+                      Surat Originalitas Karya (PDF)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openProtectedPdf(
+                        `/admin/creator/submissions/${film.id}/originality-doc`,
+                        film.originalityDocUrl
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-peserta shrink-0"
+                  >
+                    <span>Lihat PDF</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           </section>
 
@@ -370,8 +547,42 @@ export default function KuratorFilmDetailPage() {
           </section>
         </div>
 
-        {/* Right Column: Rating Input + Blind Voting 4 Kurator (5 cols) */}
+        {/* Right Column: Stage 1 (Cek Administrasi) OR Stage 2 (Rating & PIC Kurator Approval) */}
         <div className="lg:col-span-5 flex flex-col gap-5 lg:sticky lg:top-20">
+          {!film.adminPassed ? (
+            /* HALAMAN / TAHAP 1: CEK ADMINISTRASI */
+            <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-foreground">
+                    Tahap 1: Cek Administrasi Film
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                    Periksa kelengkapan berkas, tautan Google Drive, Surat Originalitas, serta data peserta di sebelah kiri. Cukup <strong>1 kurator</strong> yang mengklik Lolos Administrasi untuk membuka tahap penilaian kurasi.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3.5 text-xs text-muted-foreground leading-relaxed">
+                Setelah dinyatakan <strong className="text-foreground">Lolos Administrasi</strong>, Admin Sinea sudah dapat mengunggah film ini ke section <strong className="text-foreground">Film dalam Masa Kurasi</strong> sembari menunggu penilaian 4/4 kurator.
+              </div>
+
+              <button
+                type="button"
+                onClick={handlePassAdministration}
+                disabled={submittingAction}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <span>{submittingAction ? "Memproses..." : "Lolos Administrasi"}</span>
+              </button>
+            </section>
+          ) : (
+            /* HALAMAN / TAHAP 2: KURASI & PENILAIAN */
+            <>
           {/* Card 1: Form Penilaian Bintang 1-5 */}
           <form
             onSubmit={handleSaveRating}
@@ -409,11 +620,10 @@ export default function KuratorFilmDetailPage() {
                       className="flex-1 min-h-[48px] rounded-xl border border-border bg-card hover:border-amber-400 flex flex-col items-center justify-center gap-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
                     >
                       <Star
-                        className={`w-5 h-5 transition-colors ${
-                          isFilled
+                        className={`w-5 h-5 transition-colors ${isFilled
                             ? "fill-amber-500 text-amber-500"
                             : "text-muted-foreground/40"
-                        }`}
+                          }`}
                         aria-hidden="true"
                       />
                       <span className="text-[11px] font-bold text-foreground tabular-nums">
@@ -537,16 +747,19 @@ export default function KuratorFilmDetailPage() {
 
                 <button
                   type="button"
-                  onClick={handleToggleFinalDecision}
+                  onClick={handleApproveCuration}
+                  disabled={submittingAction || film.curationPassed || film.finalDecision === "lolos"}
                   className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-                    film.finalDecision === "lolos"
-                      ? "border border-border bg-background hover:bg-muted text-foreground focus-visible:ring-peserta"
-                      : "bg-emerald-600 hover:bg-emerald-700 text-white focus-visible:ring-emerald-600"
+                    film.curationPassed || film.finalDecision === "lolos"
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 cursor-default"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white focus-visible:ring-emerald-600 cursor-pointer disabled:opacity-50"
                   }`}
                 >
-                  {film.finalDecision === "lolos"
-                    ? "Batalkan Status Lolos"
-                    : "Tetapkan Lolos Seleksi"}
+                  {film.curationPassed || film.finalDecision === "lolos"
+                    ? "Sudah Lolos Kurasi"
+                    : submittingAction
+                      ? "Memproses..."
+                      : "Setujui & Loloskan (PIC Kurator)"}
                 </button>
               </div>
             ) : (
@@ -559,7 +772,7 @@ export default function KuratorFilmDetailPage() {
                   />
                   <p className="leading-relaxed">
                     Nilai bintang dan catatan kurator lain disembunyikan sampai seluruh{" "}
-                    <strong className="text-foreground">4 kurator</strong> selesai menilai film ini.
+                    <strong className="text-foreground">4 kurator</strong> selesai menilai film ini. Tombol <strong>Setujui &amp; Loloskan</strong> PIC Kurator baru aktif setelah 4/4 kurator memberi bintang.
                   </p>
                 </div>
 
@@ -601,14 +814,24 @@ export default function KuratorFilmDetailPage() {
                     );
                   })}
                 </ul>
+
+                <button
+                  type="button"
+                  disabled
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-muted text-muted-foreground border border-border text-sm font-semibold cursor-not-allowed opacity-70"
+                >
+                  Setujui &amp; Loloskan (Menunggu {film.ratings.length}/4 Kurator)
+                </button>
               </div>
             )}
           </section>
+            </>
+          )}
         </div>
       </div>
 
       {/* Lightbox Floating Full Preview Poster */}
-      {posterLightboxOpen && (
+      {posterLightboxOpen && film.posterUrl && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-md p-4 sm:p-8"
           role="dialog"

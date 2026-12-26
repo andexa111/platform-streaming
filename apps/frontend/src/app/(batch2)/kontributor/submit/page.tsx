@@ -32,51 +32,6 @@ interface SubmittedSlotFilm {
 
 const MY_FILMS_STORAGE_KEY = "sinea_kontributor_my_films_v1";
 
-const DEFAULT_MY_FILMS: MyFilmItem[] = [
-  {
-    id: "film-1",
-    title: "Layar di Ujung Senja",
-    genre: "Drama",
-    genres: ["Drama", "Fiksi"],
-    year: 2026,
-    durationMinutes: 18,
-    completeness: 100,
-    status: "Lengkap",
-  },
-  {
-    id: "film-3",
-    title: "Kabut Pagi di Lereng Merapi",
-    genre: "Horror",
-    genres: ["Horror", "Mystery"],
-    year: 2025,
-    durationMinutes: 15,
-    completeness: 70,
-    status: "Draft",
-  },
-];
-
-const INITIAL_SLOT_1: SubmittedSlotFilm = {
-  id: "sub-1",
-  slotNumber: 1,
-  title: "Langkah Kecil di Pelabuhan",
-  year: 2026,
-  durationMinutes: 24,
-  genres: ["Dokumenter"],
-  submittedAt: "09 Okt 2026",
-  statusLabel: "Submitted",
-};
-
-const SAMPLE_SLOT_2_FULL: SubmittedSlotFilm = {
-  id: "sub-2",
-  slotNumber: 2,
-  title: "Layar di Ujung Senja",
-  year: 2026,
-  durationMinutes: 18,
-  genres: ["Drama", "Fiksi"],
-  submittedAt: "14 Okt 2026",
-  statusLabel: "Diterima",
-};
-
 function getSlotStatusBadgeClass(status: SubmittedSlotFilm["statusLabel"]): string {
   switch (status) {
     case "Submitted":
@@ -96,16 +51,50 @@ export default function KontributorSubmitPage() {
   const [slotModalOpen, setSlotModalOpen] = useState(false);
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
 
-  const [myFilms, setMyFilms] = useState<MyFilmItem[]>(DEFAULT_MY_FILMS);
-  const [selectedFilmId, setSelectedFilmId] = useState<string>(
-    DEFAULT_MY_FILMS[0].id
-  );
+  const [myFilms, setMyFilms] = useState<MyFilmItem[]>([]);
+  const [selectedFilmId, setSelectedFilmId] = useState<string>("");
 
   // Submission state
+  const [existingSubmissions, setExistingSubmissions] = useState<SubmittedSlotFilm[]>([]);
   const [submittedSlot2, setSubmittedSlot2] =
     useState<SubmittedSlotFilm | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const mapped: SubmittedSlotFilm[] = res.data.map((s: any, idx: number) => ({
+          id: String(s.id),
+          slotNumber: idx + 1,
+          title: s.title,
+          year: s.releaseYear || 2026,
+          durationMinutes: s.durationMinutes || 0,
+          genres: s.genre
+            ? String(s.genre).split(",").map((g: string) => g.trim()).filter(Boolean)
+            : ["Fiksi"],
+          submittedAt: new Date(s.submittedAt).toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }),
+          statusLabel:
+            s.status === "ACCEPTED" || s.status === "PUBLISHED"
+              ? "Diterima"
+              : s.status === "REVISION_REQUIRED"
+              ? "Revisi"
+              : s.status === "REJECTED"
+              ? "Ditolak"
+              : "Submitted",
+        }));
+        setExistingSubmissions(mapped);
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   useEffect(() => {
     api
@@ -122,6 +111,8 @@ export default function KontributorSubmitPage() {
             year: f.releaseYear || 2026,
             completeness: 100,
             driveUrl: f.gdriveUrl || "",
+            posterUrl: f.posterUrl || undefined,
+            originalityDocUrl: f.originalityDocUrl || undefined,
             status: f.status === "SUBMITTED" ? "Sudah Disubmit" : "Draft",
           }));
           const submittable = mapped.filter((f) => f.status !== "Sudah Disubmit");
@@ -167,10 +158,13 @@ export default function KontributorSubmitPage() {
     [myFilms, selectedFilmId]
   );
 
-  const effectiveSlot2 =
-    viewMode === "full" ? submittedSlot2 || SAMPLE_SLOT_2_FULL : submittedSlot2;
-  const activeSlotsList = [INITIAL_SLOT_1, ...(effectiveSlot2 ? [effectiveSlot2] : [])];
+  const activeSlotsList = [
+    ...existingSubmissions,
+    ...(submittedSlot2 ? [submittedSlot2] : []),
+  ];
   // Submission berstatus Ditolak tidak mengurangi jatah slot kontributor
+  const slot1 = activeSlotsList[0] || null;
+  const effectiveSlot2 = activeSlotsList[1] || null;
   const usedSlotsCount = activeSlotsList.filter(
     (slot) => slot.statusLabel !== "Ditolak"
   ).length;
@@ -208,20 +202,24 @@ export default function KontributorSubmitPage() {
               : selectedFilm.genre || "Fiksi",
           releaseYear: selectedFilm.year,
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
+          posterUrl: selectedFilm.posterUrl || undefined,
+          originalityDocUrl: selectedFilm.originalityDocUrl || undefined,
+          crewData: {
+            directors: selectedFilm.directors || [],
+            producers: selectedFilm.producers || [],
+            actors: selectedFilm.actors || [],
+            others: selectedFilm.others || [],
+          },
         };
 
     try {
       await api.post("/creator/submissions", payload);
     } catch (err: any) {
-      if (err?.response?.status && err.response.status !== 401) {
-        const msg = Array.isArray(err.response?.data?.message)
-          ? err.response.data.message[0]
-          : err.response?.data?.message;
-        if (msg) {
-          setFeedbackError(msg);
-          return;
-        }
-      }
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setFeedbackError(msg || "Gagal mengirim pengajuan film ke server. Pastikan Anda masih login dan coba lagi.");
+      return;
     }
 
     const genres =
@@ -261,17 +259,21 @@ export default function KontributorSubmitPage() {
         genre: genres.join(", "),
         releaseYear: film.year,
         gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
+        posterUrl: film.posterUrl || undefined,
+        originalityDocUrl: film.originalityDocUrl || undefined,
+        crewData: {
+          directors: film.directors || [],
+          producers: film.producers || [],
+          actors: film.actors || [],
+          others: film.others || [],
+        },
       });
     } catch (err: any) {
-      if (err?.response?.status && err.response.status !== 401) {
-        const msg = Array.isArray(err.response?.data?.message)
-          ? err.response.data.message[0]
-          : err.response?.data?.message;
-        if (msg) {
-          setFeedbackError(msg);
-          return;
-        }
-      }
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setFeedbackError(msg || "Gagal mengirim pengajuan film ke server. Pastikan Anda masih login dan coba lagi.");
+      return;
     }
 
     setSubmittedSlot2({
@@ -336,9 +338,14 @@ export default function KontributorSubmitPage() {
               </p>
               <div className="w-full max-w-md h-2.5 rounded-full bg-white/25 overflow-hidden mt-1">
                 <div
-                  className={`h-full rounded-full bg-white transition-all duration-300 ${
-                    usedSlotsCount >= totalSlotsCount ? "w-full" : "w-1/2"
-                  }`}
+                  className="h-full rounded-full bg-white transition-all duration-300"
+                  style={{
+                    width: `${
+                      totalSlotsCount > 0
+                        ? Math.min(100, Math.round((usedSlotsCount / totalSlotsCount) * 100))
+                        : 0
+                    }%`,
+                  }}
                 />
               </div>
               <p className="text-xs text-white/80 mt-0.5">
@@ -357,10 +364,10 @@ export default function KontributorSubmitPage() {
           </section>
 
           {/* STATE 2: SLOT PENUH */}
-          {isFullState && effectiveSlot2 ? (
+          {isFullState && slot1 && effectiveSlot2 ? (
             <div className="flex flex-col gap-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {[INITIAL_SLOT_1, effectiveSlot2].map((slot) => (
+                {[slot1, effectiveSlot2].map((slot) => (
                   <article
                     key={slot.id}
                     className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4"
@@ -430,41 +437,84 @@ export default function KontributorSubmitPage() {
             /* STATE 1: SLOT TERSEDIA (1 dari 2) - clone layout & ukuran card Slot Penuh */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Slot 1: Cloned from Slot Penuh */}
-              <article
-                aria-label="Slot 1 Terisi"
-                className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4"
-              >
-                <div className="flex items-center justify-between pb-3 border-b border-border">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Slot {INITIAL_SLOT_1.slotNumber} · Terisi
-                  </span>
-                  <span
-                    className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${getSlotStatusBadgeClass(
-                      INITIAL_SLOT_1.statusLabel
-                    )}`}
-                  >
-                    {INITIAL_SLOT_1.statusLabel}
-                  </span>
-                </div>
+              {slot1 ? (
+                <article
+                  aria-label="Slot 1 Terisi"
+                  className="bg-card border border-border rounded-2xl p-6 shadow-sm flex flex-col gap-4"
+                >
+                  <div className="flex items-center justify-between pb-3 border-b border-border">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Slot {slot1.slotNumber} · Terisi
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${getSlotStatusBadgeClass(
+                        slot1.statusLabel
+                      )}`}
+                    >
+                      {slot1.statusLabel}
+                    </span>
+                  </div>
 
-                <div className="flex items-start gap-4">
-                  <div className="w-16 h-24 rounded-xl bg-gradient-to-br from-brand/15 to-sky-500/20 border border-border flex items-center justify-center shrink-0 text-brand">
-                    <Film className="w-6 h-6" />
+                  <div className="flex items-start gap-4">
+                    <div className="w-16 h-24 rounded-xl bg-gradient-to-br from-brand/15 to-sky-500/20 border border-border flex items-center justify-center shrink-0 text-brand">
+                      <Film className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold text-foreground truncate">
+                        {slot1.title}
+                      </h3>
+                      <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+                        {slot1.year} · {slot1.durationMinutes}{" "}
+                        menit · {slot1.genres.join(", ")}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-2">
+                        Dikirim {slot1.submittedAt}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-foreground truncate">
-                      {INITIAL_SLOT_1.title}
-                    </h3>
-                    <p className="text-sm text-muted-foreground mt-1 tabular-nums">
-                      {INITIAL_SLOT_1.year} · {INITIAL_SLOT_1.durationMinutes}{" "}
-                      menit · {INITIAL_SLOT_1.genres.join(", ")}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      Dikirim {INITIAL_SLOT_1.submittedAt}
-                    </p>
+                </article>
+              ) : (
+                <article
+                  aria-label="Slot 1 Tersedia"
+                  className="bg-card border border-dashed border-brand/40 rounded-2xl p-6 shadow-sm flex flex-col gap-4"
+                >
+                  <div className="flex items-center justify-between pb-3 border-b border-border">
+                    <span className="text-xs font-bold uppercase tracking-wider text-brand">
+                      Slot 1 · Tersedia
+                    </span>
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-muted text-muted-foreground border border-border">
+                      Kosong
+                    </span>
                   </div>
-                </div>
-              </article>
+                  <div className="min-h-[96px] flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <div className="w-16 h-24 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-dashed border-brand/35 flex items-center justify-center shrink-0 text-brand">
+                        <Film className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-foreground">
+                          Slot Kosong
+                        </h3>
+                        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                          Pilih dari My Film atau isi manual.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeedbackError(null);
+                        setSubmitModalOpen(true);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors shrink-0"
+                    >
+                      <Send className="w-4 h-4" />
+                      Submit Film
+                    </button>
+                  </div>
+                </article>
+              )}
 
               {/* Slot 2: Same card size, empty body with Submit Film button */}
               <article

@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -10,14 +15,20 @@ export class CategoryService {
       .toString()
       .toLowerCase()
       .trim()
-      .replace(/\s+/g, '-')           // Replace spaces with -
-      .replace(/[^\w\-]+/g, '')       // Remove all non-word chars
-      .replace(/\-\-+/g, '-');        // Replace multiple - with single -
+      .replace(/\s+/g, '-')
+      .replace(/[^\w\-]+/g, '')
+      .replace(/\-\-+/g, '-')
+      .replace(/(^-+|-+$)/g, '');
   }
 
   async findAll() {
     return this.prisma.category.findMany({
       orderBy: { name: 'asc' },
+      include: {
+        _count: {
+          select: { films: true },
+        },
+      },
     });
   }
 
@@ -38,47 +49,111 @@ export class CategoryService {
   }
 
   async create(data: { name: string; slug?: string }) {
-    const slug = data.slug || this.slugify(data.name);
-    
-    // Cek duplikasi
-    const existing = await this.prisma.category.findUnique({ where: { slug } });
+    const trimmedName = (data.name || '').trim();
+    if (!trimmedName) {
+      throw new BadRequestException('Nama kategori wajib diisi');
+    }
+
+    const rawSlug = data.slug ? this.slugify(data.slug) : this.slugify(trimmedName);
+    const slug = rawSlug || `kategori-${Date.now()}`;
+
+    const existing = await this.prisma.category.findFirst({
+      where: {
+        OR: [
+          { slug },
+          { name: { equals: trimmedName, mode: 'insensitive' } },
+        ],
+      },
+    });
     if (existing) {
-      throw new ConflictException('Kategori dengan nama/slug ini sudah ada');
+      throw new ConflictException('Kategori dengan nama atau slug ini sudah ada');
     }
 
     return this.prisma.category.create({
       data: {
-        name: data.name,
+        name: trimmedName,
         slug,
+      },
+      include: {
+        _count: {
+          select: { films: true },
+        },
       },
     });
   }
 
   async update(id: number, data: { name?: string; slug?: string }) {
-    const updateData: any = {};
-    
-    if (data.name) {
-      updateData.name = data.name;
-      updateData.slug = data.slug || this.slugify(data.name);
-      
-      // Cek duplikasi jika slug berubah
-      const existing = await this.prisma.category.findUnique({ where: { slug: updateData.slug } });
-      if (existing && existing.id !== id) {
-        throw new ConflictException('Kategori dengan nama/slug ini sudah ada');
-      }
-    } else if (data.slug) {
-      updateData.slug = data.slug;
+    const current = await this.prisma.category.findUnique({ where: { id } });
+    if (!current) {
+      throw new NotFoundException('Kategori tidak ditemukan');
     }
 
-    return this.prisma.category.update({
-      where: { id },
-      data: updateData,
+    const updateData: { name?: string; slug?: string } = {};
+
+    if (data.name !== undefined) {
+      const trimmedName = data.name.trim();
+      if (!trimmedName) {
+        throw new BadRequestException('Nama kategori tidak boleh kosong');
+      }
+      updateData.name = trimmedName;
+      updateData.slug = data.slug ? this.slugify(data.slug) : this.slugify(trimmedName);
+    } else if (data.slug !== undefined) {
+      updateData.slug = this.slugify(data.slug);
+    }
+
+    if (updateData.slug === '') {
+      throw new BadRequestException('Slug kategori tidak valid');
+    }
+
+    if (updateData.name || updateData.slug) {
+      const conflict = await this.prisma.category.findFirst({
+        where: {
+          id: { not: id },
+          OR: [
+            ...(updateData.slug ? [{ slug: updateData.slug }] : []),
+            ...(updateData.name ? [{ name: { equals: updateData.name, mode: 'insensitive' as const } }] : []),
+          ],
+        },
+      });
+      if (conflict) {
+        throw new ConflictException('Kategori dengan nama atau slug ini sudah ada');
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.category.update({
+        where: { id },
+        data: updateData,
+        include: {
+          _count: {
+            select: { films: true },
+          },
+        },
+      });
+
+      if (updateData.slug && updateData.slug !== current.slug) {
+        await tx.homeSection.updateMany({
+          where: { categorySlug: current.slug },
+          data: { categorySlug: updated.slug },
+        });
+      }
+
+      return updated;
     });
   }
 
   async remove(id: number) {
-    // Putuskan semua relasi film sebelum menghapus kategori
-    // Prisma implicit many-to-many handles this, but we should make sure
-    return this.prisma.category.delete({ where: { id } });
+    const current = await this.prisma.category.findUnique({ where: { id } });
+    if (!current) {
+      throw new NotFoundException('Kategori tidak ditemukan');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.homeSection.updateMany({
+        where: { categorySlug: current.slug },
+        data: { categorySlug: null },
+      });
+      return tx.category.delete({ where: { id } });
+    });
   }
 }

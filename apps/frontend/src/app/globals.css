@@ -376,3 +376,23 @@ media-player img[src=""] {
 .sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(2, 77, 148, 0.55);
 }
+
+/* Gentle floating animation for Contributors Constellation */
+@keyframes contributor-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.animate-contributor-float {
+  animation: contributor-float var(--float-duration, 6s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-contributor-float {
+    animation: none;
+  }
+}

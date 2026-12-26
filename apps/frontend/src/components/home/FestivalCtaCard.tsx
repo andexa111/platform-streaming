@@ -10,6 +10,7 @@ import {
   loadFestivalBannerConfig,
   type FestivalBannerConfig,
 } from "@/lib/festival-banner-store";
+import { api } from "@/lib/api";
 
 export function FestivalCtaCard() {
   const [config, setConfig] = useState<FestivalBannerConfig>(
@@ -21,8 +22,20 @@ export function FestivalCtaCard() {
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    const sync = () => setConfig(loadFestivalBannerConfig());
-    sync();
+    const fetchFromServer = () => {
+      api
+        .get("/banner-ad/festival")
+        .then((res) => {
+          if (res.data) {
+            setConfig({ ...DEFAULT_FESTIVAL_BANNER, ...res.data });
+          }
+        })
+        .catch(() => {
+          setConfig(loadFestivalBannerConfig());
+        });
+    };
+    fetchFromServer();
+    const sync = () => fetchFromServer();
     window.addEventListener(FESTIVAL_BANNER_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -84,6 +97,7 @@ export function FestivalCtaCard() {
   const isVisible = !isDesktop || revealed;
   const desktopSrc = config.desktop || DEFAULT_FESTIVAL_BANNER.desktop;
   const mobileSrc = config.mobile || desktopSrc;
+  const hasBannerImage = Boolean(desktopSrc || mobileSrc);
 
   return (
     <section
@@ -93,25 +107,27 @@ export function FestivalCtaCard() {
       <div
         ref={cardRef}
         style={{ transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
-        className={`relative overflow-hidden rounded-2xl md:rounded-[2rem] border border-border bg-card shadow-xl aspect-[5/2] sm:aspect-[6/1] transition-all duration-700 motion-reduce:transition-none ${
+        className={`relative overflow-hidden rounded-2xl md:rounded-[2rem] border border-border/70 bg-black/60 shadow-xl aspect-[5/2] sm:aspect-[6/1] transition-all duration-700 motion-reduce:transition-none ${
           isVisible
             ? "opacity-100 translate-y-0 scale-100"
             : "opacity-0 translate-y-10 scale-95 pointer-events-none"
         }`}
       >
         {/* Rasio 5:2 di mobile (<640px) dan 6:1 di layar >=640px */}
-        <picture className="block w-full h-full">
-          <source media="(min-width: 640px)" srcSet={desktopSrc} />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            ref={imgRef}
-            src={mobileSrc}
-            alt="Banner Festival Film dan Kontributor SINEA"
-            loading="lazy"
-            decoding="async"
-            className="block w-full h-full object-cover select-none will-change-transform motion-reduce:transform-none"
-          />
-        </picture>
+        {hasBannerImage && (
+          <picture className="block w-full h-full">
+            <source media="(min-width: 640px)" srcSet={desktopSrc} />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={imgRef}
+              src={mobileSrc}
+              alt="Banner Festival Film dan Kontributor SINEA"
+              loading="lazy"
+              decoding="async"
+              className="block w-full h-full object-cover select-none will-change-transform motion-reduce:transform-none"
+            />
+          </picture>
+        )}
 
         {/* Satu-satunya komponen di atas banner: tombol CTA di pojok kanan bawah */}
         <div

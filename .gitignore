@@ -39,7 +39,7 @@ apps/backend/prisma/*.db
 *.tsbuildinfo
 
 # Internal Documentation (Do not track)
-docs/
+/docs/
 KPI_BATCH_1.md
 KPI*.md
 

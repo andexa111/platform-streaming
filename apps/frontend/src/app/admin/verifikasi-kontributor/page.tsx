@@ -20,6 +20,7 @@ import {
   type KontributorVerifyStatus,
 } from "@/lib/admin-kontributor-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 const STATUS_META: Record<
   KontributorVerifyStatus,
@@ -43,9 +44,7 @@ const STATUS_META: Record<
 };
 
 export default function AdminVerifikasiKontributorPage() {
-  const [items, setItems] = useState<KontributorRegistrationItem[]>(
-    INITIAL_KONTRIBUTOR_REGISTRATIONS
-  );
+  const [items, setItems] = useState<KontributorRegistrationItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | KontributorVerifyStatus>("all");
   const [page, setPage] = useState(1);
@@ -59,7 +58,46 @@ export default function AdminVerifikasiKontributorPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
-    setItems(loadKontributorRegistrations());
+    api
+      .get("/admin/creator/registrations")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const kontributorRows: KontributorRegistrationItem[] = res.data
+          .filter((r: any) => r.roleTarget === "kontributor")
+          .map((r: any) => {
+            const status: KontributorVerifyStatus =
+              r.onboardingStatus === "REJECTED"
+                ? "rejected"
+                : r.onboardingStatus === "APPROVED_FOR_PAYMENT" ||
+                  r.onboardingStatus === "PAID_FILLING_FORM" ||
+                  r.onboardingStatus === "PENDING_FINAL_ACC" ||
+                  r.onboardingStatus === "ACTIVE_UNLOCKED"
+                ? "approved"
+                : "pending";
+            return {
+              id: String(r.id),
+              code: `KTR-${new Date(r.createdAt || Date.now()).getFullYear()}-${String(r.id).padStart(3, "0")}`,
+              fullName: r.fullName || r.user?.name || "Kontributor",
+              email: r.user?.email || "-",
+              whatsapp: r.phone || "-",
+              ktpFileName: r.ktpDocKey ? String(r.ktpDocKey).split("/").pop() || "KTP_Kontributor" : "Belum diunggah",
+              ktpPreviewUrl: "/banners/desktop.png",
+              submittedAt: new Date(r.updatedAt || r.createdAt || Date.now()).toLocaleString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              }) + " WIB",
+              status,
+              rejectionNote: r.rejectionReason || undefined,
+            };
+          });
+        setItems(kontributorRows);
+      })
+      .catch(() => {
+        setItems([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -110,11 +148,22 @@ export default function AdminVerifikasiKontributorPage() {
     safePage * pageSize
   );
 
-  const openModal = (item: KontributorRegistrationItem) => {
+  const openModal = async (item: KontributorRegistrationItem) => {
     setSelectedItem(item);
     setKtpLightboxOpen(false);
     setShowRejectBox(false);
     setRejectionNote(item.rejectionNote || "");
+    if (/^\d+$/.test(item.id)) {
+      try {
+        const res = await api.get(`/admin/creator/registrations/${item.id}/documents`);
+        const url = res.data?.ktpUrl || res.data?.supportingUrl;
+        if (url) {
+          setSelectedItem((prev) => (prev && prev.id === item.id ? { ...prev, ktpPreviewUrl: url } : prev));
+        }
+      } catch {
+        // Keep fallback preview URL
+      }
+    }
   };
 
   const closeModal = () => {
@@ -133,7 +182,16 @@ export default function AdminVerifikasiKontributorPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleApprove = (target: KontributorRegistrationItem) => {
+  const handleApprove = async (target: KontributorRegistrationItem) => {
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: true,
+        });
+      } catch {
+        // Fallback to local state in preview mode
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {
@@ -152,8 +210,18 @@ export default function AdminVerifikasiKontributorPage() {
     closeModal();
   };
 
-  const handleReject = (target: KontributorRegistrationItem) => {
+  const handleReject = async (target: KontributorRegistrationItem) => {
     if (!rejectionNote.trim()) return;
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: false,
+          reason: rejectionNote.trim(),
+        });
+      } catch {
+        // Fallback to local state in preview mode
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {
@@ -493,25 +561,60 @@ export default function AdminVerifikasiKontributorPage() {
                   <p className="text-xs font-bold text-foreground truncate">
                     Dokumen KTP ({selectedItem.ktpFileName})
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setKtpLightboxOpen(true)}
-                    aria-label="Perbesar foto KTP"
-                    className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedItem.ktpPreviewUrl}
-                      alt={`KTP ${selectedItem.fullName}`}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                    />
-                  </button>
+                  {selectedItem.ktpPreviewUrl.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                    <div className="space-y-2">
+                      <iframe
+                        src={selectedItem.ktpPreviewUrl}
+                        title={`KTP ${selectedItem.fullName}`}
+                        className="w-full h-[300px] rounded-2xl border border-border bg-white"
+                      />
+                      <a
+                        href={selectedItem.ktpPreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Buka PDF KTP di Tab Baru</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setKtpLightboxOpen(true)}
+                      aria-label="Perbesar foto KTP"
+                      className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-brand/40"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={selectedItem.ktpPreviewUrl}
+                        alt={`KTP ${selectedItem.fullName}`}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* Actions */}
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
-                {!showRejectBox ? (
+                {selectedItem.status === "approved" ? (
+                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        Verifikasi sudah disetujui (lanjut ke tahap pembayaran) dan tidak dapat diubah lagi.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem(null)}
+                      className="px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 text-sm font-semibold text-foreground"
+                    >
+                      Tutup
+                    </button>
+                  </div>
+                ) : !showRejectBox ? (
                   <>
                     <button
                       type="button"

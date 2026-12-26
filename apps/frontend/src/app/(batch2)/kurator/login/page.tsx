@@ -10,7 +10,7 @@ import { usePortalAuthStore } from '@/lib/portal-auth-store';
 
 export default function KuratorLoginPage() {
   const router = useRouter();
-  const { updatePortalUser } = usePortalAuthStore();
+  const { setPortalAuth, updatePortalUser } = usePortalAuthStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,22 +36,39 @@ export default function KuratorLoginPage() {
       });
 
       const userData = res.data?.user;
-      if (res.data?.accessToken && typeof window !== 'undefined') {
-        window.localStorage.setItem('accessToken', res.data.accessToken);
+      const token = res.data?.access_token || res.data?.accessToken;
+      if (
+        userData?.role &&
+        userData.role !== 'kurator' &&
+        userData.role !== 'admin' &&
+        userData.role !== 'superadmin'
+      ) {
+        setError('Akun ini tidak memiliki akses panel Kurator.');
+        setLoading(false);
+        return;
       }
 
-      const matched = KURATOR_ACCOUNTS.find((k) => trimmedEmail.toLowerCase().includes(k.id.replace('-', ''))) || KURATOR_ACCOUNTS[0];
+      const matched =
+        KURATOR_ACCOUNTS.find((k) =>
+          trimmedEmail.toLowerCase().includes(k.id.replace('-', ''))
+        ) || KURATOR_ACCOUNTS[0];
 
       setActiveKuratorId(matched.id);
-      updatePortalUser({
+      const portalUser = {
         id: userData?.id || 101,
         name: userData?.name || matched.name,
         email: userData?.email || trimmedEmail,
-        role: 'kurator',
-        status: 'unlocked',
+        role: 'kurator' as const,
+        status: 'unlocked' as const,
         submissionQuota: 0,
         usedQuota: 0,
-      });
+      };
+
+      if (token) {
+        setPortalAuth(portalUser, token);
+      } else {
+        updatePortalUser(portalUser);
+      }
 
       router.push('/kurator/dashboard');
     } catch (err: any) {

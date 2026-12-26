@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { api } from "@/lib/api";
 import {
   Building2,
   Check,
@@ -43,20 +44,64 @@ export default function KontributorProfilePage() {
       }
     }
     return {
-      name: user?.name || "Dimas Pratama",
-      email: user?.email || "dimas.pratama@gmail.com",
-      whatsapp: user?.phone || "+62 812-3456-7890",
-      city: "Yogyakarta",
-      productionHouseName: savedPhName || "Pesisir Sinema",
+      name: user?.name || "",
+      email: user?.email || "",
+      whatsapp: user?.phone || "",
+      city: "",
+      productionHouseName: savedPhName || "",
       productionHouseLogoUrl: savedPhLogo || "",
     };
   });
   const [draft, setDraft] = useState<ProfileData>(profile);
   const [isEditing, setIsEditing] = useState(false);
 
+  React.useEffect(() => {
+    if (!user) return;
+    setProfile((prev) => ({
+      ...prev,
+      name: user.name || prev.name,
+      email: user.email || prev.email,
+      whatsapp: user.phone || prev.whatsapp,
+      productionHouseName: user.productionHouseName || prev.productionHouseName,
+    }));
+  }, [user]);
+
   const [kuotaModalOpen, setKuotaModalOpen] = useState(false);
   const [totalQuota, setTotalQuota] = useState(user?.submissionQuota || 2);
-  const usedQuota = user?.usedQuota ?? 1;
+  const [usedQuota, setUsedQuota] = useState(user?.usedQuota ?? 0);
+  const [activatedAt, setActivatedAt] = useState<string>("-");
+
+  React.useEffect(() => {
+    api
+      .get("/creator/profile")
+      .then((res) => {
+        const d = res.data;
+        if (!d) return;
+        if (d.totalQuota !== undefined) setTotalQuota(d.totalQuota);
+        if (d.usedQuota !== undefined) setUsedQuota(d.usedQuota);
+        if (d.activatedAt) {
+          setActivatedAt(
+            new Date(d.activatedAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          );
+        }
+        setProfile((prev) => ({
+          ...prev,
+          name: d.fullName || prev.name,
+          whatsapp: d.phone && d.phone !== "-" ? d.phone : prev.whatsapp,
+          productionHouseName: d.phName || prev.productionHouseName,
+        }));
+        if (d.phName) {
+          updatePortalUser({ productionHouseName: d.phName });
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, [updatePortalUser]);
 
   const initials = profile.name
     .split(" ")
@@ -83,7 +128,7 @@ export default function KontributorProfilePage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     const nextProfile: ProfileData = {
       name: draft.name.trim() || profile.name,
       email: draft.email.trim() || profile.email,
@@ -113,6 +158,15 @@ export default function KontributorProfilePage() {
       // ignore storage errors
     }
     setIsEditing(false);
+    try {
+      await api.patch("/creator/profile", {
+        fullName: nextProfile.name,
+        phone: nextProfile.whatsapp,
+        phName: nextProfile.productionHouseName,
+      });
+    } catch {
+      // local state & storage already updated
+    }
   };
 
   return (
@@ -403,7 +457,7 @@ export default function KontributorProfilePage() {
                 Tanggal Aktivasi
               </p>
               <p className="text-sm font-bold text-foreground mt-1.5 tabular-nums">
-                10 Okt 2026
+                {activatedAt}
               </p>
             </div>
           </div>

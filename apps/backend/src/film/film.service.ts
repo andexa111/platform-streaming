@@ -20,6 +20,66 @@ export class FilmService {
     private r2Service: R2Service,
   ) {}
 
+  private slugify(text: string): string {
+    return text
+      .toString()
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/[^\w\-]+/g, '')
+      .replace(/\-\-+/g, '-')
+      .replace(/(^-+|-+$)/g, '');
+  }
+
+  private async resolveNamedRelations(
+    rawNames: string[] | undefined,
+    fallbackPrefix: string,
+    initialIds: number[] | undefined,
+    findExisting: (name: string, slug: string) => Promise<{ id: number } | null>,
+  ) {
+    const connectIds = new Set<number>(initialIds || []);
+    const toCreate: { name: string; slug: string }[] = [];
+    const seenSlugs = new Set<string>();
+
+    for (const rawName of rawNames || []) {
+      const name = (rawName || '').trim();
+      if (!name) continue;
+      const slug = this.slugify(name) || `${fallbackPrefix}-${Date.now()}`;
+      if (seenSlugs.has(slug)) continue;
+      seenSlugs.add(slug);
+
+      const existing = await findExisting(name, slug);
+      if (existing) {
+        connectIds.add(existing.id);
+      } else {
+        toCreate.push({ name, slug });
+      }
+    }
+
+    return {
+      connect: Array.from(connectIds).map((id) => ({ id })),
+      ...(toCreate.length > 0 ? { create: toCreate } : {}),
+    };
+  }
+
+  private resolveGenreRelations(genreIds?: number[], genreNames?: string[]) {
+    return this.resolveNamedRelations(genreNames, 'genre', genreIds, (name, slug) =>
+      this.prisma.genre.findFirst({
+        where: { OR: [{ slug }, { name: { equals: name, mode: 'insensitive' } }] },
+        select: { id: true },
+      }),
+    );
+  }
+
+  private resolveCategoryRelations(categoryNames: string[]) {
+    return this.resolveNamedRelations(categoryNames, 'kategori', undefined, (name, slug) =>
+      this.prisma.category.findFirst({
+        where: { OR: [{ slug }, { name: { equals: name, mode: 'insensitive' } }] },
+        select: { id: true },
+      }),
+    );
+  }
+
   // ==================== CREATE ====================
 
   /**
@@ -29,6 +89,13 @@ export class FilmService {
    */
   async create(dto: CreateFilmDto) {
     const { genreIds, genreNames, actorNames, categoryNames, scheduled_at, published_start, published_end, directorsInput, actorsInput, producersInput, productionHousesInput, ...filmData } = dto;
+
+    const genreRelation = (genreIds?.length || genreNames?.length)
+      ? await this.resolveGenreRelations(genreIds, genreNames)
+      : undefined;
+    const categoryRelation = categoryNames?.length
+      ? await this.resolveCategoryRelations(categoryNames)
+      : undefined;
 
     if (directorsInput?.length) {
       filmData.director = directorsInput.map(d => d.name).join(', ');
@@ -50,19 +117,8 @@ export class FilmService {
         published_start: published_start ? this.getWibStart(published_start) : null,
         published_end: published_end ? this.getWibEnd(published_end) : null,
 
-        // Hubungkan genre (bisa pilih yang ada atau buat baru)
-        genres: (genreIds?.length || genreNames?.length)
-          ? {
-              connect: genreIds?.map((id) => ({ id })) || [],
-              connectOrCreate: genreNames?.map((name) => {
-                const slug = name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
-                return {
-                  where: { name },
-                  create: { name, slug },
-                };
-              }) || [],
-            }
-          : undefined,
+        // Hubungkan genre (bisa pilih yang ada atau buat baru tanpa bentrok slug/case)
+        genres: genreRelation,
 
         // Hubungkan/buat directors
         directors: directorsInput?.length
@@ -102,17 +158,7 @@ export class FilmService {
           : undefined,
 
         // Buat kategori baru atau hubungkan yang sudah ada
-        categories: categoryNames?.length
-          ? {
-              connectOrCreate: categoryNames.map((name) => {
-                const slug = name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
-                return {
-                  where: { name },
-                  create: { name, slug },
-                };
-              }),
-            }
-          : undefined,
+        categories: categoryRelation,
 
         // Hubungkan/buat production houses
         production_houses: productionHousesInput?.length
@@ -329,6 +375,38 @@ export class FilmService {
     return film;
   }
 
+  /**
+   * Ambil detail 1 film berdasarkan slug judul atau ID numerik
+   */
+  async findOneBySlugOrId(identifier: string) {
+    const trimmed = decodeURIComponent(identifier || '').trim();
+    if (/^\d+$/.test(trimmed)) {
+      return this.findOne(Number(trimmed));
+    }
+
+    const targetSlug = this.slugify(trimmed);
+    if (!targetSlug) {
+      throw new NotFoundException(`Film "${identifier}" tidak ditemukan`);
+    }
+
+    const candidates = await this.prisma.film.findMany({
+      where: { is_deleted: false },
+      select: { id: true, title: true, is_published: true },
+      orderBy: [{ is_published: 'desc' }, { createdAt: 'desc' }],
+    });
+
+    const matched = candidates.find((film) => {
+      const baseSlug = this.slugify(film.title);
+      return baseSlug === targetSlug || `${baseSlug}-${film.id}` === targetSlug;
+    });
+
+    if (!matched) {
+      throw new NotFoundException(`Film "${identifier}" tidak ditemukan`);
+    }
+
+    return this.findOne(matched.id);
+  }
+
   // ==================== UPDATE ====================
 
   /**
@@ -387,16 +465,10 @@ export class FilmService {
 
     // Update genre: hapus semua relasi lama, hubungkan yang baru
     if (genreIds !== undefined || genreNames !== undefined) {
+      const genreRelation = await this.resolveGenreRelations(genreIds, genreNames);
       updateData.genres = {
         set: [], // Disconnect semua genre lama
-        connect: genreIds?.map((id) => ({ id })) || [],
-        connectOrCreate: genreNames?.map((name) => {
-          const slug = name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
-          return {
-            where: { name },
-            create: { name, slug },
-          };
-        }) || [],
+        ...genreRelation,
       };
     }
 
@@ -451,17 +523,10 @@ export class FilmService {
 
     // Update kategori: hapus semua relasi lama, buat/hubungkan yang baru
     if (categoryNames !== undefined) {
+      const categoryRelation = await this.resolveCategoryRelations(categoryNames);
       updateData.categories = {
         set: [], // Disconnect semua kategori lama
-        ...(categoryNames.length > 0 && {
-          connectOrCreate: categoryNames.map((name) => {
-            const slug = name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w\-]+/g, '').replace(/\-\-+/g, '-');
-            return {
-              where: { name },
-              create: { name, slug },
-            };
-          }),
-        }),
+        ...categoryRelation,
       };
     }
 
@@ -613,32 +678,13 @@ export class FilmService {
       };
     }
 
-    // Admin / Superadmin always have access
-    if (user.role === 'admin' || user.role === 'superadmin') {
-      return {
-        has_access: true,
-        expires_at: null,
-        coin_price: film.coin_price || 15,
-        user_coins: user.coins,
-        is_admin: true,
-      };
-    }
-
-    const access = await this.prisma.userFilmAccess.findUnique({
-      where: {
-        userId_filmId: { userId, filmId },
-      },
-    });
-
-    const now = new Date();
-    const hasAccess = !!access && access.expires_at > now;
-
+    // Setiap user yang sudah login memiliki akses menonton (tanpa sistem koin/subscription)
     return {
-      has_access: hasAccess,
-      expires_at: access ? access.expires_at : null,
-      coin_price: film.coin_price || 15,
+      has_access: true,
+      expires_at: null,
+      coin_price: 0,
       user_coins: user.coins,
-      is_admin: false,
+      is_admin: user.role === 'admin' || user.role === 'superadmin',
     };
   }
 

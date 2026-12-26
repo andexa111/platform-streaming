@@ -8,7 +8,10 @@ import {
   Delete,
   UseGuards,
   ParseIntPipe,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { BannerAdService } from './banner-ad.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -22,6 +25,60 @@ export class BannerAdController {
   @Get('active')
   findActive() {
     return this.bannerAdService.findActive();
+  }
+
+  @Get('festival')
+  getFestivalBanner() {
+    return this.bannerAdService.getFestivalBanner();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('festival')
+  saveFestivalBanner(
+    @Body()
+    dto: {
+      enabled: boolean;
+      desktop?: string;
+      mobile?: string;
+      ctaText?: string;
+    },
+  ) {
+    return this.bannerAdService.saveFestivalBanner(dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('festival/upload')
+  @UseInterceptors(FileInterceptor('image'))
+  uploadFestivalBannerImage(@UploadedFile() file?: Express.Multer.File) {
+    return this.bannerAdService.uploadFestivalBannerImage(file);
+  }
+
+  @Get('tutorials')
+  getPortalTutorials() {
+    return this.bannerAdService.getPortalTutorials();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('tutorials')
+  savePortalTutorials(
+    @Body()
+    dto: {
+      kontributor?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
+      peserta?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
+    },
+  ) {
+    return this.bannerAdService.savePortalTutorials(dto);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('tutorials/upload')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadTutorialPdf(@UploadedFile() file?: Express.Multer.File) {
+    return this.bannerAdService.uploadTutorialPdf(file);
   }
 
   // Endpoint kelola admin/superadmin

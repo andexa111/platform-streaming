@@ -35,6 +35,8 @@ import { formatNowWib, usePortalTransactionStore } from '@/lib/portal-transactio
 import { cn } from '@/lib/utils';
 import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModal';
 import { TorPdfModal } from '@/components/legal/TorPdfModal';
+import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
+import { printPortalInvoice } from '@/lib/official-docs';
 
 type JalurPeserta = 'umum' | 'pelajar';
 type FormPreviewState = 'default' | 'filled' | 'error' | 'uploading';
@@ -47,54 +49,90 @@ export default function PesertaAktivasiPage() {
   const { user, updatePortalUser } = usePortalAuthStore();
   const { upsertTransaction } = usePortalTransactionStore();
 
-  // Default langsung di Step 2 (Verifikasi Data - Umum) sesuai alur awal setelah daftar
-  const [step, setStep] = useState<1 | 2 | 3>(2);
+  // Mulai dari Step 1 (Pilih Jalur) sesuai alur
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [jalur, setJalur] = useState<JalurPeserta>('umum');
+  const [jalurSelected, setJalurSelected] = useState(false);
   const [verifikasiState, setVerifikasiState] = useState<VerifikasiSubState>('form');
-  const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('filled');
+  const [formPreviewState, setFormPreviewState] = useState<FormPreviewState>('default');
 
   // Form fields (Umum & Pelajar)
-  const [nama, setNama] = useState(user?.name || 'Dimas Pratama');
-  const [whatsapp, setWhatsapp] = useState(user?.phone || '081234567890');
-  const [sekolah, setSekolah] = useState(user?.schoolName || 'SMA Negeri 3 Yogyakarta');
+  const [nama, setNama] = useState(user?.name || '');
+  const [whatsapp, setWhatsapp] = useState(user?.phone || '');
+  const [sekolah, setSekolah] = useState(user?.schoolName || '');
   const [jenjang, setJenjang] = useState<'SD' | 'SMP' | 'SMA' | 'SMK'>('SMA');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [docName, setDocName] = useState('ktp_dimas_pratama.jpg');
+  const [docName, setDocName] = useState('');
+  const [googleNamePopupOpen, setGoogleNamePopupOpen] = useState(false);
 
   useEffect(() => {
-    api
-      .get('/onboarding/status')
-      .then((res) => {
-        const d = res.data;
-        if (!d?.started) return;
-        if (d.fullName) setNama(d.fullName);
-        if (d.phone) setWhatsapp(d.phone);
-        if (d.schoolName) setSekolah(d.schoolName);
-        if (d.roleTarget === 'peserta_pelajar') setJalur('pelajar');
-        if (d.roleTarget === 'peserta_umum') setJalur('umum');
-
-        if (d.onboardingStatus === 'PENDING_DOCS') {
-          setStep(2);
-          setVerifikasiState('waiting');
-        } else if (d.onboardingStatus === 'REJECTED') {
-          setStep(2);
-          setVerifikasiState('rejected');
-        } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
-          setVerifikasiState('verified');
-          setStep(3);
-        } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
-          setVerifikasiState('verified');
-          setPaymentStatus('paid');
-          setStep(3);
-        } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
-          updatePortalUser({ status: 'unlocked' });
-        }
-      })
-      .catch(() => {
-        // fallback to local preview state
-      });
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('google') === '1') {
+        setGoogleNamePopupOpen(true);
+      }
+    }
   }, []);
-  const [docSize, setDocSize] = useState('1,4 MB');
+
+  useEffect(() => {
+    if (user?.name && !nama) setNama(user.name);
+    if (user?.phone && !whatsapp) setWhatsapp(user.phone);
+    if (user?.schoolName && !sekolah) setSekolah(user.schoolName);
+  }, [user, nama, whatsapp, sekolah]);
+
+  useEffect(() => {
+    const syncStatus = () => {
+      api
+        .get('/onboarding/status')
+        .then((res) => {
+          const d = res.data;
+          if (!d?.started) return;
+          if (d.fullName) setNama(d.fullName);
+          if (d.phone) setWhatsapp(d.phone);
+          if (d.schoolName) setSekolah(d.schoolName);
+          if (d.roleTarget === 'peserta_pelajar') {
+            setJalur('pelajar');
+            setJalurSelected(true);
+          }
+          if (d.roleTarget === 'peserta_umum') {
+            setJalur('umum');
+            setJalurSelected(true);
+          }
+
+          if (d.onboardingStatus === 'PENDING_DOCS') {
+            setStep(2);
+            setVerifikasiState('waiting');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'REJECTED') {
+            setStep(2);
+            setVerifikasiState('rejected');
+            updatePortalUser({ status: 'locked' });
+          } else if (d.onboardingStatus === 'APPROVED_FOR_PAYMENT') {
+            setVerifikasiState('verified');
+            updatePortalUser({ status: 'waiting_payment' });
+            setStep(3);
+          } else if (d.onboardingStatus === 'PAID_FILLING_FORM' || d.onboardingStatus === 'PENDING_FINAL_ACC') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+            setStep(3);
+          } else if (d.onboardingStatus === 'ACTIVE_UNLOCKED') {
+            setVerifikasiState('verified');
+            setPaymentStatus('paid');
+            updatePortalUser({ status: 'unlocked' });
+          }
+        })
+        .catch(() => {
+          // fallback if unauthenticated
+        });
+    };
+
+    syncStatus();
+    if (user?.status === 'unlocked') return;
+    const timer = setInterval(syncStatus, 8000);
+    return () => clearInterval(timer);
+  }, [user?.status]);
+  const [docSize, setDocSize] = useState('');
   const [uploadProgress, setUploadProgress] = useState(68);
   const [fieldErrors, setFieldErrors] = useState<{
     nama?: string;
@@ -155,19 +193,8 @@ export default function PesertaAktivasiPage() {
 
   const handleSelectJalur = (next: JalurPeserta) => {
     setJalur(next);
+    setJalurSelected(true);
     setFieldErrors({});
-    if (next === 'pelajar') {
-      setNama(formPreviewState === 'default' ? '' : 'Nadia Kusuma');
-      setWhatsapp(formPreviewState === 'default' ? '' : '081298765432');
-      setSekolah(formPreviewState === 'default' ? '' : 'SMA Negeri 3 Yogyakarta');
-      setDocName(formPreviewState === 'default' ? '' : 'surat_keterangan_sman3_yk.pdf');
-      setDocSize(formPreviewState === 'default' ? '' : '840 KB');
-    } else {
-      setNama(formPreviewState === 'default' ? '' : 'Dimas Pratama');
-      setWhatsapp(formPreviewState === 'default' ? '' : '081234567890');
-      setDocName(formPreviewState === 'default' ? '' : 'ktp_dimas_pratama.jpg');
-      setDocSize(formPreviewState === 'default' ? '' : '1,4 MB');
-    }
   };
 
   const applyFormPreviewState = (state: FormPreviewState) => {
@@ -185,18 +212,9 @@ export default function PesertaAktivasiPage() {
     }
 
     if (state === 'filled') {
-      if (jalur === 'pelajar') {
-        setNama('Nadia Kusuma');
-        setSekolah('SMA Negeri 3 Yogyakarta');
-        setWhatsapp('081298765432');
-        setDocName('surat_keterangan_sman3_yk.pdf');
-        setDocSize('840 KB');
-      } else {
-        setNama('Dimas Pratama');
-        setWhatsapp('081234567890');
-        setDocName('ktp_dimas_pratama.jpg');
-        setDocSize('1,4 MB');
-      }
+      setNama(user?.name || '');
+      setWhatsapp(user?.phone || '');
+      setSekolah(user?.schoolName || '');
       return;
     }
 
@@ -213,17 +231,20 @@ export default function PesertaAktivasiPage() {
       return;
     }
 
-    // uploading
-    setNama(jalur === 'pelajar' ? 'Nadia Kusuma' : 'Dimas Pratama');
-    setWhatsapp(jalur === 'pelajar' ? '081298765432' : '081234567890');
-    setDocName(jalur === 'pelajar' ? 'surat_keterangan_sman3_yk.pdf' : 'ktp_dimas_pratama.jpg');
-    setDocSize(jalur === 'pelajar' ? '840 KB' : '1,4 MB');
     setUploadProgress(68);
   };
 
   const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        doc: 'Ukuran file maksimal 1 MB. Silakan kompres file terlebih dahulu.',
+      }));
+      e.target.value = '';
+      return;
+    }
     if (uploadTimerRef.current) clearInterval(uploadTimerRef.current);
 
     const sizeText = file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
@@ -282,11 +303,20 @@ export default function PesertaAktivasiPage() {
       await api.post('/onboarding/accept-tos', { agreed: true });
       if (selectedFile) {
         const fd = new FormData();
-        fd.append('ktp', selectedFile);
+        fd.append(jalur === 'pelajar' ? 'supporting' : 'ktp', selectedFile);
         await api.post('/onboarding/upload-documents', fd);
       }
-    } catch {
-      // Allow UI preview state transition even in offline/demo mode
+    } catch (err: any) {
+      if (err?.response?.status && err.response.status !== 401) {
+        const msg = Array.isArray(err.response?.data?.message)
+          ? err.response.data.message[0]
+          : err.response?.data?.message;
+        if (msg) {
+          setFieldErrors({ doc: msg });
+          return;
+        }
+      }
+      // Allow UI preview state transition in offline/demo mode
     }
     setVerifikasiState('waiting');
     updatePortalUser({ status: 'locked' });
@@ -385,30 +415,14 @@ export default function PesertaAktivasiPage() {
       <Script src={MIDTRANS_SNAP_SCRIPT_URL} data-client-key={MIDTRANS_CLIENT_KEY} strategy="lazyOnload" />
       {/* Top Bar Back Link + Page Title */}
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/peserta/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Dashboard</span>
-          </Link>
-
-          {/* Switcher Jalur cepat agar mudah dicek backend/tim */}
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/70 border border-border">
-            <button
-              type="button"
-              onClick={() => handleSelectJalur('umum')}
-              className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors', jalur === 'umum' ? 'bg-peserta text-white shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-            >
-              Jalur Umum
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectJalur('pelajar')}
-              className={cn('px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors', jalur === 'pelajar' ? 'bg-peserta text-white shadow-sm' : 'text-muted-foreground hover:text-foreground')}
-            >
-              Jalur Pelajar
-            </button>
+        {user?.status === 'unlocked' && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link href="/peserta/dashboard" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-semibold text-foreground transition-colors">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Kembali ke Dashboard</span>
+            </Link>
           </div>
-        </div>
+        )}
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -430,22 +444,43 @@ export default function PesertaAktivasiPage() {
             { id: 2 as const, label: 'Verifikasi Data' },
             { id: 3 as const, label: 'Pembayaran' },
           ].map((item) => {
+            const isVerifikasiLocked = item.id === 2 && !jalurSelected;
+            const isPaymentLocked = item.id === 3 && verifikasiState !== 'verified';
+            const isLockedStep = isVerifikasiLocked || isPaymentLocked;
             const isActive = step === item.id;
-            const isDone = step > item.id;
+            const isDone = step > item.id || (item.id === 2 && verifikasiState === 'verified');
+            const lockTitle = isVerifikasiLocked
+              ? 'Pilih jalur Umum atau Pelajar terlebih dahulu'
+              : isPaymentLocked
+              ? 'Dokumen harus diverifikasi Admin Kurator terlebih dahulu'
+              : undefined;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setStep(item.id)}
+                disabled={isLockedStep}
+                onClick={() => {
+                  if (!isLockedStep) setStep(item.id);
+                }}
+                title={lockTitle}
                 className={cn(
-                  'flex items-center gap-3 rounded-xl p-3 text-left transition-colors',
-                  isActive ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-peserta text-peserta' : isDone ? 'bg-muted/50 text-foreground' : 'bg-muted/35 text-muted-foreground hover:text-foreground',
+                  'flex items-center justify-between gap-3 rounded-xl p-3 text-left transition-colors',
+                  isLockedStep
+                    ? 'bg-muted/25 text-muted-foreground/60 cursor-not-allowed'
+                    : isActive
+                    ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-peserta text-peserta'
+                    : isDone
+                    ? 'bg-muted/50 text-foreground'
+                    : 'bg-muted/35 text-muted-foreground hover:text-foreground',
                 )}
               >
-                <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-peserta text-white' : 'bg-muted text-muted-foreground')}>
-                  {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                <span className="flex items-center gap-3">
+                  <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0', isActive || isDone ? 'bg-peserta text-white' : 'bg-muted text-muted-foreground')}>
+                    {isDone ? <Check className="w-4 h-4" aria-hidden="true" /> : item.id}
+                  </span>
+                  <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
                 </span>
-                <span className="text-xs sm:text-sm font-semibold">{item.label}</span>
+                {isLockedStep && <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />}
               </button>
             );
           })}
@@ -475,7 +510,7 @@ export default function PesertaAktivasiPage() {
               },
             ] as const
           ).map((item) => {
-            const selected = jalur === item.id;
+            const selected = jalurSelected && jalur === item.id;
             const Icon = item.Icon;
             return (
               <article
@@ -601,15 +636,9 @@ export default function PesertaAktivasiPage() {
               <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-foreground">{jalur === 'umum' ? 'Foto KTP' : 'Surat Keterangan Sekolah'}</span>
-                  {jalur === 'pelajar' && (
-                    <button type="button" onClick={() => alert('Template Surat Keterangan Sekolah akan diunduh dari backend.')} className="inline-flex items-center gap-1 text-xs font-semibold text-peserta hover:underline">
-                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Unduh Template</span>
-                    </button>
-                  )}
                 </div>
 
-                <input ref={docInputRef} type="file" accept={jalur === 'umum' ? 'image/*' : '.pdf,image/*'} onChange={handleDocUpload} className="hidden" />
+                <input ref={docInputRef} type="file" accept=".pdf,image/*" onChange={handleDocUpload} className="hidden" />
 
                 {formPreviewState === 'uploading' ? (
                   <div className="rounded-xl bg-muted/45 border border-border p-4 flex flex-col gap-2">
@@ -1000,7 +1029,32 @@ export default function PesertaAktivasiPage() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Peserta FFAB",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        schoolName: jalur === "pelajar" ? sekolah : undefined,
+                        packageName:
+                          jalur === "pelajar"
+                            ? "Paket Pendaftaran Peserta Pelajar Festival Film FFAB (Kuota 1 Slot Film)"
+                            : "Paket Pendaftaran Peserta Umum Festival Film FFAB (Kuota 1 Slot Film)",
+                        amount: priceAmount,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
@@ -1068,7 +1122,32 @@ export default function PesertaAktivasiPage() {
                 <div className="w-full grid grid-cols-2 gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() =>
+                      printPortalInvoice({
+                        invoiceNumber: INVOICE_NO,
+                        status: "paid",
+                        statusLabel: "PAID (LUNAS)",
+                        issuedDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        paidDate: new Date().toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "long",
+                          year: "numeric",
+                        }),
+                        customerName: nama || user?.name || "Peserta FFAB",
+                        customerEmail: user?.email || "-",
+                        customerPhone: whatsapp || user?.phone || undefined,
+                        schoolName: jalur === "pelajar" ? sekolah : undefined,
+                        packageName:
+                          jalur === "pelajar"
+                            ? "Paket Pendaftaran Peserta Pelajar Festival Film FFAB (Kuota 1 Slot Film)"
+                            : "Paket Pendaftaran Peserta Umum Festival Film FFAB (Kuota 1 Slot Film)",
+                        amount: priceAmount,
+                      })
+                    }
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-border bg-background hover:bg-muted text-foreground text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1189,23 +1268,59 @@ export default function PesertaAktivasiPage() {
         </div>
       )}
 
+      <GoogleFullNamePopup
+        open={googleNamePopupOpen}
+        initialName={user?.name || nama}
+        accent="peserta"
+        onConfirm={(confirmedName) => {
+          setNama(confirmedName);
+          updatePortalUser({ name: confirmedName });
+          setGoogleNamePopupOpen(false);
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("google");
+            window.history.replaceState({}, "", url.toString());
+          }
+        }}
+      />
+
       <LegalDocModal
         docType={activeLegalDoc}
         onClose={() => setActiveLegalDoc(null)}
         requireScrollToBottom={activeLegalDoc === 'terms' || activeLegalDoc === 'privacy' || activeLegalDoc === 'payment' || activeLegalDoc === 'refund'}
         onConfirmRead={
           activeLegalDoc === 'terms'
-            ? () => setReadDocs((prev) => ({ ...prev, terms: true }))
+            ? () => {
+                setReadDocs((prev) => ({ ...prev, terms: true }));
+                setTimeout(() => setActiveLegalDoc('privacy'), 160);
+              }
             : activeLegalDoc === 'privacy'
-              ? () => setReadDocs((prev) => ({ ...prev, privacy: true }))
+              ? () => {
+                  setReadDocs((prev) => ({ ...prev, privacy: true }));
+                  setTimeout(() => setTorModalOpen(true), 160);
+                }
               : activeLegalDoc === 'payment'
-                ? () => setReadPaymentDocs((prev) => ({ ...prev, payment: true }))
+                ? () => {
+                    setReadPaymentDocs((prev) => ({ ...prev, payment: true }));
+                    setTimeout(() => setActiveLegalDoc('refund'), 160);
+                  }
                 : activeLegalDoc === 'refund'
-                  ? () => setReadPaymentDocs((prev) => ({ ...prev, refund: true }))
+                  ? () => {
+                      setReadPaymentDocs((prev) => ({ ...prev, refund: true }));
+                      setAgreedToPayment(true);
+                    }
                   : undefined
         }
       />
-      <TorPdfModal open={torModalOpen} onClose={() => setTorModalOpen(false)} onConfirmRead={() => setReadDocs((prev) => ({ ...prev, tor: true }))} />
+      <TorPdfModal
+        open={torModalOpen}
+        onClose={() => setTorModalOpen(false)}
+        title="Juknis & Terms of Reference (ToR) Festival FFAB"
+        onConfirmRead={() => {
+          setReadDocs((prev) => ({ ...prev, tor: true }));
+          setAgreeVerifikasi(true);
+        }}
+      />
     </div>
   );
 }

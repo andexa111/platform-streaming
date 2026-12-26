@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  Compass,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -164,6 +166,16 @@ export function KuratorHeader({
                   {currentKurator.roleLabel}
                 </p>
               </div>
+
+              <Link
+                href="/home"
+                role="menuitem"
+                onClick={() => setDropdownOpen(false)}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-foreground hover:bg-muted transition-colors text-left"
+              >
+                <Compass className="w-4 h-4 shrink-0 text-peserta" aria-hidden="true" />
+                <span>Halaman User</span>
+              </Link>
 
               <button
                 type="button"

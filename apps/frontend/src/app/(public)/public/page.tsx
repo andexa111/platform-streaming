@@ -12,6 +12,7 @@ import { GENRES } from "@/constants/video-data";
 import { Ads } from "@/components/home/Ads";
 import { BannerAdsRow } from "@/components/home/BannerAdsRow";
 import { FestivalCtaCard } from "@/components/home/FestivalCtaCard";
+import { ContributorsConstellation } from "@/components/home/ContributorsConstellation";
 
 export default function PublicPage() {
   const [sections, setSections] = useState<any[]>([]);
@@ -135,8 +136,14 @@ export default function PublicPage() {
               <VideoSection
                 title={sec.title}
                 videos={sec.films}
-                isComingSoon={sec.sectionNum === 2}
-                viewAllHref={sec.sectionNum === 2 ? "/movies?upcoming=true" : sec.categorySlug ? `/movies?category=${encodeURIComponent(sec.categorySlug)}` : "/movies"}
+                isComingSoon={sec.sectionNum === 2 && !sec.categorySlug}
+                viewAllHref={
+                  sec.categorySlug
+                    ? `/movies?category=${encodeURIComponent(sec.categorySlug)}`
+                    : sec.sectionNum === 2
+                      ? "/movies?upcoming=true"
+                      : "/movies"
+                }
                 className={sec.sectionNum % 2 === 0 ? "bg-secondary/20" : ""}
               />
               {index === 0 && <BannerAdsRow />}
@@ -148,8 +155,11 @@ export default function PublicPage() {
       {/* Ads Section */}
       <Ads />
 
+      {/* Contributors Constellation Section */}
+      <ContributorsConstellation />
+
       {/* Genres Section */}
-      <section className="py-24 px-6 bg-background relative border-t border-border overflow-hidden">
+      <section className="py-24 px-6 bg-background relative border-t border-foreground/10 dark:border-border overflow-hidden">
         <div className="absolute -left-1/4 top-0 w-[500px] h-[500px] bg-brand/10 blur-[120px] rounded-full mix-blend-screen pointer-events-none" />
         <div className="max-w-7xl mx-auto space-y-12 relative z-10">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
@@ -160,8 +170,14 @@ export default function PublicPage() {
               </h2>
               <p className="text-muted-foreground text-lg">Jelajahi beragam kategori karya yang telah dikurasi untuk pengalaman menonton yang lebih bermakna.</p>
             </div>
-            <Link href="/genres" className="group inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-blue-400 transition-colors bg-brand/10 hover:bg-brand/20 px-4 py-2 rounded-full">
-              Jelajahi Genre <Icon name="chevron-right" className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            <Link
+              href="/genres"
+              className="group flex items-center gap-1.5 self-start sm:self-auto text-xs md:text-sm font-bold text-foreground/70 hover:text-brand transition-all duration-300"
+            >
+              Lihat Semua
+              <div className="w-6 h-6 md:w-8 md:h-8 rounded-full border border-border bg-card/50 flex items-center justify-center group-hover:bg-brand group-hover:border-brand transition-all shadow-sm">
+                <Icon name="arrow-right" className="w-3 h-3 md:w-4 md:h-4 text-foreground group-hover:text-white transform group-hover:translate-x-1 transition-all" />
+              </div>
             </Link>
           </div>
 

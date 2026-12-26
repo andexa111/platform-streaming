@@ -19,6 +19,7 @@ import {
   type PesertaVerifyStatus,
 } from "@/lib/kurator-store";
 import { TablePagination } from "@/components/portal/TablePagination";
+import { api } from "@/lib/api";
 
 const STATUS_META: Record<
   PesertaVerifyStatus,
@@ -62,7 +63,70 @@ export default function KuratorVerifikasiPesertaPage() {
 
   useEffect(() => {
     const sync = () => setItems(loadPesertaRegistrations());
-    sync();
+
+    api
+      .get("/admin/creator/registrations")
+      .then((res) => {
+        if (!Array.isArray(res.data)) {
+          sync();
+          return;
+        }
+        const pesertaRows: PesertaRegistrationItem[] = res.data
+          .filter(
+            (r: any) =>
+              r.roleTarget === "peserta_umum" || r.roleTarget === "peserta_pelajar"
+          )
+          .map((r: any) => {
+            const track: PesertaTrack =
+              r.roleTarget === "peserta_pelajar" ? "pelajar" : "umum";
+            const status: PesertaVerifyStatus =
+              r.onboardingStatus === "REJECTED"
+                ? "rejected"
+                : r.onboardingStatus === "APPROVED_FOR_PAYMENT" ||
+                  r.onboardingStatus === "PAID_FILLING_FORM" ||
+                  r.onboardingStatus === "PENDING_FINAL_ACC" ||
+                  r.onboardingStatus === "ACTIVE_UNLOCKED"
+                ? "approved"
+                : "pending";
+            const rawDocKey = r.supportingDocKey || r.ktpDocKey || "";
+            return {
+              id: String(r.id),
+              code: `PST-${new Date(r.createdAt || Date.now()).getFullYear()}-${String(r.id).padStart(3, "0")}`,
+              fullName: r.fullName || r.user?.name || "Peserta",
+              email: r.user?.email || "-",
+              whatsapp: r.phone || "-",
+              track,
+              institution: r.schoolName || undefined,
+              documentLabel: track === "pelajar" ? "Surat Kepala Sekolah" : "KTP",
+              documentFileName: rawDocKey
+                ? String(rawDocKey).split("/").pop() || "Dokumen_Peserta"
+                : "Belum diunggah",
+              documentPreviewUrl: "/banners/desktop.png",
+              submittedAt:
+                new Date(r.updatedAt || r.createdAt || Date.now()).toLocaleString(
+                  "id-ID",
+                  {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }
+                ) + " WIB",
+              status,
+              rejectionNote: r.rejectionReason || undefined,
+            };
+          });
+        if (pesertaRows.length > 0) {
+          setItems(pesertaRows);
+          return;
+        }
+        sync();
+      })
+      .catch(() => {
+        sync();
+      });
+
     window.addEventListener(KURATOR_STATE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {
@@ -122,11 +186,27 @@ export default function KuratorVerifikasiPesertaPage() {
     safePage * pageSize
   );
 
-  const openModal = (item: PesertaRegistrationItem) => {
+  const openModal = async (item: PesertaRegistrationItem) => {
     setSelectedItem(item);
     setDocLightboxOpen(false);
     setShowRejectBox(false);
     setRejectionNote(item.rejectionNote || "");
+    if (/^\d+$/.test(item.id)) {
+      try {
+        const res = await api.get(`/admin/creator/registrations/${item.id}/documents`);
+        const url =
+          item.track === "pelajar"
+            ? res.data?.supportingUrl || res.data?.ktpUrl
+            : res.data?.ktpUrl || res.data?.supportingUrl;
+        if (url) {
+          setSelectedItem((prev) =>
+            prev && prev.id === item.id ? { ...prev, documentPreviewUrl: url } : prev
+          );
+        }
+      } catch {
+        // Keep fallback preview URL
+      }
+    }
   };
 
   const closeModal = () => {
@@ -145,7 +225,16 @@ export default function KuratorVerifikasiPesertaPage() {
       minute: "2-digit",
     }) + " WIB";
 
-  const handleApprove = (target: PesertaRegistrationItem) => {
+  const handleApprove = async (target: PesertaRegistrationItem) => {
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: true,
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {
@@ -164,8 +253,18 @@ export default function KuratorVerifikasiPesertaPage() {
     closeModal();
   };
 
-  const handleReject = (target: PesertaRegistrationItem) => {
+  const handleReject = async (target: PesertaRegistrationItem) => {
     if (!rejectionNote.trim()) return;
+    if (/^\d+$/.test(target.id)) {
+      try {
+        await api.patch(`/admin/creator/registrations/${target.id}/verify-docs`, {
+          approved: false,
+          reason: rejectionNote.trim(),
+        });
+      } catch {
+        // Fallback to local preview state
+      }
+    }
     const updated = items.map((item) =>
       item.id === target.id
         ? {
@@ -523,25 +622,60 @@ export default function KuratorVerifikasiPesertaPage() {
                   <p className="text-xs font-bold text-foreground truncate">
                     {selectedItem.documentLabel} ({selectedItem.documentFileName})
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setDocLightboxOpen(true)}
-                    aria-label={`Lihat penuh ${selectedItem.documentLabel} ${selectedItem.fullName}`}
-                    className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={selectedItem.documentPreviewUrl}
-                      alt={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
-                      className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                    />
-                  </button>
+                  {selectedItem.documentPreviewUrl.toLowerCase().split("?")[0].endsWith(".pdf") ? (
+                    <div className="space-y-2">
+                      <iframe
+                        src={selectedItem.documentPreviewUrl}
+                        title={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                        className="w-full h-[300px] rounded-2xl border border-border bg-white"
+                      />
+                      <a
+                        href={selectedItem.documentPreviewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-peserta hover:underline"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Buka PDF Dokumen di Tab Baru</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDocLightboxOpen(true)}
+                      aria-label={`Lihat penuh ${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                      className="group relative rounded-2xl overflow-hidden border border-border bg-muted/40 aspect-[16/10] max-h-[300px] w-full flex items-center justify-center cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={selectedItem.documentPreviewUrl}
+                        alt={`${selectedItem.documentLabel} ${selectedItem.fullName}`}
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    </button>
+                  )}
                 </div>
               </div>
 
               {/* Footer Actions */}
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-border">
-                {!showRejectBox ? (
+                {selectedItem.status === "approved" ? (
+                  <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        Verifikasi sudah disetujui (lanjut ke tahap pembayaran) dan tidak dapat diubah lagi.
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem(null)}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-muted hover:bg-muted/80 text-sm font-semibold text-foreground"
+                    >
+                      Tutup
+                    </button>
+                  </div>
+                ) : !showRejectBox ? (
                   <>
                     <button
                       type="button"

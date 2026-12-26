@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   UserCheck,
   Film,
+  KeyRound,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { label: "Ringkasan", href: "/kurator/dashboard", icon: LayoutDashboard },
   { label: "Verifikasi Peserta", href: "/kurator/verifikasi-peserta", icon: UserCheck },
   { label: "Kurasi Film", href: "/kurator/kurasi-film", icon: Film },
+  { label: "Akses Manual (Temp)", href: "/kurator/akses-manual", icon: KeyRound },
 ] as const;
 
 export function KuratorSidebar({

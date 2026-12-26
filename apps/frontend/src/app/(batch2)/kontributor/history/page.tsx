@@ -25,7 +25,7 @@ function getStatusPillClass(status: SubmissionStatus): string {
 }
 
 export default function KontributorHistoryPage() {
-  const [items, setItems] = useState<SubmissionHistoryItem[]>(SUBMISSION_HISTORY_ITEMS);
+  const [items, setItems] = useState<SubmissionHistoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;

@@ -23,6 +23,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
+import sharp from 'sharp';
 import { FilmService } from './film.service';
 import { CreateFilmDto } from './dto/create-film.dto';
 import { UpdateFilmDto } from './dto/update-film.dto';
@@ -173,6 +174,102 @@ export class FilmController {
   }
 
   /**
+   * GET /films/slug/:slug
+   * Detail 1 film berdasarkan slug judul — PUBLIC (Guest bisa akses)
+   */
+  @Get('slug/:slug')
+  findOneBySlug(@Param('slug') slug: string) {
+    return this.filmService.findOneBySlugOrId(slug);
+  }
+
+  /**
+   * GET /films/:id/poster(.jpg)
+   * Mengirimkan poster film terkompresi (<= ~100 KB JPEG) secara publik
+   * agar crawler OG/WhatsApp menampilkan thumbnail tanpa terblokir ukuran atau bot worker.
+   */
+  @Get([':id/poster', ':id/poster.jpg'])
+  async getFilmPoster(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: express.Response,
+  ) {
+    const film = await this.filmService.findOne(id);
+    if (!film.poster_url) {
+      throw new NotFoundException('Poster film tidak ditemukan');
+    }
+
+    const posterUrl = film.poster_url.trim();
+    const mediaHost = (process.env.MEDIA_HOST || 'https://media.sinea.id').replace(/\/+$/, '');
+    let r2Key: string | null = null;
+
+    if (posterUrl.startsWith(mediaHost)) {
+      r2Key = posterUrl.slice(mediaHost.length).replace(/^\/+/, '').split('?')[0];
+    } else if (/^https?:\/\//i.test(posterUrl)) {
+      try {
+        const parsed = new URL(posterUrl);
+        if (parsed.hostname === 'media.sinea.id' || parsed.pathname.startsWith('/uploads/')) {
+          r2Key = parsed.pathname.replace(/^\/+/, '');
+        } else {
+          return res.redirect(posterUrl);
+        }
+      } catch {
+        return res.redirect(posterUrl);
+      }
+    } else if (posterUrl.startsWith('/uploads/') || posterUrl.startsWith('uploads/')) {
+      r2Key = posterUrl.replace(/^\/+/, '').split('?')[0];
+    } else if (posterUrl.startsWith('/')) {
+      const siteUrl = (process.env.FRONTEND_URL || 'https://sinea.id').replace(/\/+$/, '');
+      return res.redirect(`${siteUrl}${posterUrl}`);
+    }
+
+    if (!r2Key) {
+      throw new NotFoundException('Poster film tidak ditemukan');
+    }
+
+    const ext = path.extname(r2Key).toLowerCase();
+    let contentType =
+      ext === '.png'
+        ? 'image/png'
+        : ext === '.webp'
+        ? 'image/webp'
+        : ext === '.gif'
+        ? 'image/gif'
+        : 'image/jpeg';
+
+    let fileBuffer: Buffer | null = null;
+    try {
+      fileBuffer = await this.r2Service.getFromStorage(r2Key);
+    } catch {
+      const localPath = path.resolve('./public', r2Key);
+      if (fs.existsSync(localPath)) {
+        fileBuffer = fs.readFileSync(localPath);
+      }
+    }
+
+    if (!fileBuffer) {
+      throw new NotFoundException('Berkas poster tidak ditemukan');
+    }
+
+    // Kompres ke JPEG <= 600x900 (~40-120 KB) agar memenuhi batas ukuran thumbnail WhatsApp/OG (< 300 KB)
+    try {
+      fileBuffer = await sharp(fileBuffer)
+        .rotate()
+        .resize({ width: 600, height: 900, fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 82, progressive: true })
+        .toBuffer();
+      contentType = 'image/jpeg';
+    } catch {
+      // Fallback ke buffer asli jika sharp gagal memproses format tertentu
+    }
+
+    res.set({
+      'Content-Type': contentType,
+      'Content-Length': String(fileBuffer.length),
+      'Cache-Control': 'public, max-age=86400',
+    });
+    return res.send(fileBuffer);
+  }
+
+  /**
    * GET /films/:id
    * Detail 1 film — PUBLIC (Guest bisa akses)
    */
@@ -253,21 +350,23 @@ export class FilmController {
 
     const film = await this.filmService.findOne(id);
     const user = req.user;
+    const isAdminUser = user?.role === 'admin' || user?.role === 'superadmin';
 
-    // Check 30-day access or admin privileges
+    if ((film.is_deleted || !film.is_published) && !isAdminUser) {
+      throw new ForbiddenException('Film ini belum tersedia untuk ditonton');
+    }
+
+    // Check user access (wajib login)
     const accessInfo = await this.filmService.getFilmAccess(id, user.id);
     if (!accessInfo.has_access) {
-      throw new ForbiddenException(
-        `Anda belum membeli akses ke film ini (atau masa berlaku 30 hari telah habis). Silakan beli dengan ${film.coin_price || 15} koin.`
-      );
+      throw new ForbiddenException('Silakan login terlebih dahulu untuk menonton film ini.');
     }
 
     const now = new Date();
     if (
       film.published_start &&
       new Date(film.published_start) > now &&
-      user?.role !== 'admin' &&
-      user?.role !== 'superadmin'
+      !isAdminUser
     ) {
       throw new BadRequestException('Film ini belum dirilis');
     }
@@ -306,7 +405,11 @@ export class FilmController {
     });
 
     const mediaHost = process.env.MEDIA_HOST || 'https://media.sinea.id';
-    const streamUrl = `${mediaHost}/${film.video_id}`;
+    const baseStreamUrl = `${mediaHost}/${film.video_id}`;
+    const versionTag = film.updatedAt ? new Date(film.updatedAt).getTime() : Date.now();
+    const streamUrl = baseStreamUrl.includes('?')
+      ? baseStreamUrl
+      : `${baseStreamUrl}?v=${versionTag}`;
 
     return {
       filmId: film.id,
@@ -447,9 +550,10 @@ export class FilmController {
     const tempHlsDir = `./temp-uploads/hls-${filmId}`;
     const absoluteHlsDir = path.resolve(tempHlsDir);
 
-    if (!fs.existsSync(absoluteHlsDir)) {
-      fs.mkdirSync(absoluteHlsDir, { recursive: true });
+    if (fs.existsSync(absoluteHlsDir)) {
+      fs.rmSync(absoluteHlsDir, { recursive: true, force: true });
     }
+    fs.mkdirSync(absoluteHlsDir, { recursive: true });
 
     console.log(`🎬 [HLS Process] Memulai segmentasi HLS AES-128 untuk Film ID: ${filmId}`);
 
@@ -467,8 +571,8 @@ export class FilmController {
     const keyInfoContent = `${keyUri}\n${path.resolve(keyPath)}\n${iv}`;
     fs.writeFileSync(keyInfoPath, keyInfoContent);
 
-    // Segmentasi cepat HLS menggunakan FFmpeg dengan enkripsi
-    const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
+    // Segmentasi cepat HLS menggunakan FFmpeg dengan enkripsi & format piksel yuv420p agar kompatibel di semua browser
+    const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -pix_fmt yuv420p -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
 
     const { exec } = require('child_process');
     exec(cmd, async (err: any) => {
@@ -529,12 +633,13 @@ export class FilmController {
           try { fs.unlinkSync(keyInfoPath); } catch (e) {}
         }
 
-        const r2FolderPath = `films/${filmId}`;
+        const r2FolderPath = `films/${filmId}/v-${Date.now()}`;
+        await this.r2Service.deleteHlsFolder(`films/${filmId}`, [`films/${filmId}/video.mp4`]);
         await this.r2Service.uploadHlsFolder(absoluteHlsDir, r2FolderPath);
 
-        // Perbarui kolom video_id di database dengan path relatif index.m3u8
+        // Perbarui kolom video_id di database dengan path relatif index.m3u8 terversi
         await this.filmService.update(filmId, {
-          video_id: `films/${filmId}/index.m3u8`,
+          video_id: `${r2FolderPath}/index.m3u8`,
         } as any);
 
         console.log(`🎉 [HLS Process] Sukses memproses & mengunggah HLS AES-128 untuk Film ID: ${filmId}`);
@@ -709,9 +814,10 @@ export class FilmController {
     const tempHlsDir = `./temp-uploads/hls-${filmId}`;
     const absoluteHlsDir = path.resolve(tempHlsDir);
 
-    if (!fs.existsSync(absoluteHlsDir)) {
-      fs.mkdirSync(absoluteHlsDir, { recursive: true });
+    if (fs.existsSync(absoluteHlsDir)) {
+      fs.rmSync(absoluteHlsDir, { recursive: true, force: true });
     }
+    fs.mkdirSync(absoluteHlsDir, { recursive: true });
 
     console.log(`🎬 [HLS Process] Mengunduh video mentah dari R2 untuk Film ID: ${filmId}`);
 
@@ -736,7 +842,7 @@ export class FilmController {
       const keyInfoContent = `${keyUri}\n${path.resolve(keyPath)}\n${iv}`;
       fs.writeFileSync(keyInfoPath, keyInfoContent);
 
-      const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
+      const cmd = `ffmpeg -y -i "${absoluteRawPath}" -c:v libx264 -pix_fmt yuv420p -preset superfast -crf 26 -g 48 -keyint_min 48 -sc_threshold 0 -c:a aac -b:a 128k -hls_time 4 -hls_key_info_file "${path.resolve(keyInfoPath)}" -hls_playlist_type vod -hls_segment_filename "${absoluteHlsDir}/segment_%03d.ts" "${absoluteHlsDir}/index.m3u8"`;
 
       const { exec } = require('child_process');
       exec(cmd, async (err: any) => {
@@ -779,7 +885,8 @@ export class FilmController {
             try { fs.unlinkSync(keyInfoPath); } catch (e) {}
           }
 
-          const r2FolderPath = `films/${filmId}`;
+          const r2FolderPath = `films/${filmId}/v-${Date.now()}`;
+          await this.r2Service.deleteHlsFolder(`films/${filmId}`, [r2Key]);
           await this.r2Service.uploadHlsFolder(absoluteHlsDir, r2FolderPath);
 
           // Perbarui kolom video_id di database dengan path relatif index.m3u8

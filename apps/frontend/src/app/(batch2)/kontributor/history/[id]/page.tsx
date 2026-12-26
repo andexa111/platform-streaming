@@ -23,74 +23,182 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  SUBMISSION_HISTORY_ITEMS,
+  type SubmissionHistoryItem,
   type SubmissionLogEntry,
   type SubmissionStatus,
 } from "@/lib/kontributor-submissions";
+import { api, getMediaUrl } from "@/lib/api";
+import { compressPosterFile } from "@/lib/image-compress";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { cn } from "@/lib/utils";
 
 export default function KontributorSubmissionDetailPage() {
   const params = useParams<{ id: string }>();
   const { user } = usePortalAuthStore();
-  const kontributorName = user?.name || "Dimas Pratama";
-  const kontributorWhatsapp = "+62 812-3456-7890";
+  const kontributorName = user?.name || "-";
+  const kontributorWhatsapp = user?.phone || "-";
 
-  const submission = useMemo(
-    () =>
-      SUBMISSION_HISTORY_ITEMS.find((item) => item.id === params?.id) ||
-      SUBMISSION_HISTORY_ITEMS[0],
-    [params?.id]
-  );
-
-  // Status lokal agar frontend/backend bisa simulasi alur dinamis per film
-  const [status, setStatus] = useState<SubmissionStatus>(submission.status);
-  const [logs, setLogs] = useState<SubmissionLogEntry[]>(submission.logs);
+  const [submission, setSubmission] = useState<SubmissionHistoryItem | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<SubmissionStatus>("submitted");
+  const [logs, setLogs] = useState<SubmissionLogEntry[]>([]);
   const [resubmitNotice, setResubmitNotice] = useState<string | null>(null);
+  const [resubmitError, setResubmitError] = useState<string | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const [posterLoadError, setPosterLoadError] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [submittingResubmit, setSubmittingResubmit] = useState(false);
 
-  // Semua informasi film (read-only saat Verifikasi/Tayang/Ditolak, langsung terbuka untuk edit saat Perlu Revisi)
   const [formData, setFormData] = useState({
-    title: submission.title,
-    genre: submission.genre,
+    title: "",
+    genre: "Fiksi",
     year: "2026",
-    durationMinutes: String(submission.durationMinutes),
+    durationMinutes: "15",
     language: "Bahasa Indonesia",
-    synopsis: submission.synopsis,
-    directors: [
-      {
-        id: "dir-1",
-        name: submission.director,
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    producers: [
-      {
-        id: "prod-1",
-        name: "Raka Mahendra",
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    actors: [
-      {
-        id: "act-1",
-        name: "Raka Pratama",
-        role: "Pemeran Utama",
-        photoUrl: "/production-house-placeholder.png",
-      },
-      {
-        id: "act-2",
-        name: "Nadia Putri",
-        role: "Pemeran Pendukung",
-        photoUrl: "/production-house-placeholder.png",
-      },
-    ],
-    productionHouse: user?.productionHouseName || "Sinea Indie Studio",
+    synopsis: "",
+    directors: [{ id: "dir-1", name: "", photoUrl: "" }],
+    producers: [{ id: "prod-1", name: "", photoUrl: "" }],
+    actors: [{ id: "act-1", name: "", role: "", photoUrl: "" }],
+    others: [] as { id: string; name: string; role: string; photoUrl: string }[],
+    productionHouse: user?.productionHouseName || "-",
     productionHouseLogoUrl: user?.productionHouseLogoUrl || "/production-house-placeholder.png",
-    driveUrl: "https://drive.google.com/drive/folders/1sineaFilmFullAndTrailerDemo",
-    posterFileName: "poster_resmi_film.jpg",
-    posterPreviewUrl: "/production-house-placeholder.png",
+    driveUrl: "",
+    posterFileName: "Belum diunggah",
+    posterPreviewUrl: "",
   });
   const posterInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    api
+      .get("/creator/submissions/history")
+      .then((res) => {
+        if (!Array.isArray(res.data)) return;
+        const found = res.data.find((s: any) => String(s.id) === String(params?.id));
+        if (!found) return;
+
+        const formattedDate = new Date(found.submittedAt).toLocaleDateString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+        const mappedStatus: SubmissionStatus =
+          found.status === "ACCEPTED" || found.status === "PUBLISHED"
+            ? "diterima"
+            : found.status === "REVISION_REQUIRED"
+              ? "revisi"
+              : found.status === "REJECTED"
+                ? "ditolak"
+                : "submitted";
+        const statusLabel =
+          mappedStatus === "diterima"
+            ? "Diterima"
+            : mappedStatus === "revisi"
+              ? "Revisi"
+              : mappedStatus === "ditolak"
+                ? "Ditolak"
+                : "Submitted";
+
+        const mappedLogs: SubmissionLogEntry[] = Array.isArray(found.history) && found.history.length > 0
+          ? found.history.map((h: any) => ({
+              id: String(h.id),
+              type: mappedStatus,
+              label: h.status,
+              date: new Date(h.createdAt).toLocaleDateString("id-ID", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              }),
+              description: h.note || "Pembaruan status pengajuan.",
+            }))
+          : [
+              {
+                id: `log-${found.id}-sub`,
+                type: "submitted",
+                label: "Submitted",
+                date: formattedDate,
+                description: "Film berhasil dikirim ke sistem untuk ditinjau admin.",
+              },
+            ];
+
+        const item: SubmissionHistoryItem = {
+          id: String(found.id),
+          code: `SUB-${new Date(found.submittedAt).getFullYear()}-${String(found.id).padStart(4, "0")}`,
+          title: found.title,
+          genre: found.genre || "Fiksi",
+          durationMinutes: found.durationMinutes || 15,
+          submittedDate: formattedDate,
+          status: mappedStatus,
+          statusLabel,
+          synopsis: found.synopsis || "",
+          director: found.director || "-",
+          fileName: found.gdriveUrl || "-",
+          logs: mappedLogs,
+          ...(found.revisionNote
+            ? { revisionNote: { round: 1, date: formattedDate, reason: found.revisionNote } }
+            : {}),
+        };
+
+        const crew = found.crewData || {};
+        const loadedDirectors =
+          Array.isArray(crew.directors) && crew.directors.length > 0
+            ? crew.directors.map((d: any, idx: number) => ({
+                id: `dir-${idx + 1}`,
+                name: d.name || "",
+                photoUrl: d.photo_url || "",
+              }))
+            : found.director
+              ? [{ id: "dir-1", name: found.director, photoUrl: "" }]
+              : [{ id: "dir-1", name: "", photoUrl: "" }];
+        const loadedProducers =
+          Array.isArray(crew.producers) && crew.producers.length > 0
+            ? crew.producers.map((p: any, idx: number) => ({
+                id: `prod-${idx + 1}`,
+                name: p.name || "",
+                photoUrl: p.photo_url || "",
+              }))
+            : [{ id: "prod-1", name: "", photoUrl: "" }];
+        const loadedActors =
+          Array.isArray(crew.actors) && crew.actors.length > 0
+            ? crew.actors.map((a: any, idx: number) => ({
+                id: `act-${idx + 1}`,
+                name: a.name || "",
+                role: a.role || "",
+                photoUrl: a.photo_url || "",
+              }))
+            : [{ id: "act-1", name: "", role: "", photoUrl: "" }];
+        const loadedOthers = Array.isArray(crew.others)
+          ? crew.others.map((o: any, idx: number) => ({
+              id: `oth-${idx + 1}`,
+              name: o.name || "",
+              role: o.role || "",
+              photoUrl: o.photo_url || "",
+            }))
+          : [];
+
+        setSubmission(item);
+        setStatus(mappedStatus);
+        setLogs(mappedLogs);
+        setFormData((prev) => ({
+          ...prev,
+          title: found.title || "",
+          genre: found.genre || "Fiksi",
+          year: String(found.releaseYear || 2026),
+          durationMinutes: String(found.durationMinutes || 15),
+          synopsis: found.synopsis || "",
+          directors: loadedDirectors,
+          producers: loadedProducers,
+          actors: loadedActors,
+          others: loadedOthers,
+          driveUrl: found.gdriveUrl || "",
+          posterFileName: found.posterUrl
+            ? String(found.posterUrl).split("/").pop() || "Poster_Film.jpg"
+            : "Belum diunggah",
+          posterPreviewUrl: found.posterUrl || "",
+        }));
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [params?.id]);
 
   useEffect(() => {
     try {
@@ -132,15 +240,77 @@ export default function KontributorSubmissionDetailPage() {
     }));
   };
 
-  const handlePosterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePosterChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !isEditable) return;
+
+    const allowedExts = [".jpg", ".jpeg", ".png", ".webp"];
+    const lowerName = file.name.toLowerCase();
+    const isValidType =
+      ["image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp"].includes(file.type) ||
+      allowedExts.some((ext) => lowerName.endsWith(ext));
+    if (!isValidType) {
+      const msg = "Poster harus berformat JPG, PNG, atau WebP.";
+      setPosterError(msg);
+      setResubmitError(msg);
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      const msg = "Ukuran file poster maksimal 20 MB.";
+      setPosterError(msg);
+      setResubmitError(msg);
+      e.target.value = "";
+      return;
+    }
+
+    setPosterError(null);
+    setPosterLoadError(false);
+    setResubmitError(null);
+    const prevPosterUrl = formData.posterPreviewUrl;
+    const prevPosterName = formData.posterFileName;
     const objectUrl = URL.createObjectURL(file);
     setFormData((p) => ({
       ...p,
       posterFileName: file.name,
       posterPreviewUrl: objectUrl,
     }));
+
+    setUploadingPoster(true);
+    try {
+      const uploadFile = await compressPosterFile(file);
+      const fd = new FormData();
+      fd.append("poster", uploadFile);
+      const res = await api.post("/creator/upload-poster", fd);
+      if (res.data?.posterUrl) {
+        setFormData((p) => ({
+          ...p,
+          posterFileName: uploadFile.name,
+          posterPreviewUrl: res.data.posterUrl,
+        }));
+      } else {
+        throw new Error("URL poster tidak diterima dari server.");
+      }
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const serverMsg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : typeof err?.response?.data?.message === "string"
+        ? err.response.data.message
+        : "";
+      const detail = serverMsg || err?.message || "Gagal menghubungi server.";
+      const fullMsg = `Gagal mengunggah poster${status ? ` (HTTP ${status})` : ""}: ${detail}`;
+      setPosterError(fullMsg);
+      setResubmitError(fullMsg);
+      setFormData((p) => ({
+        ...p,
+        posterFileName: prevPosterName,
+        posterPreviewUrl: prevPosterUrl,
+      }));
+      e.target.value = "";
+    } finally {
+      setUploadingPoster(false);
+    }
   };
 
   const isDiterima = status === "diterima";
@@ -158,14 +328,15 @@ export default function KontributorSubmissionDetailPage() {
         : "Submitted";
 
   const revisionReason =
-    submission.revisionNote?.reason ||
+    submission?.revisionNote?.reason ||
     "Audio dialog pada menit 04:12-05:30 mengalami distorsi dan folder Google Drive belum menyertakan file trailer. Silakan perbaiki lalu ajukan ulang.";
 
   const rejectionReason =
-    submission.rejectionNote?.reason ||
+    submission?.rejectionNote?.reason ||
     "Materi film tidak memenuhi ketentuan kurasi/teknis Sinea.id. Jatah slot film Anda tidak berkurang dan dapat digunakan kembali untuk mengajukan film lain.";
 
   const handleSimulateStatus = (nextStatus: SubmissionStatus) => {
+    if (!submission) return;
     setStatus(nextStatus);
     setResubmitNotice(null);
 
@@ -222,24 +393,121 @@ export default function KontributorSubmissionDetailPage() {
     }
   };
 
-  const handleResubmit = (e: React.FormEvent) => {
+  const handleResubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isEditable) return;
-    setStatus("submitted");
-    setLogs((prev) => [
-      ...prev,
-      {
-        id: `log-resubmit-${Date.now()}`,
-        type: "submitted",
-        label: "Submitted Ulang",
-        date: "Baru saja",
-        description: "Data revisi dikirim kembali untuk ditinjau ulang oleh admin.",
-      },
-    ]);
-    setResubmitNotice(
-      "Revisi berhasil diajukan ulang. Status kembali ke Submitted untuk ditinjau admin dan data kembali terkunci."
-    );
+    if (!isEditable || !submission || submittingResubmit) return;
+    if (uploadingPoster) {
+      setResubmitError("Tunggu hingga proses unggah poster selesai terlebih dahulu.");
+      return;
+    }
+    if (!formData.title.trim()) {
+      setResubmitError("Judul film wajib diisi.");
+      return;
+    }
+    if (!formData.driveUrl.trim().startsWith("http")) {
+      setResubmitError("Tautan Google Drive wajib diisi dengan URL yang valid.");
+      return;
+    }
+
+    const durationNum = parseInt(formData.durationMinutes, 10);
+    if (!Number.isFinite(durationNum) || durationNum < 10 || durationNum > 30) {
+      setResubmitError("Durasi film kurasi Kontributor harus antara 10 hingga 30 menit.");
+      return;
+    }
+
+    setResubmitError(null);
+    setResubmitNotice(null);
+    setSubmittingResubmit(true);
+
+    try {
+      const payload: Record<string, any> = {
+        title: formData.title.trim(),
+        synopsis: formData.synopsis.trim(),
+        genre: formData.genre.trim(),
+        releaseYear: parseInt(formData.year, 10) || 2026,
+        durationMinutes: durationNum,
+        gdriveUrl: formData.driveUrl.trim(),
+        ...(formData.posterPreviewUrl && !formData.posterPreviewUrl.startsWith("blob:")
+          ? { posterUrl: formData.posterPreviewUrl }
+          : {}),
+        crewData: {
+          directors: formData.directors
+            .filter((d) => d.name.trim())
+            .map((d) => ({
+              name: d.name.trim(),
+              photo_url: d.photoUrl && !d.photoUrl.startsWith("blob:") ? d.photoUrl : undefined,
+            })),
+          producers: formData.producers
+            .filter((p) => p.name.trim())
+            .map((p) => ({
+              name: p.name.trim(),
+              photo_url: p.photoUrl && !p.photoUrl.startsWith("blob:") ? p.photoUrl : undefined,
+            })),
+          actors: formData.actors
+            .filter((a) => a.name.trim())
+            .map((a) => ({
+              name: a.name.trim(),
+              role: a.role.trim(),
+              photo_url: a.photoUrl && !a.photoUrl.startsWith("blob:") ? a.photoUrl : undefined,
+            })),
+          others: formData.others
+            .filter((o) => o.name.trim())
+            .map((o) => ({
+              name: o.name.trim(),
+              role: o.role.trim(),
+              photo_url: o.photoUrl && !o.photoUrl.startsWith("blob:") ? o.photoUrl : undefined,
+            })),
+        },
+      };
+
+      await api.patch(`/creator/submissions/${submission.id}/revise`, payload);
+
+      setStatus("submitted");
+      setLogs((prev) => [
+        ...prev,
+        {
+          id: `log-resubmit-${Date.now()}`,
+          type: "submitted",
+          label: "Submitted Ulang",
+          date: "Baru saja",
+          description: "Data revisi dikirim kembali untuk ditinjau ulang oleh admin.",
+        },
+      ]);
+      setResubmitNotice(
+        "Revisi berhasil diajukan ulang ke server. Status kembali ke Submitted untuk ditinjau admin dan data kembali terkunci."
+      );
+    } catch (err: any) {
+      const msg = Array.isArray(err?.response?.data?.message)
+        ? err.response.data.message[0]
+        : err?.response?.data?.message;
+      setResubmitError(msg || "Gagal mengirim revisi ke server. Silakan coba lagi.");
+    } finally {
+      setSubmittingResubmit(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="py-20 flex justify-center">
+        <div className="w-9 h-9 border-4 border-brand border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!submission) {
+    return (
+      <div className="bg-card border border-border rounded-2xl p-8 text-center space-y-4">
+        <p className="text-base font-bold text-foreground">Data submission tidak ditemukan.</p>
+        <Link
+          href="/kontributor/history"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Kembali ke History</span>
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -455,6 +723,13 @@ export default function KontributorSubmissionDetailPage() {
             {rejectionReason}
           </p>
         </section>
+      )}
+
+      {resubmitError && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-3.5 text-xs sm:text-sm font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{resubmitError}</span>
+        </div>
       )}
 
       {resubmitNotice && (
@@ -1014,46 +1289,69 @@ export default function KontributorSubmissionDetailPage() {
 
               <div className="flex flex-col sm:flex-row items-start gap-4 rounded-2xl border border-border bg-muted/25 p-4">
                 {/* Preview Poster */}
-                <div className="w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-border bg-muted shrink-0 shadow-sm">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={formData.posterPreviewUrl}
-                    alt={`Poster ${formData.title}`}
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-border bg-muted shrink-0 shadow-sm flex items-center justify-center">
+                  {formData.posterPreviewUrl && !posterLoadError ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={getMediaUrl(formData.posterPreviewUrl)}
+                      alt={`Poster ${formData.title}`}
+                      onError={() => {
+                        setPosterLoadError(true);
+                        setPosterError(
+                          "Poster sudah tersimpan, tetapi preview gambar gagal dimuat di browser."
+                        );
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-center p-2 gap-1 text-muted-foreground">
+                      <Film className="w-6 h-6 opacity-50" />
+                      <span className="text-[10px] font-medium">
+                        {posterLoadError ? "Gagal muat preview" : "Belum ada poster"}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Info & Upload Ganti Poster saat Revisi */}
                 <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 w-full">
                   <div>
                     <p className="text-sm font-semibold text-foreground truncate">
-                      {formData.posterFileName}
+                      {uploadingPoster ? "Mengunggah poster ke server..." : formData.posterFileName}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Format JPG / PNG · Rasio portrait 2:3 (maks. 5 MB)
+                      Format JPG, PNG, atau WebP · Rasio portrait 2:3 (maks. 20 MB)
                     </p>
                   </div>
+
+                  {posterError && (
+                    <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{posterError}</span>
+                    </div>
+                  )}
 
                   {isEditable && (
                     <>
                       <input
                         ref={posterInputRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp"
                         onChange={handlePosterChange}
                         className="hidden"
                       />
                       <button
                         type="button"
+                        disabled={uploadingPoster}
                         onClick={() => posterInputRef.current?.click()}
-                        className="border-2 border-dashed border-border hover:border-brand/60 rounded-xl p-4 bg-background hover:bg-sky-50/40 dark:hover:bg-sky-950/20 flex flex-col items-center justify-center text-center gap-1.5 transition-colors w-full"
+                        className="border-2 border-dashed border-border hover:border-brand/60 rounded-xl p-4 bg-background hover:bg-sky-50/40 dark:hover:bg-sky-950/20 flex flex-col items-center justify-center text-center gap-1.5 transition-colors w-full disabled:opacity-50"
                       >
                         <UploadCloud className="w-5 h-5 text-brand" aria-hidden="true" />
                         <span className="text-xs font-semibold text-foreground">
-                          Klik untuk mengganti gambar poster
+                          {uploadingPoster ? "Sedang mengunggah poster..." : "Klik untuk mengganti gambar poster"}
                         </span>
                         <span className="text-[11px] text-muted-foreground">
-                          JPG atau PNG, maks. 5 MB
+                          JPG, PNG, atau WebP, maks. 20 MB
                         </span>
                       </button>
                     </>
@@ -1069,10 +1367,11 @@ export default function KontributorSubmissionDetailPage() {
           <div className="pt-4 border-t border-border flex justify-end">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+              disabled={uploadingPoster || submittingResubmit}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
-              <span>Ajukan Ulang</span>
+              <span>{submittingResubmit ? "Mengirim Revisi..." : "Ajukan Ulang"}</span>
             </button>
           </div>
         )}

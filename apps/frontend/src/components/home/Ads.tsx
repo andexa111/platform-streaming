@@ -32,7 +32,7 @@ export function Ads() {
   if (loading || ads.length === 0) return null;
 
   return (
-    <section className="w-full py-12 px-6 bg-background relative border-t border-border overflow-hidden">
+    <section className="w-full py-12 px-6 bg-background relative border-t border-foreground/10 dark:border-border overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-r from-transparent via-brand/3 to-transparent pointer-events-none" />
       <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-10 md:gap-16 relative z-10">
         {ads.map((ad) => (

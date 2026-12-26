@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Compass,
   User,
   Receipt,
   LogOut,
@@ -231,6 +232,16 @@ export function PesertaHeader({
                   {displayRole}
                 </p>
               </div>
+
+              <Link
+                href="/home"
+                onClick={() => setDropdownOpen(false)}
+                role="menuitem"
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium text-foreground hover:bg-muted transition-colors"
+              >
+                <Compass className="w-4 h-4 text-peserta" />
+                <span>Halaman User</span>
+              </Link>
 
               <Link
                 href="/peserta/profile"

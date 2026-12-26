@@ -30,6 +30,7 @@ interface Film {
   createdAt: string;
   updatedAt: string;
   genres: { id: number; name: string; slug: string }[];
+  categories?: { id: number; name: string; slug: string }[];
   actors: { id: number; name: string }[];
 }
 
@@ -221,11 +222,17 @@ export default function AdminMoviesPage() {
           published_end: null,
         };
       } else if (status === "publish") {
-        payload = {
-          is_published: true,
-          published_start: null,
-          published_end: null,
-        };
+        const hasFutureStart =
+          movieForAdminStatus.published_start &&
+          new Date(movieForAdminStatus.published_start) > new Date();
+        payload = hasFutureStart
+          ? {
+              is_published: true,
+              published_start: null,
+            }
+          : {
+              is_published: true,
+            };
       } else if (status === "schedule_tomorrow") {
         payload = {
           is_published: true,
@@ -385,7 +392,6 @@ export default function AdminMoviesPage() {
                   </th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest">Film</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Genre</th>
-                  <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Harga</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Video</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Status</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-right">Aksi</th>
@@ -429,6 +435,18 @@ export default function AdminMoviesPage() {
                                 </span>
                               </div>
                             )}
+                            {film.categories && film.categories.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {film.categories.map((cat) => (
+                                  <span
+                                    key={cat.id}
+                                    className="text-[10px] font-bold text-brand bg-brand/10 px-2 py-0.5 rounded-md border border-brand/20"
+                                  >
+                                    {cat.name}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -443,11 +461,6 @@ export default function AdminMoviesPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-500 text-xs font-black">
-                          🪙 {film.coin_price ?? 15} Koin
-                        </span>
-                      </td>
                       <td className="px-6 py-4">
                         {film.video_id ? (
                           <span className="text-xs font-bold text-emerald-600">✓ Ada</span>
@@ -456,9 +469,28 @@ export default function AdminMoviesPage() {
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center justify-center gap-2">
-                          <div className={cn("w-2 h-2 rounded-full", status.dotColor)} />
-                          <span className={cn("text-xs font-bold", film.is_published && !film.is_deleted ? "text-foreground" : status.textColor)}>{status.label}</span>
+                        <div className="flex items-center justify-center">
+                          {!film.is_deleted && (user?.role === "superadmin" || user?.role === "admin") ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMovieForAdminStatus(film);
+                                setAdminStatusModalOpen(true);
+                              }}
+                              title="Klik untuk ubah status publikasi"
+                              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-border bg-secondary/40 hover:bg-secondary transition-colors cursor-pointer"
+                            >
+                              <div className={cn("w-2 h-2 rounded-full", status.dotColor)} />
+                              <span className={cn("text-xs font-bold", film.is_published && !film.is_deleted ? "text-foreground" : status.textColor)}>
+                                {status.label}
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="flex items-center justify-center gap-2">
+                              <div className={cn("w-2 h-2 rounded-full", status.dotColor)} />
+                              <span className={cn("text-xs font-bold", film.is_published && !film.is_deleted ? "text-foreground" : status.textColor)}>{status.label}</span>
+                            </div>
+                          )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -477,6 +509,7 @@ export default function AdminMoviesPage() {
                             onView={() => {
                               handleTogglePublish(film.id, film.is_published);
                             }}
+                            viewTitle={film.is_published ? "Jadikan Draft" : "Publish Film"}
                             onEdit={() => router.push(`/admin/movies/edit/${film.id}`)}
                             onDelete={() => handleDeleteClick(film.id, film.title)}
                           />

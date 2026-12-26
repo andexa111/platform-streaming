@@ -9,6 +9,7 @@ import {
   UseGuards,
   Request,
   Res,
+  ExecutionContext,
 } from '@nestjs/common';
 import * as express from 'express';
 import { AuthGuard } from '@nestjs/passport';
@@ -18,6 +19,17 @@ import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Roles } from './decorators/roles.decorator';
+
+class GooglePortalAuthGuard extends AuthGuard('google') {
+  getAuthenticateOptions(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest();
+    const portal = req?.query?.portal;
+    if (portal === 'kontributor' || portal === 'peserta') {
+      return { state: portal };
+    }
+    return {};
+  }
+}
 
 @Controller('auth')
 export class AuthController {
@@ -66,7 +78,7 @@ export class AuthController {
    * Redirects user to Google OAuth Screen
    */
   @Get('google')
-  @UseGuards(AuthGuard('google'))
+  @UseGuards(GooglePortalAuthGuard)
   async googleAuth(@Request() req: any) {
     // Action handled by AuthGuard
   }
@@ -77,11 +89,19 @@ export class AuthController {
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
   async googleAuthRedirect(@Request() req: any, @Res() res: express.Response) {
-    const loginResult = await this.authService.validateOAuthLogin(req.user);
+    const rawState = typeof req.query?.state === 'string' ? req.query.state : '';
+    const portal = rawState === 'kontributor' || rawState === 'peserta' ? rawState : undefined;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
-    // User approved, redirect dengan token
-    return res.redirect(`${frontendUrl}/auth/callback?token=${loginResult.access_token}`);
+    try {
+      const loginResult = await this.authService.validateOAuthLogin(req.user, portal);
+      const portalParam = portal ? `&portal=${portal}` : '';
+      return res.redirect(`${frontendUrl}/auth/callback?token=${loginResult.access_token}${portalParam}`);
+    } catch (err: any) {
+      const msg = encodeURIComponent(err?.message || 'Login Google gagal.');
+      const portalParam = portal ? `&portal=${portal}` : '';
+      return res.redirect(`${frontendUrl}/auth/callback?error=${msg}${portalParam}`);
+    }
   }
 
 

@@ -117,7 +117,7 @@ export default function AdminGenresPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-1">
           <h1 className="text-3xl font-black text-foreground tracking-tight uppercase italic">Kelola Genre</h1>
-          <p className="text-muted-foreground text-sm font-medium">Tambah kategori film dengan mudah.</p>
+          <p className="text-muted-foreground text-sm font-medium">Tambah dan kelola genre film dengan mudah.</p>
         </div>
         <button 
           onClick={handleOpenAdd}
@@ -183,7 +183,7 @@ export default function AdminGenresPage() {
                         {genre.name}
                       </h3>
                       <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest">
-                        Kategori Aktif
+                        Genre Aktif
                       </p>
                     </div>
                   </div>

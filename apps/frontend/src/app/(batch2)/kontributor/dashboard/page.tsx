@@ -8,6 +8,7 @@ import { usePortalAuthStore } from '@/lib/portal-auth-store';
 import { PortalAccountStatus } from '@/types/portal';
 import { TambahKuotaModal } from '@/components/portal/TambahKuotaModal';
 import { TablePagination } from '@/components/portal/TablePagination';
+import { PortalOfficialDocsCard } from '@/components/portal/PortalOfficialDocsCard';
 import { cn } from '@/lib/utils';
 
 type SubmissionRowStatus = 'Diterima' | 'Submitted' | 'Revisi';
@@ -19,37 +20,6 @@ interface SubmissionRow {
   status: SubmissionRowStatus;
   actionLabel: string;
 }
-
-const MOCK_SUBMISSIONS: SubmissionRow[] = [
-  {
-    id: 'sub-1',
-    title: 'Layar di Ujung Senja',
-    date: '14 Okt 2026',
-    status: 'Diterima',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-2',
-    title: 'Langkah Kecil di Pelabuhan',
-    date: '09 Okt 2026',
-    status: 'Submitted',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-3',
-    title: 'Senandung Kota Tua',
-    date: '02 Okt 2026',
-    status: 'Diterima',
-    actionLabel: 'Lihat Detail',
-  },
-  {
-    id: 'sub-4',
-    title: 'Kabut Pagi di Lereng Merapi',
-    date: '25 Sep 2026',
-    status: 'Revisi',
-    actionLabel: 'Perbaiki',
-  },
-];
 
 const STATUS_BADGE_MAP: Record<SubmissionRowStatus, { dot: string; pill: string }> = {
   Diterima: {
@@ -70,18 +40,27 @@ export default function KontributorDashboardPage() {
   const { user, previewStatus, updatePortalUser } = usePortalAuthStore();
   const [showTambahKuota, setShowTambahKuota] = useState(false);
   const [extraQuota, setExtraQuota] = useState(0);
-  const [submissions, setSubmissions] = useState<SubmissionRow[]>(MOCK_SUBMISSIONS);
+  const [submissions, setSubmissions] = useState<SubmissionRow[]>([]);
+  const [myFilmCount, setMyFilmCount] = useState(0);
+  const [publishedCount, setPublishedCount] = useState(0);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 5;
 
   useEffect(() => {
-    Promise.all([api.get('/creator/profile').catch(() => null), api.get('/creator/submissions/history').catch(() => null)]).then(([profRes, histRes]) => {
+    Promise.all([
+      api.get('/creator/profile').catch(() => null),
+      api.get('/creator/submissions/history').catch(() => null),
+      api.get('/creator/my-films').catch(() => null),
+    ]).then(([profRes, histRes, myFilmsRes]) => {
       if (profRes?.data) {
         updatePortalUser({
           status: 'unlocked',
           submissionQuota: profRes.data.totalQuota ?? 2,
           usedQuota: profRes.data.usedQuota ?? 0,
         });
+      }
+      if (myFilmsRes?.data && Array.isArray(myFilmsRes.data)) {
+        setMyFilmCount(myFilmsRes.data.length);
       }
       if (histRes?.data && Array.isArray(histRes.data)) {
         const mapped: SubmissionRow[] = histRes.data.map((s: any) => ({
@@ -96,6 +75,7 @@ export default function KontributorDashboardPage() {
           actionLabel: s.status === 'REVISION_REQUIRED' ? 'Perbaiki' : 'Lihat Detail',
         }));
         setSubmissions(mapped);
+        setPublishedCount(histRes.data.filter((s: any) => s.status === 'PUBLISHED').length);
       }
     });
   }, []);
@@ -104,7 +84,7 @@ export default function KontributorDashboardPage() {
 
   const accountStatus: PortalAccountStatus = user?.status ?? previewStatus;
   const totalQuota = (user?.submissionQuota ?? 2) + extraQuota;
-  const usedQuota = user?.usedQuota ?? 1;
+  const usedQuota = user?.usedQuota ?? 0;
 
   const statusCardMeta = {
     unlocked: {
@@ -183,8 +163,8 @@ export default function KontributorDashboardPage() {
             <Film className="w-5 h-5 text-white/85" />
           </div>
           <div className="mt-2">
-            <p className="text-4xl font-bold text-white tabular-nums leading-none">6</p>
-            <p className="text-[11px] font-semibold text-white/90 mt-1">+2 karya baru bulan ini</p>
+            <p className="text-4xl font-bold text-white tabular-nums leading-none">{myFilmCount}</p>
+            <p className="text-[11px] font-semibold text-white/90 mt-1">Tersimpan di bank data My Film</p>
           </div>
           <svg className="absolute -bottom-2 -right-2 w-28 h-16 opacity-20 pointer-events-none" viewBox="0 0 120 60" fill="none" aria-hidden="true">
             <path d="M5 35 C 25 10, 45 45, 70 28 C 90 15, 105 32, 118 10" stroke="white" strokeWidth="4" strokeLinecap="round" />
@@ -198,7 +178,7 @@ export default function KontributorDashboardPage() {
             <Tv className="w-5 h-5 text-white/85" />
           </div>
           <div className="mt-2">
-            <p className="text-4xl font-bold text-white tabular-nums leading-none">3</p>
+            <p className="text-4xl font-bold text-white tabular-nums leading-none">{publishedCount}</p>
             <p className="text-[11px] font-semibold text-white/90 mt-1">Tayang di katalog Sinea</p>
           </div>
           <svg className="absolute -bottom-2 -right-2 w-28 h-16 opacity-20 pointer-events-none" viewBox="0 0 120 60" fill="none" aria-hidden="true">
@@ -239,25 +219,33 @@ export default function KontributorDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {paginatedSubmissions.map((row) => {
-                const badge = STATUS_BADGE_MAP[row.status];
-                return (
-                  <tr key={row.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="py-3.5 pr-4">
-                      <span className="text-sm font-semibold text-foreground">{row.title}</span>
-                    </td>
-                    <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">{row.date}</td>
-                    <td className="py-3.5 pr-4">
-                      <span className={cn('inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold', badge.pill)}>{row.status}</span>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      <Link href="/kontributor/history" className="text-xs font-semibold text-brand dark:text-[#9AC0FF] hover:underline">
-                        {row.actionLabel}
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
+              {paginatedSubmissions.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                    Belum ada submission film.
+                  </td>
+                </tr>
+              ) : (
+                paginatedSubmissions.map((row) => {
+                  const badge = STATUS_BADGE_MAP[row.status];
+                  return (
+                    <tr key={row.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="py-3.5 pr-4">
+                        <span className="text-sm font-semibold text-foreground">{row.title}</span>
+                      </td>
+                      <td className="py-3.5 pr-4 text-xs sm:text-sm text-muted-foreground tabular-nums">{row.date}</td>
+                      <td className="py-3.5 pr-4">
+                        <span className={cn('inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold', badge.pill)}>{row.status}</span>
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <Link href={`/kontributor/history/${row.id}`} className="text-xs font-semibold text-brand dark:text-[#9AC0FF] hover:underline">
+                          {row.actionLabel}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -266,6 +254,8 @@ export default function KontributorDashboardPage() {
           <TablePagination currentPage={page} totalItems={submissions.length} pageSize={PAGE_SIZE} onPageChange={setPage} accent="brand" itemLabel="submission" />
         </div>
       </section>
+
+      <PortalOfficialDocsCard portal="kontributor" />
 
       <TambahKuotaModal isOpen={showTambahKuota} onClose={() => setShowTambahKuota(false)} portal="kontributor" currentQuota={totalQuota} onSuccessAddQuota={(added) => setExtraQuota((prev) => prev + added)} />
     </div>

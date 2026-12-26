@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/utils";
 import { api, getMediaUrl } from "@/lib/api";
+import { compressPosterFile } from "@/lib/image-compress";
 import axios from "axios";
 
 interface Film {
@@ -46,7 +47,7 @@ export default function EditMoviePage() {
     genreNames: [] as string[],
     categories: [] as string[],
     release_year: "",
-    coin_price: "15",
+    coin_price: "0",
     video_id: "",
     trailer_url: "",
     production_houses: [{ name: "", logo_url: "" }] as { name: string; logo_url: string }[],
@@ -87,7 +88,7 @@ export default function EditMoviePage() {
           genreNames: [] as string[],
           categories: film.categories ? film.categories.map((c) => c.name) : [],
           release_year: film.release_year?.toString() || "",
-          coin_price: (film as any).coin_price?.toString() || "15",
+          coin_price: (film as any).coin_price?.toString() || "0",
           video_id: film.video_id || "",
           trailer_url: film.trailer_url || "",
           poster_url: film.poster_url || "",
@@ -131,23 +132,32 @@ export default function EditMoviePage() {
     }
   };
 
+  const commitPendingGenre = () => {
+    const val = genreInput.trim();
+    if (!val) return { genreIds: formData.genreIds, genreNames: formData.genreNames };
+
+    const existing = genresList.find(g => g.name.toLowerCase() === val.toLowerCase());
+    if (existing) {
+      const nextIds = formData.genreIds.includes(existing.id)
+        ? formData.genreIds
+        : [...formData.genreIds, existing.id];
+      updateField("genreIds", nextIds);
+      setGenreInput("");
+      return { genreIds: nextIds, genreNames: formData.genreNames };
+    } else {
+      const nextNames = formData.genreNames.includes(val)
+        ? formData.genreNames
+        : [...formData.genreNames, val];
+      updateField("genreNames", nextNames);
+      setGenreInput("");
+      return { genreIds: formData.genreIds, genreNames: nextNames };
+    }
+  };
+
   const handleAddGenre = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const val = genreInput.trim();
-      if (!val) return;
-
-      const existing = genresList.find(g => g.name.toLowerCase() === val.toLowerCase());
-      if (existing) {
-        if (!formData.genreIds.includes(existing.id)) {
-          updateField("genreIds", [...formData.genreIds, existing.id]);
-        }
-      } else {
-        if (!formData.genreNames.includes(val)) {
-          updateField("genreNames", [...formData.genreNames, val]);
-        }
-      }
-      setGenreInput("");
+      commitPendingGenre();
     }
   };
 
@@ -165,14 +175,22 @@ export default function EditMoviePage() {
     updateField("genreNames", formData.genreNames.filter(name => name !== nameToRemove));
   };
 
+  const commitPendingCategory = () => {
+    const newCat = categoryInput.trim();
+    if (!newCat) return formData.categories;
+    const exists = formData.categories.some(c => c.toLowerCase() === newCat.toLowerCase());
+    const nextCats = exists ? formData.categories : [...formData.categories, newCat];
+    if (!exists) {
+      updateField("categories", nextCats);
+    }
+    setCategoryInput("");
+    return nextCats;
+  };
+
   const handleAddCategory = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const newCat = categoryInput.trim();
-      if (newCat && !formData.categories.includes(newCat)) {
-        updateField("categories", [...formData.categories, newCat]);
-      }
-      setCategoryInput("");
+      commitPendingCategory();
     }
   };
 
@@ -194,8 +212,9 @@ export default function EditMoviePage() {
   const [videoUploadProgress, setVideoUploadProgress] = useState(0);
 
   const handleImageUpload = async (file: File, field: "poster_url" | "production_house_logo") => {
+    const uploadFile = field === "poster_url" ? await compressPosterFile(file) : file;
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append("file", uploadFile);
 
     try {
       const res = await api.post("/upload/poster", formData);
@@ -236,6 +255,8 @@ export default function EditMoviePage() {
     setSuccess("");
 
     try {
+      const { genreIds: finalGenreIds, genreNames: finalGenreNames } = commitPendingGenre();
+      const finalCategories = commitPendingCategory();
       const cleanDirectors = formData.directors.filter(d => d.name.trim() !== "");
       const cleanActors = formData.actors.filter(a => a.name.trim() !== "");
       const cleanProducers = formData.producers.filter(p => p.name.trim() !== "");
@@ -248,7 +269,7 @@ export default function EditMoviePage() {
         actorsInput: cleanActors.length > 0 ? cleanActors : undefined,
         producersInput: cleanProducers.length > 0 ? cleanProducers : undefined,
         release_year: formData.release_year ? parseInt(formData.release_year) : undefined,
-        coin_price: formData.coin_price !== "" && formData.coin_price !== undefined ? parseInt(formData.coin_price) : 15,
+        coin_price: formData.coin_price !== "" && formData.coin_price !== undefined ? parseInt(formData.coin_price) : 0,
         video_id: formData.video_id || undefined,
         trailer_url: formData.trailer_url || undefined,
         poster_url: formData.poster_url || undefined,
@@ -256,9 +277,9 @@ export default function EditMoviePage() {
           ? formData.production_houses.filter(ph => ph.name.trim() !== "")
           : undefined,
         is_published: formData.is_published,
-        genreIds: formData.genreIds.length > 0 ? formData.genreIds : undefined,
-        genreNames: formData.genreNames.length > 0 ? formData.genreNames : undefined,
-        categoryNames: formData.categories.length > 0 ? formData.categories : undefined,
+        genreIds: finalGenreIds.length > 0 ? finalGenreIds : undefined,
+        genreNames: finalGenreNames.length > 0 ? finalGenreNames : undefined,
+        categoryNames: finalCategories,
       };
 
       await api.patch(`/films/${filmId}`, payload);
@@ -436,7 +457,7 @@ export default function EditMoviePage() {
                       </label>
                       {director.photo_url && (
                         <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                          <img src={director.photo_url} alt="Sutradara" className="w-full h-full object-cover" />
+                          <img src={getMediaUrl(director.photo_url)} alt="Sutradara" className="w-full h-full object-cover" />
                         </div>
                       )}
                       {formData.directors.length > 1 && (
@@ -510,7 +531,7 @@ export default function EditMoviePage() {
                       </label>
                       {producer.photo_url && (
                         <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                          <img src={producer.photo_url} alt="Produser" className="w-full h-full object-cover" />
+                          <img src={getMediaUrl(producer.photo_url)} alt="Produser" className="w-full h-full object-cover" />
                         </div>
                       )}
                       {formData.producers.length > 1 && (
@@ -591,22 +612,29 @@ export default function EditMoviePage() {
                       <Icon name="chevron-down" className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="flex-[1.5]">
+                  <div className="flex-[1.5] flex gap-2">
                     <input
                       type="text"
                       placeholder="Atau ketik genre baru lalu tekan Enter..."
-                      className="w-full px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
                       value={genreInput}
                       onChange={(e) => setGenreInput(e.target.value)}
                       onKeyDown={handleAddGenre}
                     />
+                    <button
+                      type="button"
+                      onClick={commitPendingGenre}
+                      className="px-3.5 py-2 bg-card hover:bg-brand hover:text-white border border-border rounded-xl text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      + Tambah
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="space-y-2 md:col-span-2">
-              <label className="text-xs font-black uppercase text-foreground">Kategori (Tags)</label>
+              <label className="text-xs font-black uppercase text-foreground">Kategori (Tags Section Beranda)</label>
               <div className="p-3 bg-secondary border border-border rounded-2xl focus-within:border-brand transition-all space-y-3">
                 {formData.categories.length > 0 && (
                   <div className="flex flex-wrap gap-2">
@@ -643,18 +671,28 @@ export default function EditMoviePage() {
                       <Icon name="chevron-down" className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="flex-[1.5]">
+                  <div className="flex-[1.5] flex gap-2">
                     <input
                       type="text"
                       placeholder="Atau ketik kategori baru lalu tekan Enter..."
-                      className="w-full px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
+                      className="flex-1 px-4 py-2 bg-card border border-border rounded-xl focus:outline-none focus:border-brand transition-all text-xs text-foreground placeholder:text-muted-foreground"
                       value={categoryInput}
                       onChange={(e) => setCategoryInput(e.target.value)}
                       onKeyDown={handleAddCategory}
                     />
+                    <button
+                      type="button"
+                      onClick={commitPendingCategory}
+                      className="px-3.5 py-2 bg-card hover:bg-brand hover:text-white border border-border rounded-xl text-xs font-bold transition-colors whitespace-nowrap"
+                    >
+                      + Tambah
+                    </button>
                   </div>
                 </div>
               </div>
+              <p className="text-[11px] text-muted-foreground">
+                Kategori menentukan di Section Beranda mana film ini tampil (cocokkan dengan pengaturan di menu Home Sections).
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -666,23 +704,6 @@ export default function EditMoviePage() {
                 value={formData.release_year}
                 onChange={(e) => updateField("release_year", e.target.value)}
               />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-black uppercase text-foreground">Harga Film (Koin) *</label>
-              <div className="relative">
-                <input
-                  type="number"
-                  min="0"
-                  placeholder="15"
-                  className="w-full px-5 py-3.5 bg-secondary border border-border rounded-2xl focus:outline-none focus:border-brand transition-all text-sm text-foreground placeholder:text-muted-foreground font-bold"
-                  value={formData.coin_price}
-                  onChange={(e) => updateField("coin_price", e.target.value)}
-                />
-                <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-1.5 pointer-events-none text-xs font-bold text-amber-500">
-                  🪙 Koin
-                </div>
-              </div>
             </div>
 
             {/* Actors Section */}
@@ -727,7 +748,7 @@ export default function EditMoviePage() {
                       </label>
                       {actor.photo_url && (
                         <div className="w-[54px] h-[54px] rounded-2xl border border-border overflow-hidden bg-secondary flex-shrink-0">
-                          <img src={actor.photo_url} alt="Aktor" className="w-full h-full object-cover" />
+                          <img src={getMediaUrl(actor.photo_url)} alt="Aktor" className="w-full h-full object-cover" />
                         </div>
                       )}
                       {formData.actors.length > 1 && (

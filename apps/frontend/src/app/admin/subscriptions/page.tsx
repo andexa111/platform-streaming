@@ -54,19 +54,9 @@ const DEFAULT_COIN_PACKAGES = [
   },
 ];
 
-const MOCK_COIN_PAYMENTS = [
-  { id: 1, order_id: "COIN-1710001-U101", user: { name: "Budi Santoso", email: "budi@gmail.com" }, package: { name: "Paket 4", coins_amount: 620 }, coins_added: 620, amount: 200000, status: "paid", createdAt: "2026-10-04T10:15:00Z" },
-  { id: 2, order_id: "COIN-1710002-U102", user: { name: "Siti Rahma", email: "siti@yahoo.com" }, package: { name: "Paket 2", coins_amount: 120 }, coins_added: 120, amount: 45000, status: "paid", createdAt: "2026-10-04T09:30:00Z" },
-  { id: 3, order_id: "COIN-1710003-U103", user: { name: "Agus Pratama", email: "agus@gmail.com" }, package: { name: "Paket 1", coins_amount: 50 }, coins_added: 50, amount: 20000, status: "pending", createdAt: "2026-10-04T08:45:00Z" },
-  { id: 4, order_id: "COIN-1710004-U104", user: { name: "Rina Anita", email: "rina@gmail.com" }, package: { name: "Paket 3", coins_amount: 300 }, coins_added: 300, amount: 100000, status: "paid", createdAt: "2026-10-03T16:20:00Z" },
-  { id: 5, order_id: "COIN-1710005-U105", user: { name: "Deni Wijaya", email: "deni@outlook.com" }, package: { name: "Paket 2", coins_amount: 120 }, coins_added: 120, amount: 45000, status: "cancelled", createdAt: "2026-10-03T14:10:00Z" },
-];
+const MOCK_COIN_PAYMENTS: any[] = [];
 
-const MOCK_FILM_PURCHASES = [
-  { id: 1, user: { name: "Budi Santoso", email: "budi@gmail.com" }, film: { title: "Lakon Cinta Pertama" }, coins_spent: 15, purchased_at: "2026-10-04T10:25:00Z", expires_at: "2026-11-03T10:25:00Z" },
-  { id: 2, user: { name: "Siti Rahma", email: "siti@yahoo.com" }, film: { title: "Jalur Sutra Nusantara" }, coins_spent: 15, purchased_at: "2026-10-04T09:35:00Z", expires_at: "2026-11-03T09:35:00Z" },
-  { id: 3, user: { name: "Rina Anita", email: "rina@gmail.com" }, film: { title: "Tragedi 1998" }, coins_spent: 20, purchased_at: "2026-10-03T16:45:00Z", expires_at: "2026-11-02T16:45:00Z" },
-];
+const MOCK_FILM_PURCHASES: any[] = [];
 
 export default function CoinPackagesDashboard() {
   const [activeTab, setActiveTab] = useState<"plans" | "transactions">("plans");

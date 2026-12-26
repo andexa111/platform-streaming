@@ -2,6 +2,7 @@
 const nextConfig = {
   transpilePackages: ["@lalakon/shared"],
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -50,7 +51,12 @@ const nextConfig = {
     ],
   },
   async rewrites() {
+    const internalApiUrl = process.env.INTERNAL_API_URL || "http://127.0.0.1:3001";
     return [
+      {
+        source: "/api/:path*",
+        destination: `${internalApiUrl}/:path*`,
+      },
       {
         source: "/superadmin",
         destination: "/admin",
