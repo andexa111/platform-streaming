@@ -96,6 +96,38 @@ export function AdminSidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }:
     if (typeof window !== "undefined" && window.innerWidth < 1024) onClose();
   };
 
+  const [truncatedBubble, setTruncatedBubble] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setTruncatedBubble(null);
+  }, [pathname, isCollapsed]);
+
+  const handleNavLinkEnter = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    name: string
+  ) => {
+    if (isCollapsed) return;
+    const labelEl = e.currentTarget.querySelector("[data-nav-label]") as HTMLElement | null;
+    if (labelEl && labelEl.scrollWidth > labelEl.clientWidth) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      setTruncatedBubble({
+        text: name,
+        top: rect.top + rect.height / 2,
+        left: rect.right + 10,
+      });
+    } else {
+      setTruncatedBubble(null);
+    }
+  };
+
+  const handleNavLinkLeave = () => {
+    setTruncatedBubble(null);
+  };
+
   const renderSingleLink = (link: AdminNavLink, nested = false) => {
     const active = isLinkActive(pathname, link.href);
     const isReportLink = link.href.includes("/reports");
@@ -118,6 +150,8 @@ export function AdminSidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }:
               : "gap-3.5 px-4"
         )}
         onClick={closeOnMobile}
+        onMouseEnter={(e) => handleNavLinkEnter(e, link.name)}
+        onMouseLeave={handleNavLinkLeave}
         title={isCollapsed ? link.name : ""}
       >
         {active && !isCollapsed && !nested && (
@@ -147,7 +181,7 @@ export function AdminSidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }:
               nested ? "text-[13px]" : "text-sm font-medium"
             )}
           >
-            <span className="truncate">{link.name}</span>
+            <span data-nav-label className="truncate">{link.name}</span>
             {hasReportUnread && (
               <span className="ml-2 px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-black animate-pulse shadow-sm shadow-red-500/30 flex items-center gap-1 shrink-0">
                 <Icon name="bell" className="w-2.5 h-2.5" />
@@ -317,6 +351,19 @@ export function AdminSidebar({ isOpen, isCollapsed, onClose, onToggleCollapse }:
           </div>
         </div>
       </aside>
+      {/* Floating bubble khusus saat label menu sidebar terpotong (...) */}
+      {truncatedBubble && (
+        <div
+          role="tooltip"
+          style={{
+            top: `${truncatedBubble.top}px`,
+            left: `${truncatedBubble.left}px`,
+          }}
+          className="fixed -translate-y-1/2 z-[60] pointer-events-none px-3 py-1.5 rounded-lg bg-foreground text-background text-xs font-semibold shadow-xl whitespace-nowrap animate-in fade-in zoom-in-95 duration-150"
+        >
+          {truncatedBubble.text}
+        </div>
+      )}
     </>
   );
 }
