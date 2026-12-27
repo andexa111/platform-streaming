@@ -1259,7 +1259,7 @@ export class CreatorPortalService {
     return this.prisma.filmSubmission.findMany({
       where: {
         ownerRole: { in: [Role.peserta_umum, Role.peserta_pelajar] },
-        adminPassed: true,
+        OR: [{ adminPassed: true }, { curationPassed: true }],
       },
       include: {
         creator: {
@@ -1325,11 +1325,19 @@ export class CreatorPortalService {
         const targetName = sub.curationPassed
           ? 'Film Lolos Kurasi'
           : 'Film dalam Masa Kurasi';
-        const cat = await tx.category.upsert({
-          where: { slug: targetSlug },
-          update: {},
-          create: { name: targetName, slug: targetSlug },
+        let cat = await tx.category.findFirst({
+          where: {
+            OR: [
+              { slug: targetSlug },
+              { name: { equals: targetName, mode: 'insensitive' } },
+            ],
+          },
         });
+        if (!cat) {
+          cat = await tx.category.create({
+            data: { name: targetName, slug: targetSlug },
+          });
+        }
         categoryConnect = { id: cat.id };
       }
 

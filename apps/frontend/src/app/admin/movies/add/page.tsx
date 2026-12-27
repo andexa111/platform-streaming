@@ -16,6 +16,14 @@ const STEPS = [
   { id: 3, name: "Review & Simpan", icon: "monitor-play" },
 ];
 
+const PESERTA_CATEGORY_CURATING = "Film dalam Masa Kurasi";
+const PESERTA_CATEGORY_PASSED = "Film Lolos Kurasi";
+
+function getPesertaAutoCategory(s: any): string | null {
+  if (!s || s.ownerRole === "kontributor") return null;
+  return s.curationPassed ? PESERTA_CATEGORY_PASSED : PESERTA_CATEGORY_CURATING;
+}
+
 export default function AddMoviePage() {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(1);
@@ -47,64 +55,146 @@ export default function AddMoviePage() {
   const [genresList, setGenresList] = useState<{ id: number; name: string }[]>([]);
   const [readySubmissions, setReadySubmissions] = useState<any[]>([]);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string>("");
+  const [sourceTab, setSourceTab] = useState<"kontributor" | "peserta">("kontributor");
+  const [pesertaLevelFilter, setPesertaLevelFilter] = useState<"all" | "administrasi" | "kurasi">("all");
 
-  const applySubmissionToForm = (s: any) => {
+  const kontributorSubmissions = React.useMemo(
+    () => readySubmissions.filter((s) => s.ownerRole === "kontributor"),
+    [readySubmissions]
+  );
+
+  const pesertaSubmissions = React.useMemo(
+    () => readySubmissions.filter((s) => s.ownerRole !== "kontributor"),
+    [readySubmissions]
+  );
+
+  const pesertaAdminSubmissions = React.useMemo(
+    () => pesertaSubmissions.filter((s) => !s.curationPassed),
+    [pesertaSubmissions]
+  );
+
+  const pesertaKurasiSubmissions = React.useMemo(
+    () => pesertaSubmissions.filter((s) => Boolean(s.curationPassed)),
+    [pesertaSubmissions]
+  );
+
+  const filteredPesertaSubmissions = React.useMemo(() => {
+    if (pesertaLevelFilter === "administrasi") return pesertaAdminSubmissions;
+    if (pesertaLevelFilter === "kurasi") return pesertaKurasiSubmissions;
+    return pesertaSubmissions;
+  }, [pesertaLevelFilter, pesertaAdminSubmissions, pesertaKurasiSubmissions, pesertaSubmissions]);
+
+  const selectedSubmission = React.useMemo(
+    () => readySubmissions.find((s) => String(s.id) === selectedSubmissionId) || null,
+    [readySubmissions, selectedSubmissionId]
+  );
+
+  const lockedPesertaCategory = getPesertaAutoCategory(selectedSubmission);
+
+  const applySubmissionToForm = React.useCallback((s: any) => {
     setSelectedSubmissionId(String(s.id));
+    setSourceTab(s.ownerRole === "kontributor" ? "kontributor" : "peserta");
     const parsedGenres = s.genre
       ? String(s.genre)
           .split(",")
           .map((g: string) => g.trim())
           .filter(Boolean)
       : [];
-    const defaultCategories =
-      s.ownerRole && s.ownerRole !== "kontributor"
-        ? [s.curationPassed ? "Film Lolos Kurasi" : "Film dalam Masa Kurasi"]
-        : [];
+    const autoCategory = getPesertaAutoCategory(s);
+    setFormData((prev) => {
+      const customCategories = prev.categories.filter(
+        (c) =>
+          c.toLowerCase() !== PESERTA_CATEGORY_CURATING.toLowerCase() &&
+          c.toLowerCase() !== PESERTA_CATEGORY_PASSED.toLowerCase()
+      );
+      const nextCategories = autoCategory
+        ? [autoCategory, ...customCategories]
+        : customCategories;
+
+      const phName =
+        s.creator?.phName ||
+        (s.ownerRole === "peserta_pelajar" ? s.creator?.schoolName : "") ||
+        "";
+
+      return {
+        ...prev,
+        title: s.title || "",
+        description: s.synopsis || "",
+        release_year: s.releaseYear ? String(s.releaseYear) : "",
+        poster_url: s.posterUrl || "",
+        trailer_url: s.trailerUrl || "",
+        genreIds: [],
+        genreNames: parsedGenres,
+        categories: nextCategories,
+        directors:
+          Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+            ? s.crewData.directors.map((d: any) => ({ name: d.name || "", photo_url: d.photo_url || "" }))
+            : s.director
+            ? [{ name: s.director, photo_url: "" }]
+            : [{ name: "", photo_url: "" }],
+        producers:
+          Array.isArray(s.crewData?.producers) && s.crewData.producers.length > 0
+            ? s.crewData.producers.map((p: any) => ({ name: p.name || "", photo_url: p.photo_url || "" }))
+            : [{ name: "", photo_url: "" }],
+        actors:
+          Array.isArray(s.crewData?.actors) && s.crewData.actors.length > 0
+            ? s.crewData.actors.map((a: any) => ({ name: a.name || "", photo_url: a.photo_url || "" }))
+            : [{ name: "", photo_url: "" }],
+        others:
+          Array.isArray(s.crewData?.others) && s.crewData.others.length > 0
+            ? s.crewData.others.map((o: any) => ({ name: o.name || "", role: o.role || "", photo_url: o.photo_url || "" }))
+            : [{ name: "", role: "", photo_url: "" }],
+        production_houses: phName
+          ? [{ name: phName, logo_url: "" }]
+          : [{ name: "", logo_url: "" }],
+        is_published: true,
+      };
+    });
+  }, []);
+
+  const clearSubmissionSelection = (targetTab?: "kontributor" | "peserta") => {
+    setSelectedSubmissionId("");
+    if (targetTab) setSourceTab(targetTab);
     setFormData((prev) => ({
       ...prev,
-      title: s.title || prev.title,
-      description: s.synopsis || prev.description,
-      release_year: s.releaseYear ? String(s.releaseYear) : prev.release_year,
-      poster_url: s.posterUrl || prev.poster_url,
-      trailer_url: s.trailerUrl || prev.trailer_url,
-      genreNames: parsedGenres.length > 0 ? parsedGenres : prev.genreNames,
-      categories: defaultCategories.length > 0 ? defaultCategories : prev.categories,
-      directors:
-        Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
-          ? s.crewData.directors.map((d: any) => ({ name: d.name || "", photo_url: d.photo_url || "" }))
-          : s.director
-          ? [{ name: s.director, photo_url: "" }]
-          : prev.directors,
-      producers:
-        Array.isArray(s.crewData?.producers) && s.crewData.producers.length > 0
-          ? s.crewData.producers.map((p: any) => ({ name: p.name || "", photo_url: p.photo_url || "" }))
-          : prev.producers,
-      actors:
-        Array.isArray(s.crewData?.actors) && s.crewData.actors.length > 0
-          ? s.crewData.actors.map((a: any) => ({ name: a.name || "", photo_url: a.photo_url || "" }))
-          : prev.actors,
-      others:
-        Array.isArray(s.crewData?.others) && s.crewData.others.length > 0
-          ? s.crewData.others.map((o: any) => ({ name: o.name || "", role: o.role || "", photo_url: o.photo_url || "" }))
-          : prev.others,
-      production_houses: s.creator?.phName
-        ? [{ name: s.creator.phName, logo_url: "" }]
-        : prev.production_houses,
-      is_published: true,
+      categories: prev.categories.filter(
+        (c) =>
+          c.toLowerCase() !== PESERTA_CATEGORY_CURATING.toLowerCase() &&
+          c.toLowerCase() !== PESERTA_CATEGORY_PASSED.toLowerCase()
+      ),
     }));
   };
 
   React.useEffect(() => {
-    api
-      .get("/admin/creator/submissions")
-      .then((res) => {
-        if (!Array.isArray(res.data)) return;
-        const ready = res.data.filter(
+    Promise.allSettled([
+      api.get("/admin/creator/submissions"),
+      api.get("/admin/creator/peserta-submissions"),
+    ])
+      .then(([kontributorRes, pesertaRes]) => {
+        const kontributorData =
+          kontributorRes.status === "fulfilled" && Array.isArray(kontributorRes.value.data)
+            ? kontributorRes.value.data
+            : [];
+        const pesertaData =
+          pesertaRes.status === "fulfilled" && Array.isArray(pesertaRes.value.data)
+            ? pesertaRes.value.data
+            : [];
+
+        const mergedMap = new Map<number, any>();
+        for (const item of [...kontributorData, ...pesertaData]) {
+          if (item && typeof item.id === "number") {
+            mergedMap.set(item.id, item);
+          }
+        }
+
+        const ready = Array.from(mergedMap.values()).filter(
           (s: any) =>
             !s.publishedFilmId &&
-            (s.status === "ACCEPTED" ||
-              (s.ownerRole !== "kontributor" && s.adminPassed))
+            (s.ownerRole === "kontributor"
+              ? s.status === "ACCEPTED"
+              : Boolean(s.adminPassed || s.curationPassed || s.status === "ACCEPTED"))
         );
+
         setReadySubmissions(ready);
         if (typeof window !== "undefined") {
           const params = new URLSearchParams(window.location.search);
@@ -114,11 +204,16 @@ export default function AddMoviePage() {
               (s: any) => String(s.id) === String(subIdParam)
             );
             if (matched) applySubmissionToForm(matched);
+          } else if (
+            ready.filter((s) => s.ownerRole === "kontributor").length === 0 &&
+            ready.filter((s) => s.ownerRole !== "kontributor").length > 0
+          ) {
+            setSourceTab("peserta");
           }
         }
       })
       .catch(() => {});
-  }, []);
+  }, [applySubmissionToForm]);
   const [categoriesList, setCategoriesList] = useState<{ id: number; name: string }[]>([]);
 
   React.useEffect(() => {
@@ -189,6 +284,14 @@ export default function AddMoviePage() {
   const commitPendingCategory = () => {
     const newCat = categoryInput.trim();
     if (!newCat) return formData.categories;
+    if (
+      lockedPesertaCategory &&
+      (newCat.toLowerCase() === PESERTA_CATEGORY_CURATING.toLowerCase() ||
+        newCat.toLowerCase() === PESERTA_CATEGORY_PASSED.toLowerCase())
+    ) {
+      setCategoryInput("");
+      return formData.categories;
+    }
     const exists = formData.categories.some(c => c.toLowerCase() === newCat.toLowerCase());
     const nextCats = exists ? formData.categories : [...formData.categories, newCat];
     if (!exists) {
@@ -206,10 +309,23 @@ export default function AddMoviePage() {
   };
 
   const handleRemoveCategory = (catToRemove: string) => {
+    if (
+      lockedPesertaCategory &&
+      catToRemove.toLowerCase() === lockedPesertaCategory.toLowerCase()
+    ) {
+      return;
+    }
     updateField("categories", formData.categories.filter(c => c !== catToRemove));
   };
 
   const handleSelectCategoryDropdown = (catName: string) => {
+    if (
+      lockedPesertaCategory &&
+      (catName.toLowerCase() === PESERTA_CATEGORY_CURATING.toLowerCase() ||
+        catName.toLowerCase() === PESERTA_CATEGORY_PASSED.toLowerCase())
+    ) {
+      return;
+    }
     if (!formData.categories.includes(catName)) {
       updateField("categories", [...formData.categories, catName]);
     }
@@ -273,7 +389,17 @@ export default function AddMoviePage() {
 
     try {
       const { genreIds: finalGenreIds, genreNames: finalGenreNames } = commitPendingGenre();
-      const finalCategories = commitPendingCategory();
+      const pendingCategories = commitPendingCategory();
+      const finalCategories = lockedPesertaCategory
+        ? [
+            lockedPesertaCategory,
+            ...pendingCategories.filter(
+              (c) =>
+                c.toLowerCase() !== PESERTA_CATEGORY_CURATING.toLowerCase() &&
+                c.toLowerCase() !== PESERTA_CATEGORY_PASSED.toLowerCase()
+            ),
+          ]
+        : pendingCategories;
       const cleanDirectors = formData.directors.filter(d => d.name.trim() !== "");
       const cleanActors = formData.actors.filter(a => a.name.trim() !== "");
       const cleanProducers = formData.producers.filter(p => p.name.trim() !== "");
@@ -431,38 +557,262 @@ export default function AddMoviePage() {
                 <p className="text-muted-foreground text-sm font-medium">Berikan judul dan rincian deskriptif untuk film ini.</p>
               </div>
 
-              {readySubmissions.length > 0 && (
-                <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 space-y-2">
-                  <label className="text-xs font-black uppercase text-brand block">
-                    Ambil Data dari Film Diterima / Lolos Administrasi
-                  </label>
-                  <select
-                    value={selectedSubmissionId}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (!val) {
-                        setSelectedSubmissionId("");
-                        return;
-                      }
-                      const found = readySubmissions.find(
-                        (s: any) => String(s.id) === val
-                      );
-                      if (found) applySubmissionToForm(found);
-                    }}
-                    className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
-                  >
-                    <option value="">-- Input Manual / Pilih Film yang Sudah Diterima --</option>
-                    {readySubmissions.map((s: any) => (
-                      <option key={s.id} value={String(s.id)}>
-                        [{s.ownerRole === "kontributor" ? "Kontributor" : "Peserta"}] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[11px] text-muted-foreground">
-                    Memilih film di atas akan mengisi otomatis judul, sinopsis, tahun rilis, genre, poster, dan jadwal tayang (7 bulan untuk Kontributor / masa kurasi Peserta). Anda tinggal upload file videonya di Step 2.
-                  </p>
+              <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider text-brand">
+                      Ambil Data dari Inputan Portal
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Pilih sumber film dari Kontributor (Diterima/ACC) atau Peserta FFAB (Lolos Administrasi &amp; Lolos Kurasi).
+                    </p>
+                  </div>
+                  {selectedSubmissionId && (
+                    <button
+                      type="button"
+                      onClick={() => clearSubmissionSelection()}
+                      className="self-start sm:self-auto px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-[11px] font-bold text-foreground transition-colors"
+                    >
+                      Reset ke Input Manual
+                    </button>
+                  )}
                 </div>
-              )}
+
+                {/* 2 Tabs: Kontributor & Peserta */}
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-background/80 border border-border">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sourceTab !== "kontributor") {
+                        clearSubmissionSelection("kontributor");
+                      }
+                    }}
+                    className={cn(
+                      "px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2",
+                      sourceTab === "kontributor"
+                        ? "bg-brand text-white shadow-sm"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                    )}
+                  >
+                    <span>Kontributor</span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums",
+                        sourceTab === "kontributor"
+                          ? "bg-white/20 text-white"
+                          : "bg-secondary text-foreground"
+                      )}
+                    >
+                      {kontributorSubmissions.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (sourceTab !== "peserta") {
+                        clearSubmissionSelection("peserta");
+                      }
+                    }}
+                    className={cn(
+                      "px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2",
+                      sourceTab === "peserta"
+                        ? "bg-brand text-white shadow-sm"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                    )}
+                  >
+                    <span>Peserta</span>
+                    <span
+                      className={cn(
+                        "px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums",
+                        sourceTab === "peserta"
+                          ? "bg-white/20 text-white"
+                          : "bg-secondary text-foreground"
+                      )}
+                    >
+                      {pesertaSubmissions.length}
+                    </span>
+                  </button>
+                </div>
+
+                {sourceTab === "kontributor" ? (
+                  <div className="space-y-2.5">
+                    {kontributorSubmissions.length > 0 ? (
+                      <select
+                        value={
+                          selectedSubmission?.ownerRole === "kontributor"
+                            ? selectedSubmissionId
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (!val) {
+                            clearSubmissionSelection("kontributor");
+                            return;
+                          }
+                          const found = kontributorSubmissions.find(
+                            (s: any) => String(s.id) === val
+                          );
+                          if (found) applySubmissionToForm(found);
+                        }}
+                        className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
+                      >
+                        <option value="">-- Pilih Film Kontributor yang Sudah Diterima (ACC) --</option>
+                        {kontributorSubmissions.map((s: any) => (
+                          <option key={s.id} value={String(s.id)}>
+                            {s.title} — {s.creator?.phName || s.creator?.fullName || s.creator?.user?.name || "-"}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="px-4 py-3 rounded-xl border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
+                        Belum ada film Kontributor berstatus Diterima (ACC) yang menunggu diunggah ke katalog. Anda tetap bisa input film secara manual di bawah.
+                      </div>
+                    )}
+                    <p className="text-[11px] text-muted-foreground">
+                      Film Kontributor mendapat masa tayang otomatis <strong>7 bulan (210 hari)</strong> sejak dipublikasikan. Kategori bisa diatur bebas sesuai section beranda.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {/* Filter 2 Level Peserta */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPesertaLevelFilter("all")}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all",
+                          pesertaLevelFilter === "all"
+                            ? "bg-foreground text-background border-foreground"
+                            : "bg-background text-muted-foreground border-border hover:text-foreground"
+                        )}
+                      >
+                        Semua ({pesertaSubmissions.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPesertaLevelFilter("administrasi");
+                          if (selectedSubmission && selectedSubmission.curationPassed) {
+                            clearSubmissionSelection("peserta");
+                          }
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all inline-flex items-center gap-1.5",
+                          pesertaLevelFilter === "administrasi"
+                            ? "bg-amber-500 text-white border-amber-500"
+                            : "bg-background text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                        )}
+                      >
+                        <span>Lolos Administrasi</span>
+                        <span className="tabular-nums">({pesertaAdminSubmissions.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPesertaLevelFilter("kurasi");
+                          if (selectedSubmission && !selectedSubmission.curationPassed) {
+                            clearSubmissionSelection("peserta");
+                          }
+                        }}
+                        className={cn(
+                          "px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-all inline-flex items-center gap-1.5",
+                          pesertaLevelFilter === "kurasi"
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-background text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10"
+                        )}
+                      >
+                        <span>Lolos Kurasi</span>
+                        <span className="tabular-nums">({pesertaKurasiSubmissions.length})</span>
+                      </button>
+                    </div>
+
+                    {filteredPesertaSubmissions.length > 0 ? (
+                      <select
+                        value={
+                          selectedSubmission && selectedSubmission.ownerRole !== "kontributor"
+                            ? selectedSubmissionId
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (!val) {
+                            clearSubmissionSelection("peserta");
+                            return;
+                          }
+                          const found = pesertaSubmissions.find(
+                            (s: any) => String(s.id) === val
+                          );
+                          if (found) applySubmissionToForm(found);
+                        }}
+                        className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
+                      >
+                        <option value="">-- Pilih Film Peserta FFAB --</option>
+                        {pesertaLevelFilter === "all" ? (
+                          <>
+                            {pesertaAdminSubmissions.length > 0 && (
+                              <optgroup label="Level 1: Lolos Administrasi → Kategori: Film dalam Masa Kurasi">
+                                {pesertaAdminSubmissions.map((s: any) => (
+                                  <option key={s.id} value={String(s.id)}>
+                                    [Lolos Administrasi] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"} ({s.ownerRole === "peserta_pelajar" ? "Pelajar" : "Umum"})
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            {pesertaKurasiSubmissions.length > 0 && (
+                              <optgroup label="Level 2: Lolos Kurasi → Kategori: Film Lolos Kurasi">
+                                {pesertaKurasiSubmissions.map((s: any) => (
+                                  <option key={s.id} value={String(s.id)}>
+                                    [Lolos Kurasi] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"} ({s.ownerRole === "peserta_pelajar" ? "Pelajar" : "Umum"})
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </>
+                        ) : (
+                          filteredPesertaSubmissions.map((s: any) => (
+                            <option key={s.id} value={String(s.id)}>
+                              [{s.curationPassed ? "Lolos Kurasi" : "Lolos Administrasi"}] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"} ({s.ownerRole === "peserta_pelajar" ? "Pelajar" : "Umum"})
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    ) : (
+                      <div className="px-4 py-3 rounded-xl border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
+                        {pesertaSubmissions.length === 0
+                          ? "Belum ada film Peserta yang Lolos Administrasi / Lolos Kurasi dan menunggu diunggah ke katalog."
+                          : `Tidak ada film Peserta pada level ${
+                              pesertaLevelFilter === "administrasi" ? "Lolos Administrasi" : "Lolos Kurasi"
+                            }.`}
+                      </div>
+                    )}
+
+                    {selectedSubmission && selectedSubmission.ownerRole !== "kontributor" ? (
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-xs">
+                        <span className="font-semibold text-muted-foreground">Status Film:</span>
+                        <span
+                          className={cn(
+                            "px-2.5 py-0.5 rounded-full font-bold text-[11px]",
+                            selectedSubmission.curationPassed
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          )}
+                        >
+                          {selectedSubmission.curationPassed ? "Lolos Kurasi" : "Lolos Administrasi"}
+                        </span>
+                        <span className="text-muted-foreground">→ Kategori Otomatis:</span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-brand/15 text-brand font-bold text-[11px]">
+                          {lockedPesertaCategory}
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">
+                        Kategori film Peserta otomatis mengikuti status kurasinya: <strong>Lolos Administrasi</strong> → <em>Film dalam Masa Kurasi</em>, dan <strong>Lolos Kurasi</strong> → <em>Film Lolos Kurasi</em>.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2 md:col-span-2">
@@ -849,17 +1199,39 @@ export default function AddMoviePage() {
                 </div>
                  <div className="space-y-2 md:col-span-2">
                   <label className="text-xs font-black uppercase text-foreground">Kategori (Tags Section Beranda)</label>
+                  {lockedPesertaCategory && (
+                    <div className="px-3.5 py-2 rounded-xl border border-brand/30 bg-brand/5 text-xs text-brand font-medium">
+                      Status film Peserta: <strong>{selectedSubmission?.curationPassed ? "Lolos Kurasi" : "Lolos Administrasi"}</strong> — kategori otomatis ditetapkan ke <strong>{lockedPesertaCategory}</strong>.
+                    </div>
+                  )}
                   <div className="p-3 bg-secondary border border-border rounded-2xl focus-within:border-brand transition-all space-y-3">
                     {formData.categories.length > 0 && (
                       <div className="flex flex-wrap gap-2">
-                        {formData.categories.map((cat) => (
-                          <span key={cat} className="inline-flex items-center gap-1 px-3 py-1.5 bg-brand text-white rounded-xl text-xs font-bold">
-                            {cat}
-                            <button type="button" onClick={() => handleRemoveCategory(cat)} className="hover:text-red-400 ml-1 transition-colors">
-                              <Icon name="x" className="w-3 h-3" />
-                            </button>
-                          </span>
-                        ))}
+                        {formData.categories.map((cat) => {
+                          const isLockedAuto =
+                            Boolean(lockedPesertaCategory) &&
+                            cat.toLowerCase() === lockedPesertaCategory!.toLowerCase();
+                          return (
+                            <span
+                              key={cat}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-white",
+                                isLockedAuto ? "bg-emerald-600" : "bg-brand"
+                              )}
+                            >
+                              {cat}
+                              {isLockedAuto ? (
+                                <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-black uppercase tracking-wider">
+                                  Otomatis
+                                </span>
+                              ) : (
+                                <button type="button" onClick={() => handleRemoveCategory(cat)} className="hover:text-red-400 ml-1 transition-colors">
+                                  <Icon name="x" className="w-3 h-3" />
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
                     <div className="flex flex-col md:flex-row gap-2">
@@ -874,7 +1246,17 @@ export default function AddMoviePage() {
                         >
                           <option value="">Pilih dari daftar...</option>
                           {categoriesList
-                            .filter((c) => !formData.categories.includes(c.name))
+                            .filter((c) => {
+                              if (formData.categories.includes(c.name)) return false;
+                              if (
+                                lockedPesertaCategory &&
+                                (c.name.toLowerCase() === PESERTA_CATEGORY_CURATING.toLowerCase() ||
+                                  c.name.toLowerCase() === PESERTA_CATEGORY_PASSED.toLowerCase())
+                              ) {
+                                return false;
+                              }
+                              return true;
+                            })
                             .map((c) => (
                               <option key={c.id} value={c.name}>
                                 {c.name}

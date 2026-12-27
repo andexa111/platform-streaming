@@ -256,14 +256,27 @@ export class CuratorService {
       // Jika film sudah terlanjur diupload oleh admin Sinea ke katalog,
       // pindahkan kategorinya dari "dalam-masa-kurasi" ke "lolos-kurasi"
       if (sub.publishedFilmId) {
-        const dalamKurasiCat = await tx.category.findUnique({
-          where: { slug: 'dalam-masa-kurasi' },
+        const dalamKurasiCat = await tx.category.findFirst({
+          where: {
+            OR: [
+              { slug: 'dalam-masa-kurasi' },
+              { name: { equals: 'Film dalam Masa Kurasi', mode: 'insensitive' } },
+            ],
+          },
         });
-        const lolosKurasiCat = await tx.category.upsert({
-          where: { slug: 'lolos-kurasi' },
-          update: {},
-          create: { name: 'Film Lolos Kurasi', slug: 'lolos-kurasi' },
+        let lolosKurasiCat = await tx.category.findFirst({
+          where: {
+            OR: [
+              { slug: 'lolos-kurasi' },
+              { name: { equals: 'Film Lolos Kurasi', mode: 'insensitive' } },
+            ],
+          },
         });
+        if (!lolosKurasiCat) {
+          lolosKurasiCat = await tx.category.create({
+            data: { name: 'Film Lolos Kurasi', slug: 'lolos-kurasi' },
+          });
+        }
 
         await tx.film.update({
           where: { id: sub.publishedFilmId },
