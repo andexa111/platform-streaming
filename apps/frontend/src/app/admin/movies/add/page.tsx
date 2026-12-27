@@ -558,13 +558,13 @@ export default function AddMoviePage() {
               </div>
 
               <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-black uppercase tracking-wider text-brand">
-                      Ambil Data dari Inputan Portal
+                      Ambil Data Film Portal
                     </p>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Pilih sumber film dari Kontributor (Diterima/ACC) atau Peserta FFAB (Lolos Administrasi &amp; Lolos Kurasi).
+                      Isi otomatis dari pengajuan Kontributor atau Peserta.
                     </p>
                   </div>
                   {selectedSubmissionId && (
@@ -573,7 +573,7 @@ export default function AddMoviePage() {
                       onClick={() => clearSubmissionSelection()}
                       className="self-start sm:self-auto px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-secondary text-[11px] font-bold text-foreground transition-colors"
                     >
-                      Reset ke Input Manual
+                      Reset Manual
                     </button>
                   )}
                 </div>
@@ -636,7 +636,7 @@ export default function AddMoviePage() {
                 </div>
 
                 {sourceTab === "kontributor" ? (
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {kontributorSubmissions.length > 0 ? (
                       <select
                         value={
@@ -657,7 +657,7 @@ export default function AddMoviePage() {
                         }}
                         className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
                       >
-                        <option value="">-- Pilih Film Kontributor yang Sudah Diterima (ACC) --</option>
+                        <option value="">-- Pilih Film Kontributor --</option>
                         {kontributorSubmissions.map((s: any) => (
                           <option key={s.id} value={String(s.id)}>
                             {s.title} — {s.creator?.phName || s.creator?.fullName || s.creator?.user?.name || "-"}
@@ -666,11 +666,11 @@ export default function AddMoviePage() {
                       </select>
                     ) : (
                       <div className="px-4 py-3 rounded-xl border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
-                        Belum ada film Kontributor berstatus Diterima (ACC) yang menunggu diunggah ke katalog. Anda tetap bisa input film secara manual di bawah.
+                        Belum ada film Kontributor siap tayang.
                       </div>
                     )}
                     <p className="text-[11px] text-muted-foreground">
-                      Film Kontributor mendapat masa tayang otomatis <strong>7 bulan (210 hari)</strong> sejak dipublikasikan. Kategori bisa diatur bebas sesuai section beranda.
+                      Masa tayang otomatis 7 bulan sejak dipublikasikan.
                     </p>
                   </div>
                 ) : (
@@ -747,11 +747,11 @@ export default function AddMoviePage() {
                         }}
                         className="w-full px-4 py-2.5 bg-background border border-border rounded-xl text-sm font-semibold text-foreground focus:outline-none focus:border-brand"
                       >
-                        <option value="">-- Pilih Film Peserta FFAB --</option>
+                        <option value="">-- Pilih Film Peserta --</option>
                         {pesertaLevelFilter === "all" ? (
                           <>
                             {pesertaAdminSubmissions.length > 0 && (
-                              <optgroup label="Level 1: Lolos Administrasi → Kategori: Film dalam Masa Kurasi">
+                              <optgroup label="Lolos Administrasi">
                                 {pesertaAdminSubmissions.map((s: any) => (
                                   <option key={s.id} value={String(s.id)}>
                                     [Lolos Administrasi] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"} ({s.ownerRole === "peserta_pelajar" ? "Pelajar" : "Umum"})
@@ -760,7 +760,7 @@ export default function AddMoviePage() {
                               </optgroup>
                             )}
                             {pesertaKurasiSubmissions.length > 0 && (
-                              <optgroup label="Level 2: Lolos Kurasi → Kategori: Film Lolos Kurasi">
+                              <optgroup label="Lolos Kurasi">
                                 {pesertaKurasiSubmissions.map((s: any) => (
                                   <option key={s.id} value={String(s.id)}>
                                     [Lolos Kurasi] {s.title} — {s.creator?.fullName || s.creator?.user?.name || "-"} ({s.ownerRole === "peserta_pelajar" ? "Pelajar" : "Umum"})
@@ -780,8 +780,8 @@ export default function AddMoviePage() {
                     ) : (
                       <div className="px-4 py-3 rounded-xl border border-dashed border-border bg-background/60 text-xs text-muted-foreground">
                         {pesertaSubmissions.length === 0
-                          ? "Belum ada film Peserta yang Lolos Administrasi / Lolos Kurasi dan menunggu diunggah ke katalog."
-                          : `Tidak ada film Peserta pada level ${
+                          ? "Belum ada film Peserta siap tayang."
+                          : `Belum ada film pada level ${
                               pesertaLevelFilter === "administrasi" ? "Lolos Administrasi" : "Lolos Kurasi"
                             }.`}
                       </div>
@@ -789,7 +789,7 @@ export default function AddMoviePage() {
 
                     {selectedSubmission && selectedSubmission.ownerRole !== "kontributor" ? (
                       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-background/90 px-3.5 py-2.5 text-xs">
-                        <span className="font-semibold text-muted-foreground">Status Film:</span>
+                        <span className="font-semibold text-muted-foreground">Status:</span>
                         <span
                           className={cn(
                             "px-2.5 py-0.5 rounded-full font-bold text-[11px]",
@@ -800,14 +800,14 @@ export default function AddMoviePage() {
                         >
                           {selectedSubmission.curationPassed ? "Lolos Kurasi" : "Lolos Administrasi"}
                         </span>
-                        <span className="text-muted-foreground">→ Kategori Otomatis:</span>
+                        <span className="text-muted-foreground">→ Kategori:</span>
                         <span className="px-2.5 py-0.5 rounded-full bg-brand/15 text-brand font-bold text-[11px]">
                           {lockedPesertaCategory}
                         </span>
                       </div>
                     ) : (
                       <p className="text-[11px] text-muted-foreground">
-                        Kategori film Peserta otomatis mengikuti status kurasinya: <strong>Lolos Administrasi</strong> → <em>Film dalam Masa Kurasi</em>, dan <strong>Lolos Kurasi</strong> → <em>Film Lolos Kurasi</em>.
+                        Kategori otomatis mengikuti status film (<strong>Film dalam Masa Kurasi</strong> / <strong>Film Lolos Kurasi</strong>).
                       </p>
                     )}
                   </div>

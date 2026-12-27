@@ -93,9 +93,10 @@ export class UserService {
 
   // Admin/Superadmin: get users
   async findAllUsers(requesterRole?: string) {
-    // Admin hanya bisa melihat subscriber/user/guest, superadmin bisa lihat semua
+    // Admin melihat seluruh non-admin/superadmin (Kontributor, Peserta, Kurator, Penonton);
+    // Superadmin melihat seluruh akun platform.
     const whereClause: any = requesterRole === 'admin'
-      ? { role: { in: ['guest', 'user', 'subscriber'] } }
+      ? { role: { notIn: ['admin', 'superadmin'] } }
       : {};
 
     const users = await this.prisma.user.findMany({
@@ -108,19 +109,19 @@ export class UserService {
         avatar_url: true,
         email_verified_at: true,
         createdAt: true,
-        subscriptions: {
-          where: { status: 'active' },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
+        creatorProfile: {
           select: {
-            id: true,
-            status: true,
-            expired_at: true,
-            plan: {
-              select: {
-                name: true,
-                slug: true,
-              },
+            roleTarget: true,
+            onboardingStatus: true,
+            fullName: true,
+            phone: true,
+            phName: true,
+            schoolName: true,
+            submissionQuota: true,
+            extraSlots: true,
+            submissions: {
+              where: { status: { not: 'REJECTED' } },
+              select: { id: true },
             },
           },
         },
@@ -128,15 +129,28 @@ export class UserService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Flatten subscription data for easier frontend consumption
     return users.map((u) => {
-      const activeSub = u.subscriptions[0] || null;
+      const cp = u.creatorProfile;
       return {
-        ...u,
-        subscriptions: undefined,
-        activePlan: activeSub ? activeSub.plan.name : null,
-        activePlanSlug: activeSub ? activeSub.plan.slug : null,
-        subExpiredAt: activeSub ? activeSub.expired_at : null,
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        avatar_url: u.avatar_url,
+        email_verified_at: u.email_verified_at,
+        createdAt: u.createdAt,
+        creatorProfile: cp
+          ? {
+              roleTarget: cp.roleTarget,
+              onboardingStatus: cp.onboardingStatus,
+              fullName: cp.fullName,
+              phone: cp.phone,
+              phName: cp.phName,
+              schoolName: cp.schoolName,
+              totalQuota: cp.submissionQuota + cp.extraSlots,
+              usedQuota: cp.submissions.length,
+            }
+          : null,
       };
     });
   }
