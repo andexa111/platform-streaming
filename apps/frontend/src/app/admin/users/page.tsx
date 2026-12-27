@@ -26,7 +26,6 @@ interface UserData {
   email: string;
   role: string;
   avatar_url?: string;
-  email_verified_at?: string;
   createdAt: string;
   creatorProfile?: CreatorProfileSummary | null;
 }
@@ -300,7 +299,6 @@ export default function UsersManagementPage() {
       "WhatsApp",
       "Kuota Film",
       "Film Disubmit",
-      "Status Email",
       "Tanggal Registrasi",
     ];
 
@@ -321,7 +319,6 @@ export default function UsersManagementPage() {
         `"${(cp?.phone || "-").replace(/"/g, '""')}"`,
         cp ? cp.totalQuota : 0,
         cp ? cp.usedQuota : 0,
-        user.email_verified_at ? "Terverifikasi" : "Belum Verifikasi",
         new Date(user.createdAt).toLocaleDateString("id-ID"),
       ];
     });
@@ -611,9 +608,6 @@ export default function UsersManagementPage() {
                 <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-center">
                   Terdaftar
                 </th>
-                <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-center">
-                  Email
-                </th>
                 {isSuperAdmin && (
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-right">
                     Actions
@@ -625,7 +619,7 @@ export default function UsersManagementPage() {
               {filteredUsers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isSuperAdmin ? 6 : 5}
+                    colSpan={isSuperAdmin ? 5 : 4}
                     className="px-8 py-16 text-center"
                   >
                     <div className="flex flex-col items-center gap-3">
@@ -720,17 +714,6 @@ export default function UsersManagementPage() {
                             }
                           )}
                         </span>
-                      </td>
-                      <td className="px-6 py-5 text-center">
-                        {user.email_verified_at ? (
-                          <span className="text-[9px] font-black uppercase tracking-wider text-emerald-500">
-                            Verified
-                          </span>
-                        ) : (
-                          <span className="text-[9px] font-black uppercase tracking-wider text-amber-500">
-                            Unverified
-                          </span>
-                        )}
                       </td>
                       {isSuperAdmin && (
                         <td className="px-8 py-5">

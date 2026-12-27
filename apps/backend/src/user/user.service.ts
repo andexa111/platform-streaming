@@ -107,7 +107,6 @@ export class UserService {
         email: true,
         role: true,
         avatar_url: true,
-        email_verified_at: true,
         createdAt: true,
         creatorProfile: {
           select: {
@@ -137,7 +136,6 @@ export class UserService {
         email: u.email,
         role: u.role,
         avatar_url: u.avatar_url,
-        email_verified_at: u.email_verified_at,
         createdAt: u.createdAt,
         creatorProfile: cp
           ? {
