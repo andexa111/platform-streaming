@@ -131,24 +131,28 @@ export default function PublicPage() {
         </div>
       ) : sections.length > 0 ? (
         <div className="space-y-4 md:space-y-8 pb-20">
-          {sections.map((sec, index) => (
-            <React.Fragment key={sec.sectionNum}>
-              <VideoSection
-                title={sec.title}
-                videos={sec.films}
-                isComingSoon={sec.sectionNum === 2 && !sec.categorySlug}
-                viewAllHref={
-                  sec.categorySlug
-                    ? `/movies?category=${encodeURIComponent(sec.categorySlug)}`
-                    : sec.sectionNum === 2
+          {sections.map((sec, index) => {
+            const slug = String(sec.categorySlug || "").toLowerCase();
+            const isComingSoon = slug === "coming-soon" || slug === "segera-hadir";
+            return (
+              <React.Fragment key={sec.sectionNum}>
+                <VideoSection
+                  title={sec.title}
+                  videos={sec.films}
+                  isComingSoon={isComingSoon}
+                  viewAllHref={
+                    isComingSoon
                       ? "/movies?upcoming=true"
-                      : "/movies"
-                }
-                className={sec.sectionNum % 2 === 0 ? "bg-secondary/20" : ""}
-              />
-              {index === 0 && <BannerAdsRow />}
-            </React.Fragment>
-          ))}
+                      : sec.categorySlug
+                        ? `/movies?category=${encodeURIComponent(sec.categorySlug)}`
+                        : "/movies"
+                  }
+                  className={sec.sectionNum % 2 === 0 ? "bg-secondary/20" : ""}
+                />
+                {index === 0 && <BannerAdsRow />}
+              </React.Fragment>
+            );
+          })}
         </div>
       ) : null}
 

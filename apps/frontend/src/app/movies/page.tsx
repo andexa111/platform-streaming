@@ -37,7 +37,10 @@ function CatalogContent() {
   // Read search & category query parameter
   const searchVal = searchParams.get("search") || "";
   const categoryParam = searchParams.get("category") || "";
-  const upcomingParam = searchParams.get("upcoming") === "true";
+  const upcomingParam =
+    searchParams.get("upcoming") === "true" ||
+    categoryParam.toLowerCase() === "coming-soon" ||
+    categoryParam.toLowerCase() === "segera-hadir";
   const [searchInput, setSearchInput] = useState(searchVal);
 
   useEffect(() => {
@@ -45,11 +48,10 @@ function CatalogContent() {
     setLoading(true);
 
     let filmsUrl = "/films?limit=100";
-    if (categoryParam) {
-      filmsUrl += `&category=${encodeURIComponent(categoryParam)}`;
-    }
     if (upcomingParam) {
       filmsUrl += `&upcoming=true`;
+    } else if (categoryParam) {
+      filmsUrl += `&category=${encodeURIComponent(categoryParam)}`;
     }
 
     Promise.all([

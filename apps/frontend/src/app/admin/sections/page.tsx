@@ -354,21 +354,28 @@ export default function AdminSectionsPage() {
               <div className="w-full md:w-1/4 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center font-black text-brand text-sm">
+                    <span className="w-8 h-8 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center font-black text-brand text-sm shrink-0">
                       {sectionNum}
                     </span>
-                    <h2 className="text-lg font-black uppercase italic tracking-tight text-foreground">
-                      Section {sectionNum}
-                    </h2>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                        Section {sectionNum}
+                      </p>
+                      <h2 className="text-base font-black uppercase italic tracking-tight text-foreground truncate">
+                        {local.title.trim() || `Section ${sectionNum}`}
+                      </h2>
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    {sectionNum === 1 &&
-                      "Section utama. Menampilkan film berdasarkan kategori yang dipilih."}
-                    {sectionNum === 2 &&
-                      "Section Segera Hadir (default film rilis H-1 jika kategori tidak dipilih)."}
-                    {sectionNum >= 3 &&
-                      "Section dinamis. Menampilkan film berdasarkan kategori yang dipilih."}
+                    Menampilkan film di Beranda sesuai kategori yang dipilih.
                   </p>
+                  {(local.categorySlug.trim().toLowerCase() === "coming-soon" ||
+                    local.categorySlug.trim().toLowerCase() === "segera-hadir") && (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-bold text-amber-500">
+                      <Icon name="lock" className="w-3 h-3 shrink-0" />
+                      <span>Mode Coming Soon aktif (rilis H-1)</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2.5 pt-2 md:pt-0">
@@ -460,22 +467,25 @@ export default function AdminSectionsPage() {
                     }
                     className="w-full px-5 py-4 border rounded-2xl transition-all text-sm font-bold bg-secondary border-border text-foreground focus:outline-none focus:border-brand cursor-pointer"
                   >
-                    <option value="">
-                      {sectionNum === 2
-                        ? "-- Coming Soon (Rilis H-1 Otomatis) --"
-                        : "-- Pilih Kategori --"}
-                    </option>
+                    <option value="">-- Pilih Kategori --</option>
+                    {!categories.some(
+                      (c) => c.slug.toLowerCase() === "coming-soon"
+                    ) && (
+                      <option value="coming-soon">
+                        Coming Soon / Segera Hadir (coming-soon)
+                      </option>
+                    )}
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.slug}>
                         {cat.name} ({cat.slug})
                       </option>
                     ))}
                   </select>
-                  {sectionNum !== 2 && !local.categorySlug && (
+                  {!local.categorySlug && (
                     <div className="flex items-start gap-2 text-[11px] font-semibold text-amber-500 bg-amber-500/10 px-3.5 py-2.5 rounded-xl border border-amber-500/20">
                       <Icon name="warning" className="w-4 h-4 flex-shrink-0 mt-0.5" />
                       <span>
-                        Belum ada Kategori dipilih — section ini akan menampilkan &quot;Belum ada film&quot; di Beranda sampai Kategori dipilih dan film diberi Kategori yang sama.
+                        Belum ada Kategori dipilih — section ini akan kosong di Beranda sampai Kategori dipilih.
                       </span>
                     </div>
                   )}
@@ -569,15 +579,26 @@ export default function AdminSectionsPage() {
                   onChange={(e) => {
                     const slug = e.target.value;
                     const cat = categories.find((c) => c.slug === slug);
+                    const defaultName =
+                      slug === "coming-soon"
+                        ? "Segera Hadir"
+                        : cat?.name || "";
                     setNewSection((p) => ({
                       ...p,
                       categorySlug: slug,
-                      title: p.title.trim() ? p.title : cat?.name || "",
+                      title: p.title.trim() ? p.title : defaultName,
                     }));
                   }}
                   className="w-full px-4 py-3 bg-secondary border border-border rounded-2xl text-sm font-bold text-foreground focus:outline-none focus:border-brand cursor-pointer"
                 >
                   <option value="">-- Pilih Kategori --</option>
+                  {!categories.some(
+                    (c) => c.slug.toLowerCase() === "coming-soon"
+                  ) && (
+                    <option value="coming-soon">
+                      Coming Soon / Segera Hadir (coming-soon)
+                    </option>
+                  )}
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.slug}>
                       {cat.name} ({cat.slug})

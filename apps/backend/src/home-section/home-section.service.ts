@@ -68,6 +68,11 @@ export class HomeSectionService {
     });
   }
 
+  private isComingSoonSlug(slug?: string | null): boolean {
+    const normalized = (slug || '').trim().toLowerCase();
+    return normalized === 'coming-soon' || normalized === 'segera-hadir';
+  }
+
   /** Admin & Superadmin: update title, description, and categorySlug (creating new section requires Superadmin) */
   async update(
     sectionNum: number,
@@ -91,9 +96,7 @@ export class HomeSectionService {
       trimmedTitle || (section ? section.title : '');
 
     if (!titleToSave) {
-      if (sectionNum === 2) titleToSave = 'Segera Hadir';
-      else if (sectionNum === 1) titleToSave = 'FFAB 2026';
-      else titleToSave = `Section ${sectionNum}`;
+      titleToSave = `Section ${sectionNum}`;
     }
 
     const descriptionToSave =
@@ -193,7 +196,47 @@ export class HomeSectionService {
       let films: any[] = [];
       const title = config.title;
 
-      if (config.categorySlug) {
+      if (this.isComingSoonSlug(config.categorySlug)) {
+        // Logic Coming Soon aktif hanya jika section memakai kategori coming-soon / segera-hadir:
+        // Menampilkan film berstatus published dengan jadwal rilis besok (H-1 WIB),
+        // atau film yang ditandai kategori coming-soon sebelum/menjelang tayang.
+        const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+        const nowUtc = new Date();
+        const nowWib = new Date(nowUtc.getTime() + WIB_OFFSET_MS);
+
+        const y = nowWib.getUTCFullYear();
+        const m = nowWib.getUTCMonth();
+        const d = nowWib.getUTCDate();
+
+        const tomorrowStartUtc = new Date(Date.UTC(y, m, d + 1, 0, 0, 0, 0) - WIB_OFFSET_MS);
+        const tomorrowEndUtc = new Date(Date.UTC(y, m, d + 1, 23, 59, 59, 999) - WIB_OFFSET_MS);
+
+        films = await this.prisma.film.findMany({
+          where: {
+            is_published: true,
+            is_deleted: false,
+            OR: [
+              {
+                published_start: {
+                  gte: tomorrowStartUtc,
+                  lte: tomorrowEndUtc,
+                },
+              },
+              {
+                categories: {
+                  some: { slug: config.categorySlug! },
+                },
+                OR: [
+                  { published_start: null },
+                  { published_start: { gt: now } },
+                ],
+              },
+            ],
+          },
+          select: filmSelect,
+          orderBy: { published_start: 'asc' },
+        });
+      } else if (config.categorySlug) {
         films = await this.prisma.film.findMany({
           where: {
             ...activeFilter,
@@ -205,33 +248,6 @@ export class HomeSectionService {
           },
           select: filmSelect,
           orderBy: { createdAt: 'desc' },
-        });
-      } else if (config.sectionNum === 2) {
-        // Coming Soon: hanya film yang published_start-nya tepat BESOK (H-1) di zona WIB (GMT+7)
-        const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-        const nowUtc = new Date();
-        const nowWib = new Date(nowUtc.getTime() + WIB_OFFSET_MS);
-
-        const y = nowWib.getUTCFullYear();
-        const m = nowWib.getUTCMonth();
-        const d = nowWib.getUTCDate();
-
-        // Besok 00:00:00 WIB → konversi ke UTC
-        const tomorrowStartUtc = new Date(Date.UTC(y, m, d + 1, 0, 0, 0, 0) - WIB_OFFSET_MS);
-        // Besok 23:59:59.999 WIB → konversi ke UTC
-        const tomorrowEndUtc = new Date(Date.UTC(y, m, d + 1, 23, 59, 59, 999) - WIB_OFFSET_MS);
-
-        films = await this.prisma.film.findMany({
-          where: {
-            is_published: true,
-            is_deleted: false,
-            published_start: {
-              gte: tomorrowStartUtc,
-              lte: tomorrowEndUtc,
-            },
-          },
-          select: filmSelect,
-          orderBy: { published_start: 'asc' },
         });
       }
 
