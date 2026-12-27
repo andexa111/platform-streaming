@@ -68,7 +68,7 @@ export class HomeSectionService {
     });
   }
 
-  /** Admin (title & description only) & Superadmin (all fields): update section */
+  /** Admin & Superadmin: update title, description, and categorySlug (creating new section requires Superadmin) */
   async update(
     sectionNum: number,
     dto: UpdateHomeSectionDto,
@@ -101,12 +101,10 @@ export class HomeSectionService {
         ? dto.description?.trim() || null
         : section?.description ?? null;
 
-    // Admin biasa hanya boleh mengubah nama (title) dan keterangan (description)
-    const categorySlugToSave = isSuperAdmin
-      ? dto.categorySlug !== undefined
+    const categorySlugToSave =
+      dto.categorySlug !== undefined
         ? dto.categorySlug?.trim() || null
-        : section?.categorySlug ?? null
-      : section?.categorySlug ?? null;
+        : section?.categorySlug ?? null;
 
     return this.prisma.homeSection.upsert({
       where: { sectionNum },

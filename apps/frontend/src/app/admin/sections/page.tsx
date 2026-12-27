@@ -132,10 +132,8 @@ export default function AdminSectionsPage() {
       const payload: Record<string, any> = {
         title: data.title.trim(),
         description: data.description.trim() || null,
+        categorySlug: data.categorySlug || null,
       };
-      if (isSuperAdmin) {
-        payload.categorySlug = data.categorySlug || null;
-      }
 
       const res = await api.put(`/home-sections/${sectionNum}`, payload);
       const saved: HomeSectionConfig = res.data;
@@ -300,7 +298,7 @@ export default function AdminSectionsPage() {
           <p className="text-muted-foreground text-sm font-medium">
             {isSuperAdmin
               ? "Kelola nama, keterangan, kategori film, dan tambah section baru untuk halaman Home & Public."
-              : "Ubah nama dan keterangan section yang ditampilkan di halaman Home & Public."}
+              : "Ubah nama, keterangan, dan kategori section yang ditampilkan di halaman Home & Public."}
           </p>
         </div>
 
@@ -440,34 +438,27 @@ export default function AdminSectionsPage() {
                   />
                 </div>
 
-                {/* Category Dropdown (Editable only by Superadmin) */}
+                {/* Category Dropdown (Editable by Admin & Superadmin) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
                       Kategori Film
                     </label>
-                    {isSuperAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => openQuickCategoryModal(sectionNum, local.title.trim())}
-                        className="text-[11px] font-black text-brand hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <Icon name="plus" className="w-3 h-3" />
-                        <span>Buat Kategori Baru</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => openQuickCategoryModal(sectionNum, local.title.trim())}
+                      className="text-[11px] font-black text-brand hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <Icon name="plus" className="w-3 h-3" />
+                      <span>Buat Kategori Baru</span>
+                    </button>
                   </div>
                   <select
                     value={local.categorySlug}
                     onChange={(e) =>
                       handleChange(sectionNum, "categorySlug", e.target.value)
                     }
-                    disabled={!isSuperAdmin}
-                    className={`w-full px-5 py-4 border rounded-2xl transition-all text-sm font-bold ${
-                      isSuperAdmin
-                        ? "bg-secondary border-border text-foreground focus:outline-none focus:border-brand cursor-pointer"
-                        : "bg-secondary/40 border-border/60 text-muted-foreground cursor-not-allowed"
-                    }`}
+                    className="w-full px-5 py-4 border rounded-2xl transition-all text-sm font-bold bg-secondary border-border text-foreground focus:outline-none focus:border-brand cursor-pointer"
                   >
                     <option value="">
                       {sectionNum === 2
@@ -487,11 +478,6 @@ export default function AdminSectionsPage() {
                         Belum ada Kategori dipilih — section ini akan menampilkan &quot;Belum ada film&quot; di Beranda sampai Kategori dipilih dan film diberi Kategori yang sama.
                       </span>
                     </div>
-                  )}
-                  {!isSuperAdmin && (
-                    <p className="text-[10px] text-muted-foreground/70 font-medium">
-                      Hanya Superadmin yang dapat mengubah kategori section.
-                    </p>
                   )}
                 </div>
 

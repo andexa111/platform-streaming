@@ -45,7 +45,7 @@ export class HomeSectionController {
     return this.service.create(dto);
   }
 
-  /** PUT /home-sections/:sectionNum — Admin (title & description) / Superadmin (all fields) */
+  /** PUT /home-sections/:sectionNum — Admin & Superadmin: update title, description, and category */
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')
   @Put(':sectionNum')
