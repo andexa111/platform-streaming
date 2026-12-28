@@ -39,7 +39,7 @@ export class AdminCreatorController {
   listManualAccessUsers(
     @Req() req: any,
     @Query('search') search?: string,
-    @Query('portal') portal?: 'kontributor' | 'peserta',
+    @Query('portal') portal?: 'kontributor' | 'peserta' | 'all',
   ) {
     const callerRole = req.user.role;
     return this.portalService.adminListManualAccessUsers(search, portal, callerRole);

@@ -969,23 +969,21 @@ export class CreatorPortalService {
 
   async adminListManualAccessUsers(
     search?: string,
-    portal?: 'kontributor' | 'peserta',
+    portal?: 'kontributor' | 'peserta' | 'all',
     callerRole?: string,
   ) {
     const q = (search || '').trim();
     const effectivePortal =
       callerRole === 'kurator'
         ? 'peserta'
-        : callerRole === 'admin'
-        ? 'kontributor'
-        : portal;
+        : portal || 'all';
 
     const allowedRoles =
       effectivePortal === 'kontributor'
-        ? [Role.user, Role.kontributor]
+        ? [Role.user, Role.guest, Role.kontributor]
         : effectivePortal === 'peserta'
-        ? [Role.user, Role.peserta_umum, Role.peserta_pelajar]
-        : [Role.user, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar];
+        ? [Role.user, Role.guest, Role.peserta_umum, Role.peserta_pelajar]
+        : [Role.user, Role.guest, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar];
 
     const users = await this.prisma.user.findMany({
       where: {
@@ -996,6 +994,8 @@ export class CreatorPortalService {
                 { name: { contains: q, mode: 'insensitive' } },
                 { email: { contains: q, mode: 'insensitive' } },
                 { creatorProfile: { fullName: { contains: q, mode: 'insensitive' } } },
+                { creatorProfile: { phName: { contains: q, mode: 'insensitive' } } },
+                { creatorProfile: { schoolName: { contains: q, mode: 'insensitive' } } },
               ],
             }
           : {}),
@@ -1012,6 +1012,7 @@ export class CreatorPortalService {
             roleTarget: true,
             fullName: true,
             phone: true,
+            phName: true,
             schoolName: true,
             onboardingStatus: true,
             submissionQuota: true,
@@ -1025,7 +1026,7 @@ export class CreatorPortalService {
         },
       },
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      take: 150,
     });
 
     if (effectivePortal === 'kontributor') {
@@ -1070,8 +1071,6 @@ export class CreatorPortalService {
     const fallbackRole =
       callerRole === 'kurator'
         ? 'peserta_umum'
-        : callerRole === 'admin'
-        ? 'kontributor'
         : user.role === 'peserta_pelajar' || user.role === 'peserta_umum' || user.role === 'kontributor'
         ? user.role
         : 'kontributor';
@@ -1083,9 +1082,6 @@ export class CreatorPortalService {
 
     if (callerRole === 'kurator' && targetRoleStr === 'kontributor') {
       throw new ForbiddenException('Admin Kurator hanya dapat mengelola akses Peserta FFAB.');
-    }
-    if (callerRole === 'admin' && targetRoleStr !== 'kontributor') {
-      throw new ForbiddenException('Admin Sinea hanya dapat mengelola akses Kontributor.');
     }
 
     const roleTarget = targetRoleStr as Role;

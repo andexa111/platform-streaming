@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   ExternalLink,
@@ -29,6 +29,7 @@ interface ManualAccessUserRow {
     roleTarget: RoleTarget;
     fullName?: string | null;
     phone?: string | null;
+    phName?: string | null;
     schoolName?: string | null;
     onboardingStatus: string;
     submissionQuota: number;
@@ -46,18 +47,86 @@ interface DocPreviewState {
 }
 
 interface ManualAccessManagerProps {
-  portal: "kontributor" | "peserta";
+  portal: "kontributor" | "peserta" | "all";
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  kontributor: "Kontributor",
+  peserta_umum: "Peserta Umum",
+  peserta_pelajar: "Peserta Pelajar",
+  user: "Penonton",
+  guest: "Guest",
+};
+
+const ROLE_BADGE_STYLES: Record<string, string> = {
+  kontributor: "bg-brand/15 text-brand border border-brand/25",
+  peserta_umum: "bg-sky-500/15 text-sky-400 border border-sky-500/25",
+  peserta_pelajar: "bg-emerald-500/15 text-emerald-400 border border-emerald-500/25",
+  user: "bg-secondary text-muted-foreground border border-border",
+  guest: "bg-secondary text-muted-foreground border border-border",
+};
+
+const ONBOARDING_STATUS_META: Record<
+  string,
+  { label: string; badgeClass: string }
+> = {
+  ACTIVE_UNLOCKED: {
+    label: "Aktif (Unlocked)",
+    badgeClass: "bg-emerald-500/15 text-emerald-500",
+  },
+  PENDING_FINAL_ACC: {
+    label: "Menunggu ACC Final",
+    badgeClass: "bg-sky-500/15 text-sky-500",
+  },
+  PAID_FILLING_FORM: {
+    label: "Sudah Bayar / Lengkapi Data",
+    badgeClass: "bg-sky-500/15 text-sky-500",
+  },
+  APPROVED_FOR_PAYMENT: {
+    label: "Menunggu Pembayaran",
+    badgeClass: "bg-amber-500/15 text-amber-500",
+  },
+  PENDING_DOCS: {
+    label: "Verifikasi Dokumen",
+    badgeClass: "bg-amber-500/15 text-amber-500",
+  },
+  STEP_AGREEMENT: {
+    label: "Draft Agreement",
+    badgeClass: "bg-secondary text-muted-foreground",
+  },
+  STEP_PROFILE: {
+    label: "Draft Profil",
+    badgeClass: "bg-secondary text-muted-foreground",
+  },
+  REJECTED: {
+    label: "Ditolak",
+    badgeClass: "bg-rose-500/15 text-rose-500",
+  },
+};
 
 function isPdfUrl(url?: string | null): boolean {
   if (!url) return false;
   return url.toLowerCase().split("?")[0].endsWith(".pdf");
 }
 
+function resolveUserPortalRole(u: ManualAccessUserRow): RoleTarget | null {
+  const candidate = u.creatorProfile?.roleTarget || u.role;
+  if (
+    candidate === "kontributor" ||
+    candidate === "peserta_umum" ||
+    candidate === "peserta_pelajar"
+  ) {
+    return candidate;
+  }
+  return null;
+}
+
 export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
-  const isPeserta = portal === "peserta";
+  const isPesertaOnly = portal === "peserta";
+  const isAllMode = portal === "all";
   const [users, setUsers] = useState<ManualAccessUserRow[]>([]);
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [loading, setLoading] = useState(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [loadingDocsId, setLoadingDocsId] = useState<number | null>(null);
@@ -81,12 +150,11 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
         setUsers(list);
         const defaults: Record<number, RoleTarget> = {};
         list.forEach((u) => {
-          const existing = u.creatorProfile?.roleTarget || u.role;
-          if (isPeserta) {
-            defaults[u.id] =
-              existing === "peserta_pelajar" ? "peserta_pelajar" : "peserta_umum";
+          const resolved = resolveUserPortalRole(u);
+          if (resolved) {
+            defaults[u.id] = resolved;
           } else {
-            defaults[u.id] = "kontributor";
+            defaults[u.id] = isPesertaOnly ? "peserta_umum" : "kontributor";
           }
         });
         setSelectedRoles((prev) => ({ ...defaults, ...prev }));
@@ -96,12 +164,23 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
         setLoading(false);
       }
     },
-    [portal, isPeserta]
+    [portal, isPesertaOnly]
   );
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  const filteredUsers = useMemo(() => {
+    if (roleFilter === "all") return users;
+    return users.filter((u) => {
+      const actualRole = resolveUserPortalRole(u) || u.role;
+      if (roleFilter === "user") {
+        return actualRole === "user" || actualRole === "guest";
+      }
+      return actualRole === roleFilter;
+    });
+  }, [users, roleFilter]);
 
   const handleOpenDocs = async (u: ManualAccessUserRow) => {
     if (!u.creatorProfile?.id) {
@@ -161,11 +240,12 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
     setProcessingId(u.id);
     setError(null);
     setNotice(null);
-    const roleTarget: RoleTarget = isPeserta
-      ? u.creatorProfile?.roleTarget === "peserta_pelajar" || u.role === "peserta_pelajar"
-        ? "peserta_pelajar"
-        : "peserta_umum"
-      : "kontributor";
+
+    const actualRole = resolveUserPortalRole(u);
+    const roleTarget: RoleTarget =
+      actualRole ||
+      selectedRoles[u.id] ||
+      (isPesertaOnly ? "peserta_umum" : "kontributor");
 
     try {
       const res = await api.post("/admin/creator/manual-access", {
@@ -192,14 +272,16 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
             <span>Sementara (Selama Payment Gateway Belum Live)</span>
           </span>
           <h1 className="text-2xl font-bold text-foreground">
-            {isPeserta
+            {isPesertaOnly
               ? "Akses Manual Peserta FFAB"
+              : isAllMode
+              ? "Akses Manual Kontributor & Peserta"
               : "Akses Manual Kontributor Sinea"}
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-            {isPeserta
+            {isPesertaOnly
               ? "Periksa dokumen (KTP / Surat Sekolah) lalu setujui atau buka akses Peserta Umum / Pelajar secara manual."
-              : "Periksa dokumen KTP & surat persetujuan lalu setujui atau buka akses Kontributor secara manual."}
+              : "Periksa dokumen verifikasi lalu setujui atau buka akses Kontributor / Peserta FFAB secara manual."}
           </p>
         </div>
 
@@ -214,7 +296,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
         </button>
       </div>
 
-      {/* Search Bar */}
+      {/* Search & Filter Bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -228,14 +310,27 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama atau email user yang sudah daftar..."
+            placeholder="Cari nama, email, PH, atau sekolah..."
             className="w-full h-11 pl-10 pr-4 rounded-xl border border-border bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-brand/40"
           />
         </div>
+        {isAllMode && (
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="h-11 px-4 rounded-xl border border-border bg-card text-xs sm:text-sm font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-brand/40"
+          >
+            <option value="all">Semua Role</option>
+            <option value="kontributor">Kontributor</option>
+            <option value="peserta_umum">Peserta Umum</option>
+            <option value="peserta_pelajar">Peserta Pelajar</option>
+            <option value="user">Penonton (Belum Daftar)</option>
+          </select>
+        )}
         <button
           type="submit"
           className={`h-11 px-5 rounded-xl text-white text-sm font-semibold transition-colors ${
-            isPeserta
+            isPesertaOnly
               ? "bg-peserta hover:bg-peserta-dark"
               : "bg-brand hover:bg-brand-dark"
           }`}
@@ -265,25 +360,36 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                 <th className="p-4">User / Email</th>
                 <th className="p-4">Status Saat Ini</th>
                 <th className="p-4">Dokumen &amp; Surat</th>
-                <th className="p-4">{isPeserta ? "Jalur Peserta" : "Role Akses"}</th>
+                <th className="p-4">{isPesertaOnly ? "Jalur Peserta" : "Role Akun"}</th>
                 <th className="p-4 text-right">Aksi Manual</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {users.length === 0 ? (
+              {filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-muted-foreground">
                     {loading ? "Memuat data user..." : "Tidak ada user ditemukan."}
                   </td>
                 </tr>
               ) : (
-                users.map((u) => {
+                filteredUsers.map((u) => {
                   const cp = u.creatorProfile;
                   const isUnlocked = cp?.onboardingStatus === "ACTIVE_UNLOCKED";
-                  const currentRole =
-                    selectedRoles[u.id] ||
-                    (isPeserta ? "peserta_umum" : "kontributor");
+                  const actualPortalRole = resolveUserPortalRole(u);
+                  const displayRole = actualPortalRole || u.role || "user";
+                  const statusMeta = cp?.onboardingStatus
+                    ? ONBOARDING_STATUS_META[cp.onboardingStatus] || {
+                        label: cp.onboardingStatus,
+                        badgeClass: "bg-amber-500/15 text-amber-500",
+                      }
+                    : {
+                        label: "Belum Daftar Portal",
+                        badgeClass: "bg-secondary text-muted-foreground",
+                      };
                   const busy = processingId === u.id;
+                  const selectedTarget =
+                    selectedRoles[u.id] ||
+                    (isPesertaOnly ? "peserta_umum" : "kontributor");
 
                   return (
                     <tr key={u.id} className="hover:bg-muted/20">
@@ -295,6 +401,9 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                         {cp?.phone && cp.phone !== "-" && (
                           <p className="text-xs text-muted-foreground">WA: {cp.phone}</p>
                         )}
+                        {cp?.phName && (
+                          <p className="text-xs text-brand">PH: {cp.phName}</p>
+                        )}
                         {cp?.schoolName && (
                           <p className="text-xs text-sky-500">Sekolah: {cp.schoolName}</p>
                         )}
@@ -302,18 +411,15 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                       <td className="p-4 space-y-1">
                         <div>
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                              isUnlocked
-                                ? "bg-emerald-500/15 text-emerald-500"
-                                : "bg-amber-500/15 text-amber-500"
-                            }`}
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${statusMeta.badgeClass}`}
                           >
-                            {cp?.onboardingStatus || "BELUM ISI PROFIL"}
+                            {statusMeta.label}
                           </span>
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Role DB: <strong>{u.role}</strong>
-                          {cp ? ` • Kuota: ${cp.submissionQuota + cp.extraSlots}` : ""}
+                          {cp
+                            ? `Kuota: ${cp.submissionQuota + cp.extraSlots} film`
+                            : `Role DB: ${u.role}`}
                         </p>
                       </td>
                       <td className="p-4">
@@ -334,49 +440,58 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                         )}
                       </td>
                       <td className="p-4">
-                        {isPeserta ? (
-                          cp?.roleTarget === "peserta_pelajar" || u.role === "peserta_pelajar" ? (
-                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-peserta/10 text-peserta text-xs font-semibold">
-                              Peserta Pelajar
-                            </span>
-                          ) : cp?.roleTarget === "peserta_umum" || u.role === "peserta_umum" ? (
-                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-peserta/10 text-peserta text-xs font-semibold">
-                              Peserta Umum
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-muted text-muted-foreground text-xs font-semibold">
-                              Belum Pilih Jalur
-                            </span>
-                          )
-                        ) : (
-                          <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-brand/10 text-brand text-xs font-semibold">
-                            Kontributor
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-4 text-right whitespace-nowrap space-x-2">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleManualAction(u, "unlock")}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                        <span
+                          className={`inline-flex items-center px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                            ROLE_BADGE_STYLES[displayRole] ||
+                            "bg-secondary text-muted-foreground border border-border"
+                          }`}
                         >
-                          <Unlock className="w-3.5 h-3.5" />
-                          <span>
-                            {isUnlocked ? "Update / Pastikan Aktif" : "Beri Akses (Unlock)"}
-                          </span>
-                        </button>
-                        {isUnlocked && (
+                          {ROLE_LABELS[displayRole] || displayRole}
+                        </span>
+                      </td>
+                      <td className="p-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {!actualPortalRole && !isUnlocked && (
+                            <select
+                              value={selectedTarget}
+                              onChange={(e) =>
+                                setSelectedRoles((prev) => ({
+                                  ...prev,
+                                  [u.id]: e.target.value as RoleTarget,
+                                }))
+                              }
+                              className="h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-semibold text-foreground focus:outline-none focus:border-brand"
+                            >
+                              {!isPesertaOnly && (
+                                <option value="kontributor">Kontributor</option>
+                              )}
+                              <option value="peserta_umum">Peserta Umum</option>
+                              <option value="peserta_pelajar">Peserta Pelajar</option>
+                            </select>
+                          )}
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => handleManualAction(u, "lock")}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                            onClick={() => handleManualAction(u, "unlock")}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
                           >
-                            <Lock className="w-3.5 h-3.5" />
-                            <span>Kunci</span>
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>
+                              {isUnlocked ? "Update / Pastikan Aktif" : "Beri Akses (Unlock)"}
+                            </span>
                           </button>
-                        )}
+                          {isUnlocked && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleManualAction(u, "lock")}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>Kunci</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
