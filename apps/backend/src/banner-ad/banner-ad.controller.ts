@@ -6,11 +6,14 @@ import {
   Patch,
   Param,
   Delete,
+  Query,
+  Res,
   UseGuards,
   ParseIntPipe,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import * as express from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { BannerAdService } from './banner-ad.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -79,6 +82,49 @@ export class BannerAdController {
   @UseInterceptors(FileInterceptor('file'))
   uploadTutorialPdf(@UploadedFile() file?: Express.Multer.File) {
     return this.bannerAdService.uploadTutorialPdf(file);
+  }
+
+  @Get('tor')
+  getTorDocument() {
+    return this.bannerAdService.getTorDocument();
+  }
+
+  @Get('tor/file')
+  async getTorPdfFile(
+    @Query('download') download: string | undefined,
+    @Res() res: express.Response,
+  ) {
+    const result = await this.bannerAdService.getTorPdfBuffer();
+    if (!result.buffer) {
+      return res.redirect(result.redirectUrl || '/docs/ToR.pdf');
+    }
+    const disposition = download === '1' ? 'attachment' : 'inline';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${disposition}; filename="${result.fileName}"`,
+      'Cache-Control': 'no-cache, must-revalidate',
+    });
+    return res.send(result.buffer);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('tor/upload')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadTorDocument(@UploadedFile() file?: Express.Multer.File) {
+    return this.bannerAdService.uploadTorDocument(file);
+  }
+
+  @Get('footer-contact')
+  getFooterCompany() {
+    return this.bannerAdService.getFooterCompany();
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Post('footer-contact')
+  saveFooterCompany(@Body() dto: any) {
+    return this.bannerAdService.saveFooterCompany(dto);
   }
 
   // Endpoint kelola admin/superadmin

@@ -20,7 +20,7 @@ import {
   SINEA_COMPANY,
   SINEA_LEGAL_UPDATED_EVENT,
   TOR_STORAGE_KEY,
-  getPdfArchiveUrl,
+  fetchSineaCompany,
   getSineaCompany,
   saveSineaCompany,
   type SineaCompanyConfig,
@@ -50,6 +50,8 @@ export default function AdminFooterPage() {
     fileName: string;
     updatedAt?: string;
   }>({ fileName: "ToR.pdf" });
+  const [uploadingTor, setUploadingTor] = useState(false);
+  const [savingKontak, setSavingKontak] = useState(false);
   const [torPreviewOpen, setTorPreviewOpen] = useState(false);
 
   const [tutorials, setTutorials] = useState<PortalTutorialsState>({
@@ -67,25 +69,26 @@ export default function AdminFooterPage() {
   });
 
   useEffect(() => {
-    setTorUrl(getPdfArchiveUrl(TOR_STORAGE_KEY, DEFAULT_TOR_PDF_URL));
-    try {
-      const rawMeta = window.localStorage.getItem(PDF_ARCHIVE_META_KEY);
-      if (rawMeta) {
-        const parsed = JSON.parse(rawMeta) as Record<
-          string,
-          { fileName?: string; updatedAt?: string }
-        >;
-        if (parsed.tor?.fileName) {
+    setCompanyForm(getSineaCompany());
+
+    api
+      .get("/banner-ad/tor")
+      .then((res) => {
+        const d = res.data;
+        if (d && typeof d.url === "string" && d.url.trim()) {
+          setTorUrl(d.url);
           setTorMeta({
-            fileName: parsed.tor.fileName,
-            updatedAt: parsed.tor.updatedAt,
+            fileName: d.fileName || "ToR.pdf",
+            updatedAt: d.updatedAt,
           });
         }
-      }
-    } catch {
-      // ignore
-    }
-    setCompanyForm(getSineaCompany());
+      })
+      .catch(() => {});
+
+    fetchSineaCompany().then((comp) => {
+      setCompanyForm(comp);
+    });
+
     api
       .get("/banner-ad/tutorials")
       .then((res) => {
@@ -99,15 +102,6 @@ export default function AdminFooterPage() {
       .catch(() => {});
   }, []);
 
-  const nowWib = () =>
-    new Date().toLocaleString("id-ID", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }) + " WIB";
-
   const saveTorMeta = (info: { fileName: string; updatedAt?: string }) => {
     setTorMeta(info);
     try {
@@ -120,37 +114,72 @@ export default function AdminFooterPage() {
     }
   };
 
-  const handleUploadTor = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadTor = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    if (file.type !== "application/pdf") {
+    if (
+      file.type !== "application/pdf" &&
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
       setFeedback("Format file harus PDF (.pdf).");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
-      if (!result) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setFeedback("Ukuran file PDF ToR maksimal 15 MB.");
+      return;
+    }
+
+    setUploadingTor(true);
+    setFeedback(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await api.post("/banner-ad/tor/upload", fd);
+      const data = res.data;
       try {
-        window.localStorage.setItem(TOR_STORAGE_KEY, result);
-        setTorUrl(result);
-        saveTorMeta({ fileName: file.name, updatedAt: nowWib() });
-        window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
-        setFeedback(`Dokumen ToR berhasil diunggah: ${file.name}.`);
+        window.localStorage.removeItem(TOR_STORAGE_KEY);
       } catch {
-        setFeedback(
-          "Ukuran file PDF terlalu besar untuk penyimpanan lokal browser. Coba kompres PDF di bawah 2MB."
-        );
+        // ignore
       }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+      setTorUrl(data?.url || DEFAULT_TOR_PDF_URL);
+      saveTorMeta({
+        fileName: data?.fileName || file.name,
+        updatedAt: data?.updatedAt,
+      });
+      window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
+      setFeedback(
+        `Dokumen ToR berhasil diunggah ke server: ${data?.fileName || file.name}.`
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal mengunggah dokumen ToR."
+      );
+    } finally {
+      setUploadingTor(false);
+    }
   };
 
-  const handleSaveKontak = (e: React.FormEvent) => {
+  const handleSaveKontak = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveSineaCompany(companyForm);
-    setFeedback("Informasi kontak dan footer Sinea.id berhasil diperbarui.");
+    setSavingKontak(true);
+    setFeedback(null);
+    try {
+      const res = await api.post("/banner-ad/footer-contact", companyForm);
+      const saved: SineaCompanyConfig = {
+        ...companyForm,
+        ...(res.data || {}),
+      };
+      saveSineaCompany(saved);
+      setCompanyForm(saved);
+      setFeedback("Informasi kontak dan footer Sinea.id berhasil disimpan ke server.");
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal menyimpan kontak footer."
+      );
+    } finally {
+      setSavingKontak(false);
+    }
   };
 
   const handleUploadTutorialPdf = async (
@@ -291,15 +320,16 @@ export default function AdminFooterPage() {
               </div>
               <div>
                 <p className="text-sm font-bold text-foreground">
-                  Upload File ToR (.pdf)
+                  {uploadingTor ? "Mengunggah File ToR..." : "Upload File ToR (.pdf)"}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Klik untuk memilih dan mengunggah dokumen PDF baru
+                  Klik untuk memilih dan mengunggah dokumen PDF baru (maks. 15 MB)
                 </p>
               </div>
               <input
                 type="file"
                 accept="application/pdf"
+                disabled={uploadingTor}
                 className="hidden"
                 onChange={handleUploadTor}
               />
@@ -602,10 +632,11 @@ export default function AdminFooterPage() {
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-4 border-t border-border">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors"
+                disabled={savingKontak}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                <span>Simpan Perubahan</span>
+                <span>{savingKontak ? "Menyimpan..." : "Simpan Perubahan"}</span>
               </button>
             </div>
           </form>

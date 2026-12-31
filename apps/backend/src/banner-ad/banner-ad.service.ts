@@ -1,9 +1,35 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { R2Service } from '../r2/r2.service';
 
 const FESTIVAL_BANNER_KEY = 'festival_banner';
 const PORTAL_TUTORIALS_KEY = 'portal_tutorials';
+const TOR_DOCUMENT_KEY = 'tor_document';
+const FOOTER_COMPANY_KEY = 'footer_company';
+
+export interface TorDocumentConfig {
+  url: string;
+  r2Key?: string;
+  fileName: string;
+  updatedAt?: string;
+  isCustom?: boolean;
+}
+
+export interface FooterCompanyPayload {
+  brandName: string;
+  tagline: string;
+  companyName: string;
+  shortDescription: string;
+  address: string;
+  email: string;
+  phone: string;
+  instagramUrl: string;
+  hours: string;
+  lastUpdated: string;
+  version: string;
+}
 
 export interface TutorialConfigItem {
   type: 'youtube' | 'pdf';
@@ -105,6 +131,163 @@ export class BannerAdService {
       file.mimetype,
     );
     return { url, fileName: file.originalname || fileName };
+  }
+
+  private saveLocalDocFallback(subFolder: string, fileName: string, buffer: Buffer): string {
+    const monorepoBackendDir = path.resolve(process.cwd(), 'apps', 'backend', 'public', 'uploads', subFolder);
+    const localBackendDir = path.resolve(process.cwd(), 'public', 'uploads', subFolder);
+    const dir = fs.existsSync(path.resolve(process.cwd(), 'apps', 'backend'))
+      ? monorepoBackendDir
+      : localBackendDir;
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(path.join(dir, fileName), buffer);
+    return `uploads/${subFolder}/${fileName}`;
+  }
+
+  private formatWibNow(): string {
+    return (
+      new Date().toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }) + ' WIB'
+    );
+  }
+
+  async getTorDocument(): Promise<TorDocumentConfig> {
+    const setting = await this.prisma.siteSetting.findUnique({
+      where: { key: TOR_DOCUMENT_KEY },
+    });
+    if (!setting || !setting.value || typeof setting.value !== 'object') {
+      return {
+        url: '/docs/ToR.pdf',
+        fileName: 'ToR.pdf',
+        isCustom: false,
+      };
+    }
+    const val = setting.value as any;
+    const url = typeof val.url === 'string' && val.url.trim() ? val.url.trim() : '/docs/ToR.pdf';
+    return {
+      url,
+      r2Key: typeof val.r2Key === 'string' ? val.r2Key : undefined,
+      fileName: typeof val.fileName === 'string' && val.fileName.trim() ? val.fileName.trim() : 'ToR.pdf',
+      updatedAt: typeof val.updatedAt === 'string' ? val.updatedAt : undefined,
+      isCustom: Boolean(val.r2Key || (url !== '/docs/ToR.pdf')),
+    };
+  }
+
+  async uploadTorDocument(file?: Express.Multer.File): Promise<TorDocumentConfig> {
+    if (!file) {
+      throw new BadRequestException('File PDF ToR wajib dipilih.');
+    }
+    const isPdfMime = file.mimetype === 'application/pdf';
+    const isPdfExt = (file.originalname || '').toLowerCase().endsWith('.pdf');
+    if (!isPdfMime && !isPdfExt) {
+      throw new BadRequestException('Format file ToR harus PDF (.pdf).');
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file PDF ToR maksimal 15 MB.');
+    }
+
+    const storedName = `tor-${Date.now()}.pdf`;
+    const r2Key = `uploads/docs/${storedName}`;
+    let url: string;
+    try {
+      url = await this.r2.uploadToStorage(
+        'uploads/docs',
+        storedName,
+        file.buffer,
+        'application/pdf',
+      );
+    } catch {
+      url = this.saveLocalDocFallback('docs', storedName, file.buffer);
+    }
+
+    const payload: TorDocumentConfig = {
+      url,
+      r2Key,
+      fileName: file.originalname || storedName,
+      updatedAt: this.formatWibNow(),
+      isCustom: true,
+    };
+
+    await this.prisma.siteSetting.upsert({
+      where: { key: TOR_DOCUMENT_KEY },
+      create: { key: TOR_DOCUMENT_KEY, value: payload as any },
+      update: { value: payload as any },
+    });
+
+    return payload;
+  }
+
+  async getTorPdfBuffer(): Promise<{ buffer: Buffer | null; fileName: string; redirectUrl?: string }> {
+    const config = await this.getTorDocument();
+    const safeName = (config.fileName || 'ToR.pdf').replace(/["\r\n]/g, '');
+
+    if (!config.isCustom) {
+      return { buffer: null, fileName: safeName, redirectUrl: '/docs/ToR.pdf' };
+    }
+
+    if (config.r2Key) {
+      try {
+        const buffer = await this.r2.getFromStorage(config.r2Key);
+        return { buffer, fileName: safeName };
+      } catch {
+        // Fallback to local disk below if uploaded via local fallback
+      }
+    }
+
+    const rel = config.url.replace(/^\/+/, '');
+    const candidates = [
+      path.resolve(process.cwd(), 'apps', 'backend', 'public', rel),
+      path.resolve(process.cwd(), 'public', rel),
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        return { buffer: fs.readFileSync(p), fileName: safeName };
+      }
+    }
+
+    return { buffer: null, fileName: safeName, redirectUrl: config.url };
+  }
+
+  async getFooterCompany(): Promise<Partial<FooterCompanyPayload> | null> {
+    const setting = await this.prisma.siteSetting.findUnique({
+      where: { key: FOOTER_COMPANY_KEY },
+    });
+    if (!setting || !setting.value || typeof setting.value !== 'object') {
+      return null;
+    }
+    return setting.value as Partial<FooterCompanyPayload>;
+  }
+
+  async saveFooterCompany(dto: Partial<FooterCompanyPayload>) {
+    const current = (await this.getFooterCompany()) || {};
+    const payload = {
+      ...current,
+      ...(dto.brandName !== undefined && { brandName: String(dto.brandName).trim() }),
+      ...(dto.tagline !== undefined && { tagline: String(dto.tagline).trim() }),
+      ...(dto.companyName !== undefined && { companyName: String(dto.companyName).trim() }),
+      ...(dto.shortDescription !== undefined && { shortDescription: String(dto.shortDescription).trim() }),
+      ...(dto.address !== undefined && { address: String(dto.address).trim() }),
+      ...(dto.email !== undefined && { email: String(dto.email).trim() }),
+      ...(dto.phone !== undefined && { phone: String(dto.phone).trim() }),
+      ...(dto.instagramUrl !== undefined && { instagramUrl: String(dto.instagramUrl).trim() }),
+      ...(dto.hours !== undefined && { hours: String(dto.hours).trim() }),
+      updatedAt: this.formatWibNow(),
+    };
+
+    const saved = await this.prisma.siteSetting.upsert({
+      where: { key: FOOTER_COMPANY_KEY },
+      create: { key: FOOTER_COMPANY_KEY, value: payload as any },
+      update: { value: payload as any },
+    });
+
+    return saved.value;
   }
 
   async getFestivalBanner() {

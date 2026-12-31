@@ -6,6 +6,7 @@ import { FileText, Mail, MapPin, Phone } from "lucide-react";
 import {
   SINEA_COMPANY,
   SINEA_LEGAL_UPDATED_EVENT,
+  fetchSineaCompany,
   getSineaCompany,
   type SineaCompanyConfig,
 } from "@/lib/legal-docs";
@@ -45,6 +46,7 @@ function Footer() {
   useEffect(() => {
     const sync = () => setCompany(getSineaCompany());
     sync();
+    fetchSineaCompany().then((comp) => setCompany(comp));
     window.addEventListener(SINEA_LEGAL_UPDATED_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {

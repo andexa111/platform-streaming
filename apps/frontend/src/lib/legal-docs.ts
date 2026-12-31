@@ -1,3 +1,5 @@
+import { api } from './api';
+
 export interface LegalSection {
   title: string;
   paragraphs?: string[];
@@ -149,6 +151,22 @@ export function saveLegalOverride(slug: EditableLegalSlug, data: LegalPageOverri
   } catch {
     // ignore storage errors
   }
+}
+
+export async function fetchSineaCompany(): Promise<SineaCompanyConfig> {
+  const base = getSineaCompany();
+  if (typeof window === 'undefined') return base;
+  try {
+    const res = await api.get('/banner-ad/footer-contact');
+    if (res.data && typeof res.data === 'object') {
+      const merged: SineaCompanyConfig = { ...SINEA_COMPANY, ...res.data };
+      saveSineaCompany(merged);
+      return merged;
+    }
+  } catch {
+    // fallback to local/default
+  }
+  return base;
 }
 
 export const COPYRIGHT_INTRO =
