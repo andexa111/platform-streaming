@@ -99,9 +99,19 @@ export class BannerAdController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')
   @Post('tutorials/upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }),
+  )
   uploadTutorialPdf(@UploadedFile() file?: Express.Multer.File) {
     return this.bannerAdService.uploadTutorialPdf(file);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Delete('tutorials/:role/pdf')
+  deleteTutorialPdf(@Param('role') role: string) {
+    const normalizedRole = role === 'peserta' ? 'peserta' : 'kontributor';
+    return this.bannerAdService.deleteTutorialPdf(normalizedRole);
   }
 
   @Get('tor')
@@ -130,9 +140,18 @@ export class BannerAdController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')
   @Post('tor/upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }),
+  )
   uploadTorDocument(@UploadedFile() file?: Express.Multer.File) {
     return this.bannerAdService.uploadTorDocument(file);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'superadmin')
+  @Delete('tor')
+  deleteTorDocument() {
+    return this.bannerAdService.deleteTorDocument();
   }
 
   @Get('footer-contact')

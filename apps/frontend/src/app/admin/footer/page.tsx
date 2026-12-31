@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -9,6 +10,7 @@ import {
   Globe,
   Link2,
   Save,
+  Trash2,
   Upload,
   Video,
   X,
@@ -42,17 +44,40 @@ interface PortalTutorialsState {
   updatedAt?: string;
 }
 
+interface FeedbackState {
+  type: "success" | "error";
+  message: string;
+}
+
+function getErrorMessage(err: any, fallback: string): string {
+  if (err?.response?.status === 413) {
+    return "Ukuran file PDF terlalu besar untuk server (maks. 20 MB).";
+  }
+  const msg = err?.response?.data?.message;
+  if (Array.isArray(msg) && msg.length > 0) return String(msg[0]);
+  if (typeof msg === "string" && msg.trim()) return msg;
+  if (typeof err?.message === "string" && err.message.trim()) {
+    return `${fallback} (${err.message})`;
+  }
+  return fallback;
+}
+
 export default function AdminFooterPage() {
   const [activeTab, setActiveTab] = useState<AdminFooterTab>("dokumen");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
 
   // Tab 1: Dokumen (Upload ToR + Tutorial Kontributor & Peserta)
   const [torUrl, setTorUrl] = useState<string>(DEFAULT_TOR_PDF_URL);
+  const [torIsCustom, setTorIsCustom] = useState(false);
   const [torMeta, setTorMeta] = useState<{
     fileName: string;
     updatedAt?: string;
   }>({ fileName: "ToR.pdf" });
   const [uploadingTor, setUploadingTor] = useState(false);
+  const [deletingTor, setDeletingTor] = useState(false);
+  const [deletingTutorialRole, setDeletingTutorialRole] = useState<
+    "kontributor" | "peserta" | null
+  >(null);
   const [savingKontak, setSavingKontak] = useState(false);
   const [torPreviewOpen, setTorPreviewOpen] = useState(false);
 
@@ -79,6 +104,7 @@ export default function AdminFooterPage() {
         const d = res.data;
         if (d && typeof d.url === "string" && d.url.trim()) {
           setTorUrl(d.url);
+          setTorIsCustom(Boolean(d.isCustom));
           setTorMeta({
             fileName: d.fileName || "ToR.pdf",
             updatedAt: d.updatedAt,
@@ -125,11 +151,14 @@ export default function AdminFooterPage() {
       file.type !== "application/pdf" &&
       !file.name.toLowerCase().endsWith(".pdf")
     ) {
-      setFeedback("Format file harus PDF (.pdf).");
+      setFeedback({ type: "error", message: "Format file harus PDF (.pdf)." });
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setFeedback("Ukuran file PDF ToR maksimal 15 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      setFeedback({
+        type: "error",
+        message: "Ukuran file PDF ToR maksimal 20 MB.",
+      });
       return;
     }
 
@@ -146,20 +175,68 @@ export default function AdminFooterPage() {
         // ignore
       }
       setTorUrl(data?.url || DEFAULT_TOR_PDF_URL);
+      setTorIsCustom(true);
       saveTorMeta({
         fileName: data?.fileName || file.name,
         updatedAt: data?.updatedAt,
       });
       window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
-      setFeedback(
-        `Dokumen ToR berhasil diunggah ke server: ${data?.fileName || file.name}.`
-      );
+      setFeedback({
+        type: "success",
+        message: `Dokumen ToR berhasil diunggah ke server: ${data?.fileName || file.name}.`,
+      });
     } catch (err: any) {
-      setFeedback(
-        err?.response?.data?.message || "Gagal mengunggah dokumen ToR."
-      );
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, "Gagal mengunggah dokumen ToR."),
+      });
     } finally {
       setUploadingTor(false);
+    }
+  };
+
+  const handleDeleteTor = async () => {
+    if (!torIsCustom || deletingTor) return;
+    if (
+      !window.confirm(
+        `Hapus dokumen ToR "${torMeta.fileName}" dan kembalikan ke dokumen default sistem?`
+      )
+    ) {
+      return;
+    }
+    setDeletingTor(true);
+    setFeedback(null);
+    try {
+      await api.delete("/banner-ad/tor");
+      try {
+        window.localStorage.removeItem(TOR_STORAGE_KEY);
+        const rawMeta = window.localStorage.getItem(PDF_ARCHIVE_META_KEY);
+        if (rawMeta) {
+          const parsed = JSON.parse(rawMeta);
+          delete parsed.tor;
+          window.localStorage.setItem(
+            PDF_ARCHIVE_META_KEY,
+            JSON.stringify(parsed)
+          );
+        }
+      } catch {
+        // ignore
+      }
+      setTorUrl(DEFAULT_TOR_PDF_URL);
+      setTorIsCustom(false);
+      setTorMeta({ fileName: "ToR.pdf" });
+      window.dispatchEvent(new Event(SINEA_LEGAL_UPDATED_EVENT));
+      setFeedback({
+        type: "success",
+        message: "Dokumen ToR kustom berhasil dihapus (kembali ke default ToR.pdf).",
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, "Gagal menghapus dokumen ToR."),
+      });
+    } finally {
+      setDeletingTor(false);
     }
   };
 
@@ -175,11 +252,15 @@ export default function AdminFooterPage() {
       };
       saveSineaCompany(saved);
       setCompanyForm(saved);
-      setFeedback("Informasi kontak dan footer Sinea.id berhasil disimpan ke server.");
+      setFeedback({
+        type: "success",
+        message: "Informasi kontak dan footer Sinea.id berhasil disimpan ke server.",
+      });
     } catch (err: any) {
-      setFeedback(
-        err?.response?.data?.message || "Gagal menyimpan kontak footer."
-      );
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, "Gagal menyimpan kontak footer."),
+      });
     } finally {
       setSavingKontak(false);
     }
@@ -196,54 +277,112 @@ export default function AdminFooterPage() {
       file.type !== "application/pdf" &&
       !file.name.toLowerCase().endsWith(".pdf")
     ) {
-      setFeedback("Format file tutorial harus PDF (.pdf).");
+      setFeedback({
+        type: "error",
+        message: "Format file tutorial harus PDF (.pdf).",
+      });
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setFeedback("Ukuran file PDF tutorial maksimal 15 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      setFeedback({
+        type: "error",
+        message: "Ukuran file PDF tutorial maksimal 20 MB.",
+      });
       return;
     }
     setUploadingTutorialRole(roleKey);
+    setFeedback(null);
     try {
       const fd = new FormData();
       fd.append("file", file);
       const res = await api.post("/banner-ad/tutorials/upload", fd);
-      const nextState: PortalTutorialsState = {
-        ...tutorials,
-        [roleKey]: {
-          type: "pdf",
-          url: res.data?.url || "",
-          fileName: res.data?.fileName || file.name,
-          r2Key: res.data?.r2Key,
-        },
+      const uploadedItem: TutorialItem = {
+        type: "pdf",
+        url: res.data?.url || "",
+        fileName: res.data?.fileName || file.name,
+        r2Key: res.data?.r2Key,
       };
-      const savedRes = await api.post("/banner-ad/tutorials", nextState);
+      const payloadToSave: PortalTutorialsState = {
+        kontributor:
+          roleKey === "kontributor" ? uploadedItem : tutorials.kontributor,
+        peserta: roleKey === "peserta" ? uploadedItem : tutorials.peserta,
+      };
+      const savedRes = await api.post("/banner-ad/tutorials", payloadToSave);
       setTutorials({
-        ...nextState,
+        kontributor:
+          savedRes.data?.kontributor || payloadToSave.kontributor,
+        peserta: savedRes.data?.peserta || payloadToSave.peserta,
         updatedAt: savedRes.data?.updatedAt || String(Date.now()),
       });
-      setFeedback(
-        `PDF Tutorial ${roleKey === "kontributor" ? "Kontributor" : "Peserta"} berhasil diunggah dan disimpan.`
-      );
+      setFeedback({
+        type: "success",
+        message: `PDF Tutorial ${
+          roleKey === "kontributor" ? "Kontributor" : "Peserta"
+        } berhasil diunggah dan disimpan.`,
+      });
     } catch (err: any) {
-      setFeedback(
-        err?.response?.data?.message || "Gagal mengunggah PDF tutorial."
-      );
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, "Gagal mengunggah PDF tutorial."),
+      });
     } finally {
       setUploadingTutorialRole(null);
+    }
+  };
+
+  const handleDeleteTutorialPdf = async (roleKey: "kontributor" | "peserta") => {
+    if (deletingTutorialRole) return;
+    const roleLabel = roleKey === "kontributor" ? "Kontributor" : "Peserta";
+    if (
+      !window.confirm(
+        `Hapus dokumen PDF Tutorial ${roleLabel}?`
+      )
+    ) {
+      return;
+    }
+    setDeletingTutorialRole(roleKey);
+    setFeedback(null);
+    try {
+      const res = await api.delete(`/banner-ad/tutorials/${roleKey}/pdf`);
+      setTutorials((prev) => ({
+        kontributor: res.data?.kontributor || (roleKey === "kontributor" ? { type: "pdf", url: "" } : prev.kontributor),
+        peserta: res.data?.peserta || (roleKey === "peserta" ? { type: "pdf", url: "" } : prev.peserta),
+        updatedAt: res.data?.updatedAt || String(Date.now()),
+      }));
+      setFeedback({
+        type: "success",
+        message: `PDF Tutorial ${roleLabel} berhasil dihapus.`,
+      });
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, `Gagal menghapus PDF Tutorial ${roleLabel}.`),
+      });
+    } finally {
+      setDeletingTutorialRole(null);
     }
   };
 
   const handleSaveTutorials = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingTutorials(true);
+    setFeedback(null);
     try {
-      await api.post("/banner-ad/tutorials", tutorials);
-      setFeedback("Pengaturan Tutorial Kontributor & Peserta berhasil disimpan.");
+      const res = await api.post("/banner-ad/tutorials", tutorials);
+      setTutorials({
+        kontributor: res.data?.kontributor || tutorials.kontributor,
+        peserta: res.data?.peserta || tutorials.peserta,
+        updatedAt: res.data?.updatedAt || tutorials.updatedAt,
+      });
+      setFeedback({
+        type: "success",
+        message: "Pengaturan Tutorial Kontributor & Peserta berhasil disimpan.",
+      });
     } catch (err: any) {
-      setFeedback(
-        err?.response?.data?.message || "Gagal menyimpan pengaturan tutorial."
-      );
+      setFeedback({
+        type: "error",
+        message: getErrorMessage(err, "Gagal menyimpan pengaturan tutorial."),
+      });
     } finally {
       setSavingTutorials(false);
     }
@@ -262,15 +401,29 @@ export default function AdminFooterPage() {
         </div>
 
         {feedback && (
-          <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-sm font-medium">
+          <div
+            className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium ${
+              feedback.type === "error"
+                ? "border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300"
+                : "border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+            }`}
+          >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{feedback}</span>
+              {feedback.type === "error" ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>{feedback.message}</span>
             </div>
             <button
               type="button"
               onClick={() => setFeedback(null)}
-              className="p-1 rounded-lg hover:bg-emerald-500/15"
+              className={`p-1 rounded-lg ${
+                feedback.type === "error"
+                  ? "hover:bg-rose-500/15"
+                  : "hover:bg-emerald-500/15"
+              }`}
               aria-label="Tutup notifikasi"
             >
               <X className="w-4 h-4" />
@@ -333,7 +486,7 @@ export default function AdminFooterPage() {
                   {uploadingTor ? "Mengunggah File ToR..." : "Upload File ToR (.pdf)"}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Klik untuk memilih dan mengunggah dokumen PDF baru (maks. 15 MB)
+                  Klik untuk memilih dan mengunggah dokumen PDF baru (maks. 20 MB)
                 </p>
               </div>
               <input
@@ -349,7 +502,7 @@ export default function AdminFooterPage() {
             {torUrl && (
               <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  Dokumen Terunggah
+                  {torIsCustom ? "Dokumen Terunggah" : "Dokumen Aktif (Default Sistem)"}
                 </p>
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -368,14 +521,28 @@ export default function AdminFooterPage() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setTorPreviewOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-semibold shrink-0 transition-colors"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Buka</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setTorPreviewOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-semibold transition-colors"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Buka</span>
+                    </button>
+                    {torIsCustom && (
+                      <button
+                        type="button"
+                        disabled={deletingTor}
+                        onClick={handleDeleteTor}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 text-rose-500 border border-rose-500/30 text-xs font-semibold transition-colors disabled:opacity-50"
+                        title="Hapus dokumen ToR terunggah"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingTor ? "Menghapus..." : "Hapus"}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -483,7 +650,7 @@ export default function AdminFooterPage() {
                         <span>
                           {isUploading
                             ? "Mengunggah PDF..."
-                            : "Pilih / Upload File PDF Tutorial (maks. 15 MB)"}
+                            : "Pilih / Upload File PDF Tutorial (maks. 20 MB)"}
                         </span>
                         <input
                           type="file"
@@ -498,15 +665,28 @@ export default function AdminFooterPage() {
                           <span className="truncate font-medium text-foreground">
                             {item.fileName || "Tutorial.pdf"}
                           </span>
-                          <a
-                            href={`${String(api.defaults.baseURL || "").replace(/\/$/, "")}/banner-ad/tutorials/${key}/file${tutorials.updatedAt ? `?v=${encodeURIComponent(tutorials.updatedAt)}` : ""}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-brand font-semibold hover:underline shrink-0"
-                          >
-                            <span>Lihat PDF</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <a
+                              href={`${String(api.defaults.baseURL || "").replace(/\/$/, "")}/banner-ad/tutorials/${key}/file${tutorials.updatedAt ? `?v=${encodeURIComponent(tutorials.updatedAt)}` : ""}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-brand font-semibold hover:underline"
+                            >
+                              <span>Lihat PDF</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                            <button
+                              type="button"
+                              disabled={deletingTutorialRole === key}
+                              onClick={() => handleDeleteTutorialPdf(key)}
+                              className="inline-flex items-center gap-1 text-rose-500 hover:text-rose-400 font-semibold disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>
+                                {deletingTutorialRole === key ? "Menghapus..." : "Hapus"}
+                              </span>
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>

@@ -85,19 +85,28 @@ export class BannerAdService {
     peserta?: Partial<TutorialConfigItem>;
   }) {
     const current = await this.getPortalTutorials();
+    const buildItem = (
+      incoming: Partial<TutorialConfigItem> | undefined,
+      existing: TutorialConfigItem,
+    ): TutorialConfigItem => {
+      const nextType = incoming?.type === 'pdf' ? 'pdf' : 'youtube';
+      if (nextType === 'youtube') {
+        return {
+          type: 'youtube',
+          url: (incoming?.url ?? existing.url ?? '').trim(),
+        };
+      }
+      return {
+        type: 'pdf',
+        url: (incoming?.url ?? existing.url ?? '').trim(),
+        fileName: incoming && 'fileName' in incoming ? incoming.fileName : existing.fileName,
+        r2Key: incoming && 'r2Key' in incoming ? incoming.r2Key : existing.r2Key,
+      };
+    };
+
     const payload: PortalTutorialsPayload = {
-      kontributor: {
-        type: dto.kontributor?.type === 'pdf' ? 'pdf' : 'youtube',
-        url: (dto.kontributor?.url ?? current.kontributor.url ?? '').trim(),
-        fileName: dto.kontributor?.fileName ?? current.kontributor.fileName,
-        r2Key: dto.kontributor?.r2Key ?? current.kontributor.r2Key,
-      },
-      peserta: {
-        type: dto.peserta?.type === 'pdf' ? 'pdf' : 'youtube',
-        url: (dto.peserta?.url ?? current.peserta.url ?? '').trim(),
-        fileName: dto.peserta?.fileName ?? current.peserta.fileName,
-        r2Key: dto.peserta?.r2Key ?? current.peserta.r2Key,
-      },
+      kontributor: buildItem(dto.kontributor, current.kontributor),
+      peserta: buildItem(dto.peserta, current.peserta),
       updatedAt: this.formatWibNow(),
     };
 
@@ -106,6 +115,21 @@ export class BannerAdService {
       create: { key: PORTAL_TUTORIALS_KEY, value: payload as any },
       update: { value: payload as any },
     });
+
+    if (
+      current.kontributor.type === 'pdf' &&
+      current.kontributor.r2Key &&
+      (payload.kontributor.type !== 'pdf' || payload.kontributor.r2Key !== current.kontributor.r2Key)
+    ) {
+      await this.deleteStoredFile(current.kontributor.r2Key, current.kontributor.url);
+    }
+    if (
+      current.peserta.type === 'pdf' &&
+      current.peserta.r2Key &&
+      (payload.peserta.type !== 'pdf' || payload.peserta.r2Key !== current.peserta.r2Key)
+    ) {
+      await this.deleteStoredFile(current.peserta.r2Key, current.peserta.url);
+    }
 
     return saved.value;
   }
@@ -119,8 +143,8 @@ export class BannerAdService {
     if (!isPdfMime && !isPdfExt) {
       throw new BadRequestException('File tutorial harus berformat PDF (.pdf).');
     }
-    if (file.size > 15 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file PDF tutorial maksimal 15 MB.');
+    if (file.size > 20 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file PDF tutorial maksimal 20 MB.');
     }
 
     const storedName = `tutorial-${Date.now()}.pdf`;
@@ -182,6 +206,35 @@ export class BannerAdService {
     return { buffer: null, fileName: safeName, redirectUrl: item.url };
   }
 
+  private async deleteStoredFile(r2Key?: string, url?: string) {
+    if (r2Key) {
+      const idx = r2Key.lastIndexOf('/');
+      if (idx > 0) {
+        try {
+          await this.r2.deleteFromStorage(r2Key.slice(0, idx), r2Key.slice(idx + 1));
+        } catch {
+          // ignore R2 deletion errors
+        }
+      }
+    }
+    if (url && !url.startsWith('http://') && !url.startsWith('https://')) {
+      const rel = url.replace(/^\/+/, '');
+      const candidates = [
+        path.resolve(process.cwd(), 'apps', 'backend', 'public', rel),
+        path.resolve(process.cwd(), 'public', rel),
+      ];
+      for (const p of candidates) {
+        if (fs.existsSync(p)) {
+          try {
+            fs.unlinkSync(p);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+  }
+
   private saveLocalDocFallback(subFolder: string, fileName: string, buffer: Buffer): string {
     const monorepoBackendDir = path.resolve(process.cwd(), 'apps', 'backend', 'public', 'uploads', subFolder);
     const localBackendDir = path.resolve(process.cwd(), 'public', 'uploads', subFolder);
@@ -238,10 +291,11 @@ export class BannerAdService {
     if (!isPdfMime && !isPdfExt) {
       throw new BadRequestException('Format file ToR harus PDF (.pdf).');
     }
-    if (file.size > 15 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file PDF ToR maksimal 15 MB.');
+    if (file.size > 20 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file PDF ToR maksimal 20 MB.');
     }
 
+    const previous = await this.getTorDocument();
     const storedName = `tor-${Date.now()}.pdf`;
     const r2Key = `uploads/docs/${storedName}`;
     let url: string;
@@ -270,7 +324,60 @@ export class BannerAdService {
       update: { value: payload as any },
     });
 
+    if (previous.isCustom) {
+      await this.deleteStoredFile(previous.r2Key, previous.url);
+    }
+
     return payload;
+  }
+
+  async deleteTorDocument(): Promise<TorDocumentConfig> {
+    const current = await this.getTorDocument();
+    if (current.isCustom) {
+      await this.deleteStoredFile(current.r2Key, current.url);
+    }
+    await this.prisma.siteSetting.deleteMany({
+      where: { key: TOR_DOCUMENT_KEY },
+    });
+    return {
+      url: '/docs/ToR.pdf',
+      fileName: 'ToR.pdf',
+      isCustom: false,
+    };
+  }
+
+  async deleteTutorialPdf(role: 'kontributor' | 'peserta'): Promise<PortalTutorialsPayload> {
+    const current = await this.getPortalTutorials();
+    const target = role === 'kontributor' ? current.kontributor : current.peserta;
+    if (target && target.type === 'pdf') {
+      const derivedKey =
+        target.r2Key ||
+        (target.url && target.url.includes('uploads/')
+          ? target.url.slice(target.url.indexOf('uploads/'))
+          : undefined);
+      await this.deleteStoredFile(derivedKey, target.url);
+    }
+
+    const emptyPdfItem: TutorialConfigItem = {
+      type: 'pdf',
+      url: '',
+      fileName: undefined,
+      r2Key: undefined,
+    };
+
+    const payload: PortalTutorialsPayload = {
+      kontributor: role === 'kontributor' ? emptyPdfItem : current.kontributor,
+      peserta: role === 'peserta' ? emptyPdfItem : current.peserta,
+      updatedAt: this.formatWibNow(),
+    };
+
+    const saved = await this.prisma.siteSetting.upsert({
+      where: { key: PORTAL_TUTORIALS_KEY },
+      create: { key: PORTAL_TUTORIALS_KEY, value: payload as any },
+      update: { value: payload as any },
+    });
+
+    return saved.value as unknown as PortalTutorialsPayload;
   }
 
   async getTorPdfBuffer(): Promise<{ buffer: Buffer | null; fileName: string; redirectUrl?: string }> {
