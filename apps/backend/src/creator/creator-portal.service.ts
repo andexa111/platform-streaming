@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
@@ -343,7 +344,68 @@ export class CreatorPortalService {
     };
   }
 
-  private extractOriginalityDocKey(rawUrl: string): string | null {
+  async uploadPaymentProof(creatorId: number, file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('File bukti pembayaran wajib dipilih.');
+    }
+
+    const allowedMimes = new Set([
+      'application/pdf',
+      'image/jpeg',
+      'image/jpg',
+      'image/pjpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    const extLower = (file.originalname?.split('.').pop() || '').toLowerCase();
+    const allowedExts = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp']);
+
+    if (!allowedMimes.has(file.mimetype) && !allowedExts.has(extLower)) {
+      throw new BadRequestException('Bukti pembayaran harus berformat JPG, PNG, WebP, atau PDF.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file bukti pembayaran maksimal 10 MB.');
+    }
+
+    const isPdf = file.mimetype === 'application/pdf' || extLower === 'pdf';
+    const isPng = file.mimetype === 'image/png' || extLower === 'png';
+    const isWebp = file.mimetype === 'image/webp' || extLower === 'webp';
+    const ext = isPdf ? 'pdf' : isPng ? 'png' : isWebp ? 'webp' : 'jpg';
+    const contentType = isPdf
+      ? 'application/pdf'
+      : isPng
+      ? 'image/png'
+      : isWebp
+      ? 'image/webp'
+      : 'image/jpeg';
+
+    const fileName = `creator-${creatorId}-${Date.now()}.${ext}`;
+    let paymentProofUrl: string;
+    if (!process.env.S3_ENDPOINT) {
+      paymentProofUrl = this.saveLocalFallback('payment-proofs', fileName, file.buffer);
+    } else {
+      try {
+        paymentProofUrl = await this.r2.uploadToStorage(
+          'uploads/payment-proofs',
+          fileName,
+          file.buffer,
+          contentType,
+        );
+      } catch (err: any) {
+        this.logger.error(`R2 payment proof upload gagal: ${err?.message || err}`);
+        throw new InternalServerErrorException(
+          'Gagal mengunggah bukti pembayaran ke Cloudflare R2. Silakan coba lagi.',
+        );
+      }
+    }
+
+    return {
+      message: 'Bukti pembayaran berhasil diunggah.',
+      paymentProofUrl,
+    };
+  }
+
+  private extractUploadKey(rawUrl: string, requiredPrefix: string): string | null {
     const trimmed = (rawUrl || '').trim();
     if (!trimmed) return null;
     const mediaHost = (process.env.MEDIA_HOST || 'https://media.sinea.id').replace(/\/+$/, '');
@@ -367,10 +429,26 @@ export class CreatorPortalService {
     }
 
     const cleanKey = candidate.replace(/^\/+/, '').split('?')[0];
-    if (!cleanKey.startsWith('uploads/originality-docs/') || cleanKey.includes('..')) {
+    if (!cleanKey.startsWith(requiredPrefix) || cleanKey.includes('..')) {
       return null;
     }
     return cleanKey;
+  }
+
+  private inferDocumentMimeType(fileName: string): string {
+    const ext = (fileName.split('.').pop() || '').toLowerCase();
+    if (ext === 'pdf') return 'application/pdf';
+    if (ext === 'png') return 'image/png';
+    if (ext === 'webp') return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  private extractOriginalityDocKey(rawUrl: string): string | null {
+    return this.extractUploadKey(rawUrl, 'uploads/originality-docs/');
+  }
+
+  private extractPaymentProofKey(rawUrl: string): string | null {
+    return this.extractUploadKey(rawUrl, 'uploads/payment-proofs/');
   }
 
   private async readStoredFileBuffer(r2Key: string): Promise<Buffer> {
@@ -437,6 +515,70 @@ export class CreatorPortalService {
     return {
       buffer,
       fileName: path.basename(r2Key) || 'surat-originalitas.pdf',
+    };
+  }
+
+  async getSubmissionPaymentProof(submissionId: number): Promise<{
+    buffer?: Buffer;
+    redirectUrl?: string;
+    fileName: string;
+    contentType: string;
+  }> {
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      select: { id: true, paymentProofUrl: true },
+    });
+    if (!sub || !sub.paymentProofUrl) {
+      throw new NotFoundException('Bukti pembayaran belum diunggah.');
+    }
+
+    const r2Key = this.extractPaymentProofKey(sub.paymentProofUrl);
+    if (!r2Key) {
+      return {
+        redirectUrl: sub.paymentProofUrl,
+        fileName: `bukti-pembayaran-${submissionId}`,
+        contentType: 'application/octet-stream',
+      };
+    }
+
+    const fileName = path.basename(r2Key) || `bukti-pembayaran-${submissionId}`;
+    const buffer = await this.readStoredFileBuffer(r2Key);
+    return {
+      buffer,
+      fileName,
+      contentType: this.inferDocumentMimeType(fileName),
+    };
+  }
+
+  async getCreatorPaymentProof(creatorId: number, rawUrl: string): Promise<{
+    buffer?: Buffer;
+    redirectUrl?: string;
+    fileName: string;
+    contentType: string;
+  }> {
+    const r2Key = this.extractPaymentProofKey(rawUrl);
+    if (!r2Key) {
+      if (/^https?:\/\//i.test(rawUrl || '')) {
+        return {
+          redirectUrl: rawUrl,
+          fileName: 'bukti-pembayaran',
+          contentType: 'application/octet-stream',
+        };
+      }
+      throw new BadRequestException('Path bukti pembayaran tidak valid.');
+    }
+
+    const expectedPrefix = `uploads/payment-proofs/creator-${creatorId}-`;
+    if (!r2Key.startsWith(expectedPrefix)) {
+      throw new ForbiddenException('Anda tidak memiliki akses ke dokumen ini.');
+    }
+
+    const fileName = path.basename(r2Key) || 'bukti-pembayaran';
+    const buffer = await this.readStoredFileBuffer(r2Key);
+    return {
+      buffer,
+      fileName,
+      contentType: this.inferDocumentMimeType(fileName),
     };
   }
 
@@ -586,6 +728,7 @@ export class CreatorPortalService {
       trailerUrl: dto.trailerUrl?.trim() || null,
       gdriveUrl: dto.gdriveUrl?.trim() || '',
       originalityDocUrl: dto.originalityDocUrl?.trim() || null,
+      paymentProofUrl: dto.paymentProofUrl?.trim() || null,
       crewData: dto.crewData ?? undefined,
     };
 
@@ -604,6 +747,7 @@ export class CreatorPortalService {
         trailerUrl: dto.trailerUrl?.trim() ?? bankFilm.trailerUrl,
         gdriveUrl: dto.gdriveUrl?.trim() || bankFilm.gdriveUrl,
         originalityDocUrl: dto.originalityDocUrl?.trim() ?? bankFilm.originalityDocUrl,
+        paymentProofUrl: dto.paymentProofUrl?.trim() || null,
         crewData: dto.crewData ?? bankFilm.crewData ?? undefined,
       };
     }
@@ -714,7 +858,12 @@ export class CreatorPortalService {
 
     const updated = await this.prisma.filmSubmission.update({
       where: { id: submissionId },
-      data: updateData,
+      data: {
+        ...updateData,
+        ...(dto.paymentProofUrl !== undefined && {
+          paymentProofUrl: dto.paymentProofUrl?.trim() || null,
+        }),
+      },
     });
 
     if (sub.myFilmId) {
@@ -768,6 +917,9 @@ export class CreatorPortalService {
         where: { id: submissionId },
         data: {
           ...updateFields,
+          ...(dto.paymentProofUrl !== undefined && {
+            paymentProofUrl: dto.paymentProofUrl?.trim() || null,
+          }),
           status: SubmissionStatus.SUBMITTED,
           revisionNote: null,
         },

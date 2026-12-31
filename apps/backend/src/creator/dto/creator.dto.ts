@@ -114,6 +114,10 @@ export class UpdateMyFilmDto {
   originalityDocUrl?: string;
 
   @IsOptional()
+  @IsString()
+  paymentProofUrl?: string;
+
+  @IsOptional()
   @IsObject()
   crewData?: any;
 }
@@ -161,6 +165,10 @@ export class CreateSubmissionDto {
   @IsOptional()
   @IsString()
   originalityDocUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentProofUrl?: string;
 
   @IsOptional()
   @IsObject()

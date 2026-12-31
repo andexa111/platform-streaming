@@ -43,6 +43,7 @@ export interface KontributorFilmReviewItem {
   posterFileName: string;
   gdriveLink: string;
   originalityDocUrl?: string;
+  paymentProofUrl?: string;
   agreementAccepted: boolean;
   submittedAt: string;
   status: AdminFilmReviewStatus;

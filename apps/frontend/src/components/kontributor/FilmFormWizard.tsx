@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Building2, Check, CheckCircle2, ExternalLink, FileText, Film, Image as ImageIcon, Info, Link2, Lock, Plus, Receipt, Save, ScrollText, Send, Tag, Trash2, UploadCloud, X } from "lucide-react";
 import { api, getMediaUrl } from "@/lib/api";
 import { openProtectedPdf } from "@/lib/pdf-viewer";
 import { compressPosterFile } from "@/lib/image-compress";
@@ -10,6 +10,7 @@ import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
+import { PaymentProofUploadField } from "@/components/portal/PaymentProofUploadField";
 
 const STORAGE_KEY = "sinea_kontributor_my_films_v1";
 const CUSTOM_GENRES_KEY = "sinea_kontributor_custom_genres_v1";
@@ -53,13 +54,20 @@ interface FilmFormState {
   originalityDocName: string;
   originalityDocUrl: string;
   agreementAccepted: boolean;
+  paymentProofName: string;
+  paymentProofUrl: string;
 }
 
-const STEPS = [
+const BASE_STEPS = [
   { id: 1, label: "Informasi Film" },
   { id: 2, label: "Tim Produksi" },
   { id: 3, label: "Berkas" },
   { id: 4, label: "Pernyataan" },
+] as const;
+
+const SUBMIT_STEPS = [
+  ...BASE_STEPS,
+  { id: 5, label: "Bukti Pembayaran" },
 ] as const;
 
 const LANGUAGES = ["Bahasa Indonesia", "Bahasa Jawa", "Bahasa Sunda", "Bahasa Daerah Lainnya", "Bahasa Inggris", "Lainnya"];
@@ -93,6 +101,8 @@ function createDefaultForm(): FilmFormState {
     originalityDocName: "",
     originalityDocUrl: "",
     agreementAccepted: false,
+    paymentProofName: "",
+    paymentProofUrl: "",
   };
 }
 
@@ -136,9 +146,12 @@ export function FilmFormWizard({
   const [posterError, setPosterError] = useState<string | null>(null);
   const [uploadingPoster, setUploadingPoster] = useState(false);
   const [uploadingOriginalityDoc, setUploadingOriginalityDoc] = useState(false);
+  const [uploadingPaymentProof, setUploadingPaymentProof] = useState(false);
   const [savedBackendId, setSavedBackendId] = useState<string | null>(
     editId && /^\d+$/.test(String(editId)) ? String(editId) : null
   );
+  const activeSteps = mode === "submit" ? SUBMIT_STEPS : BASE_STEPS;
+  const totalSteps = activeSteps.length;
 
   const posterInputRef = useRef<HTMLInputElement | null>(null);
   const originalityDocInputRef = useRef<HTMLInputElement | null>(null);
@@ -443,6 +456,7 @@ export function FilmFormWizard({
         form.driveUrl.trim() ||
         form.posterPreviewUrl ||
         form.originalityDocUrl ||
+        form.paymentProofUrl ||
         step > 1
     );
     if (!hasUserEdits) return;
@@ -481,7 +495,7 @@ export function FilmFormWizard({
 
   const completeness = useMemo(() => {
     let score = 0;
-    const total = 11;
+    const total = mode === "submit" ? 12 : 11;
     if (form.title.trim()) score += 1;
     if (!isKontributor || form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
@@ -494,8 +508,11 @@ export function FilmFormWizard({
     if (form.posterFileName) score += 1;
     if (form.originalityDocName || form.originalityDocUrl) score += 1;
     if (form.checks.every(Boolean) && form.agreementAccepted) score += 1;
+    if (mode === "submit" && form.paymentProofUrl && !form.paymentProofUrl.startsWith("blob:")) {
+      score += 1;
+    }
     return Math.round((score / total) * 100);
-  }, [form, durationMinutesNum]);
+  }, [form, durationMinutesNum, isKontributor, mode]);
 
   const filteredGenreOptions = useMemo(() => {
     const q = genreQuery.trim().toLowerCase();
@@ -775,6 +792,11 @@ export function FilmFormWizard({
           ? form.originalityDocUrl
           : undefined,
       originalityDocName: form.originalityDocName || undefined,
+      paymentProofUrl:
+        form.paymentProofUrl && !form.paymentProofUrl.startsWith("blob:")
+          ? form.paymentProofUrl
+          : undefined,
+      paymentProofName: form.paymentProofName || undefined,
       updatedAt: "Baru saja",
     };
 
@@ -857,8 +879,8 @@ export function FilmFormWizard({
 
   const handleNext = () => {
     setValidationError(null);
-    if (uploadingPoster || uploadingOriginalityDoc) {
-      setValidationError("Tunggu hingga proses unggah poster atau dokumen selesai terlebih dahulu.");
+    if (uploadingPoster || uploadingOriginalityDoc || uploadingPaymentProof) {
+      setValidationError("Tunggu hingga proses unggah berkas selesai terlebih dahulu.");
       return;
     }
     if (step === 1) {
@@ -889,10 +911,7 @@ export function FilmFormWizard({
         return;
       }
     }
-    if (step < 4) {
-      setStep((s) => s + 1);
-      scrollToTop();
-    } else {
+    if (step === 4) {
       if (!form.checks.every(Boolean)) {
         setValidationError("Harap centang seluruh pernyataan hak cipta terlebih dahulu.");
         return;
@@ -905,16 +924,65 @@ export function FilmFormWizard({
         setValidationError(`Harap setujui ${agreementTitle} terlebih dahulu.`);
         return;
       }
+      if (mode === "submit") {
+        setStep(5);
+        scrollToTop();
+        return;
+      }
       saveFilmToStorage(false);
+      return;
     }
+    if (step < totalSteps) {
+      setStep((s) => s + 1);
+      scrollToTop();
+      return;
+    }
+
+    // Final step in submit mode (Step 5: Bukti Pembayaran)
+    if (!form.title.trim()) {
+      setStep(1);
+      setValidationError("Judul film wajib diisi terlebih dahulu.");
+      return;
+    }
+    if (!isValidDriveUrl(form.driveUrl)) {
+      setStep(3);
+      setValidationError("Tautan Google Drive (Film Full & Trailer) wajib diisi.");
+      return;
+    }
+    if (!form.checks.every(Boolean)) {
+      setStep(4);
+      setValidationError("Harap centang seluruh pernyataan hak cipta terlebih dahulu.");
+      return;
+    }
+    if (!form.originalityDocName && !form.originalityDocUrl) {
+      setStep(4);
+      setValidationError("Harap unggah Surat Originalitas dalam format PDF.");
+      return;
+    }
+    if (!form.agreementAccepted) {
+      setStep(4);
+      setValidationError(`Harap setujui ${agreementTitle} terlebih dahulu.`);
+      return;
+    }
+    if (!form.paymentProofUrl || form.paymentProofUrl.startsWith("blob:")) {
+      setValidationError("Harap unggah bukti pembayaran terlebih dahulu sebelum mengirim submission.");
+      return;
+    }
+    saveFilmToStorage(false);
   };
 
   return (
     <div ref={topAnchorRef} className={mode === "my-film" ? "flex flex-col gap-6 pb-24" : "flex flex-col gap-5"}>
-      {/* Horizontal 4-Step Stepper */}
+      {/* Horizontal Stepper */}
       <div className="bg-card border border-border rounded-2xl p-3.5 sm:p-4 shadow-sm">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          {STEPS.map((item) => {
+        <div
+          className={
+            mode === "submit"
+              ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"
+              : "grid grid-cols-2 md:grid-cols-4 gap-2.5"
+          }
+        >
+          {activeSteps.map((item) => {
             const isActive = step === item.id;
             return (
               <button
@@ -1843,6 +1911,73 @@ export function FilmFormWizard({
             </div>
           </div>
         )}
+
+        {/* STEP 5: BUKTI PEMBAYARAN (ONLY IN SUBMIT MODE) */}
+        {mode === "submit" && step === 5 && (
+          <div className="flex flex-col gap-5">
+            <div className="border-b border-border pb-3.5">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">5. Bukti Pembayaran</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Unggah bukti transfer pembayaran sebelum mengirimkan submission film Anda untuk verifikasi admin.
+              </p>
+            </div>
+
+            <div
+              className={
+                isKontributor
+                  ? "rounded-2xl border border-sky-200/80 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/30 p-4 flex items-start gap-3"
+                  : "rounded-2xl border border-sky-200/80 dark:border-peserta/40 bg-sky-50/70 dark:bg-peserta/15 p-4 flex items-start gap-3"
+              }
+            >
+              <div
+                className={
+                  isKontributor
+                    ? "w-9 h-9 rounded-xl bg-brand text-white flex items-center justify-center shrink-0"
+                    : "w-9 h-9 rounded-xl bg-peserta text-white flex items-center justify-center shrink-0"
+                }
+              >
+                <Receipt className="w-4 h-4" />
+              </div>
+              <div className="text-xs text-muted-foreground leading-relaxed space-y-1">
+                <p className="font-bold text-foreground text-sm">
+                  {isKontributor ? "Konfirmasi Pembayaran Kontributor" : "Konfirmasi Pembayaran Peserta Festival"}
+                </p>
+                <p>
+                  Lampirkan foto struk/screenshot mutasi transfer atau bukti pembayaran dalam format{" "}
+                  <strong className="text-foreground">JPG, PNG, WebP, atau PDF</strong> (maks. 10 MB).
+                  Pastikan nominal, tanggal transaksi, dan nama pengirim terlihat jelas agar mudah diverifikasi oleh admin.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-background/60 p-5 flex flex-col gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground">
+                  Upload Bukti Pembayaran <span className="text-rose-500">*</span>
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Berkas akan tersimpan aman di penyimpanan cloud SINEA (R2) untuk diperiksa oleh tim verifikasi.
+                </p>
+              </div>
+
+              <PaymentProofUploadField
+                variant={variant}
+                fileName={form.paymentProofName}
+                fileUrl={form.paymentProofUrl}
+                uploading={uploadingPaymentProof}
+                onUploadingChange={setUploadingPaymentProof}
+                onChange={({ fileName, fileUrl }) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    paymentProofName: fileName,
+                    paymentProofUrl: fileUrl,
+                  }))
+                }
+                onError={(msg) => setValidationError(msg)}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Action Bar */}
@@ -1894,11 +2029,11 @@ export function FilmFormWizard({
 
           <button
             type="button"
-            disabled={uploadingPoster || uploadingOriginalityDoc}
+            disabled={uploadingPoster || uploadingOriginalityDoc || uploadingPaymentProof}
             onClick={handleNext}
             className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
           >
-            {step < 4 ? (
+            {step < totalSteps ? (
               <>
                 Lanjut
                 <ArrowRight className="w-4 h-4" />

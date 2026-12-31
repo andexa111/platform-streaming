@@ -57,6 +57,16 @@ export class CreatorPortalController {
     return this.portalService.uploadOriginalityDoc(req.creatorProfile.id, file);
   }
 
+  @Post('upload-payment-proof')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 12 * 1024 * 1024 },
+    }),
+  )
+  uploadPaymentProof(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
+    return this.portalService.uploadPaymentProof(req.creatorProfile.id, file);
+  }
+
   @Get('originality-doc')
   async getOwnOriginalityDoc(
     @Req() req: any,
@@ -69,6 +79,24 @@ export class CreatorPortalController {
     }
     res.set({
       'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${doc.fileName}"`,
+      'Cache-Control': 'private, max-age=300',
+    });
+    return res.send(doc.buffer);
+  }
+
+  @Get('payment-proof')
+  async getOwnPaymentProof(
+    @Req() req: any,
+    @Query('url') url: string,
+    @Res() res: express.Response,
+  ) {
+    const doc = await this.portalService.getCreatorPaymentProof(req.creatorProfile.id, url);
+    if (doc.redirectUrl) {
+      return res.redirect(doc.redirectUrl);
+    }
+    res.set({
+      'Content-Type': doc.contentType,
       'Content-Disposition': `inline; filename="${doc.fileName}"`,
       'Cache-Control': 'private, max-age=300',
     });

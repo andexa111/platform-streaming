@@ -73,6 +73,7 @@ export interface KuratorFilmItem {
   posterFileName: string;
   gdriveLink: string;
   originalityDocUrl?: string;
+  paymentProofUrl?: string;
   submittedAt: string;
   ratings: KuratorFilmRating[];
   finalDecision: KurasiDecisionStatus;

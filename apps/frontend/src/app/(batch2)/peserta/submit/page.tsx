@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { FilmFormWizard } from "@/components/kontributor/FilmFormWizard";
+import { PaymentProofUploadField } from "@/components/portal/PaymentProofUploadField";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 import { api } from "@/lib/api";
 
@@ -48,6 +49,9 @@ export default function PesertaSubmitPage() {
     useState<SubmittedSlotFilm | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
+  const [myFilmPaymentProofName, setMyFilmPaymentProofName] = useState("");
+  const [myFilmPaymentProofUrl, setMyFilmPaymentProofUrl] = useState("");
+  const [uploadingMyFilmPaymentProof, setUploadingMyFilmPaymentProof] = useState(false);
 
   useEffect(() => {
     api
@@ -161,10 +165,21 @@ export default function PesertaSubmitPage() {
       setFeedbackError("Pilih film dari bank data My Film terlebih dahulu.");
       return;
     }
+    if (uploadingMyFilmPaymentProof) {
+      setFeedbackError("Tunggu hingga unggahan bukti pembayaran selesai terlebih dahulu.");
+      return;
+    }
+    if (!myFilmPaymentProofUrl || myFilmPaymentProofUrl.startsWith("blob:")) {
+      setFeedbackError("Harap unggah bukti pembayaran terlebih dahulu sebelum mengirim submission.");
+      return;
+    }
 
     const numericId = Number(selectedFilm.id);
     const payload = Number.isFinite(numericId)
-      ? { myFilmId: numericId }
+      ? {
+          myFilmId: numericId,
+          paymentProofUrl: myFilmPaymentProofUrl,
+        }
       : {
           title: selectedFilm.title,
           synopsis: selectedFilm.synopsis || "",
@@ -177,6 +192,7 @@ export default function PesertaSubmitPage() {
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
           posterUrl: selectedFilm.posterUrl || undefined,
           originalityDocUrl: selectedFilm.originalityDocUrl || undefined,
+          paymentProofUrl: myFilmPaymentProofUrl,
           crewData: {
             directors: selectedFilm.directors || [],
             producers: selectedFilm.producers || [],
@@ -210,6 +226,8 @@ export default function PesertaSubmitPage() {
       statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
+    setMyFilmPaymentProofName("");
+    setMyFilmPaymentProofUrl("");
     setViewMode("full");
     setFeedbackSuccess(
       `Film "${selectedFilm.title}" berhasil disubmit dan masuk antrean peninjauan.`
@@ -234,6 +252,7 @@ export default function PesertaSubmitPage() {
         gdriveUrl: film.driveUrl || (film as any).gdriveUrl || "",
         posterUrl: film.posterUrl || undefined,
         originalityDocUrl: film.originalityDocUrl || undefined,
+        paymentProofUrl: film.paymentProofUrl || undefined,
         crewData: {
           directors: film.directors || [],
           producers: film.producers || [],
@@ -260,6 +279,8 @@ export default function PesertaSubmitPage() {
       statusLabel: "Submitted",
     });
     setSubmitModalOpen(false);
+    setMyFilmPaymentProofName("");
+    setMyFilmPaymentProofUrl("");
     setViewMode("full");
     setFeedbackSuccess(
       `Film "${film.title}" berhasil disubmit dan masuk antrean peninjauan.`
@@ -591,6 +612,29 @@ export default function PesertaSubmitPage() {
                       </span>
                     </div>
                   )}
+
+                  <div className="rounded-xl border border-border bg-background/60 p-4 flex flex-col gap-3">
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">
+                        Upload Bukti Pembayaran <span className="text-rose-500">*</span>
+                      </h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Unggah bukti transfer pembayaran (JPG, PNG, WebP, atau PDF) sebelum mengirim submission.
+                      </p>
+                    </div>
+                    <PaymentProofUploadField
+                      variant="peserta"
+                      fileName={myFilmPaymentProofName}
+                      fileUrl={myFilmPaymentProofUrl}
+                      uploading={uploadingMyFilmPaymentProof}
+                      onUploadingChange={setUploadingMyFilmPaymentProof}
+                      onChange={({ fileName, fileUrl }) => {
+                        setMyFilmPaymentProofName(fileName);
+                        setMyFilmPaymentProofUrl(fileUrl);
+                      }}
+                      onError={(msg) => setFeedbackError(msg)}
+                    />
+                  </div>
                 </div>
               ) : (
                 /* Tab Panel 2: Isi Manual - 4-step form identik dengan My Film -> Tambah Film */
@@ -625,8 +669,9 @@ export default function PesertaSubmitPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={uploadingMyFilmPaymentProof}
                   onClick={handleSubmitFromMyFilm}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-peserta hover:bg-peserta-dark text-white text-sm font-semibold shadow-sm transition-colors disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" aria-hidden="true" />
                   <span>Kirim Submission</span>

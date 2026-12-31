@@ -112,6 +112,24 @@ export class AdminCreatorController {
     return res.send(doc.buffer);
   }
 
+  @Get('submissions/:id/payment-proof')
+  @Roles('kurator', 'admin', 'superadmin')
+  async getSubmissionPaymentProof(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: express.Response,
+  ) {
+    const doc = await this.portalService.getSubmissionPaymentProof(id);
+    if (doc.redirectUrl) {
+      return res.redirect(doc.redirectUrl);
+    }
+    res.set({
+      'Content-Type': doc.contentType,
+      'Content-Disposition': `inline; filename="${doc.fileName}"`,
+      'Cache-Control': 'private, max-age=300',
+    });
+    return res.send(doc.buffer);
+  }
+
   @Get('peserta-submissions')
   listPesertaSubmissions() {
     return this.portalService.adminListPesertaSubmissions();

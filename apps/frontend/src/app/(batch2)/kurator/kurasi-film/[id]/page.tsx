@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Lock,
   Phone,
+  Receipt,
   ShieldCheck,
   Star,
   Users,
@@ -29,7 +30,7 @@ import {
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
 import { api, getMediaUrl } from "@/lib/api";
-import { openProtectedPdf } from "@/lib/pdf-viewer";
+import { openProtectedDocument, openProtectedPdf } from "@/lib/pdf-viewer";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
@@ -98,6 +99,7 @@ export default function KuratorFilmDetailPage() {
             posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
+            paymentProofUrl: s.paymentProofUrl || undefined,
             submittedAt:
               new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
                 day: "2-digit",
@@ -461,6 +463,30 @@ export default function KuratorFilmDetailPage() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-peserta shrink-0"
                   >
                     <span>Lihat PDF</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {film.paymentProofUrl && (
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span className="text-xs font-bold text-foreground truncate">
+                      Bukti Pembayaran Submission
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openProtectedDocument(
+                        `/admin/creator/submissions/${film.id}/payment-proof`,
+                        film.paymentProofUrl
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-semibold text-peserta shrink-0"
+                  >
+                    <span>Lihat Bukti</span>
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>

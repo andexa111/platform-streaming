@@ -38,6 +38,8 @@ export interface MyFilmItem {
   posterUrl?: string;
   originalityDocUrl?: string;
   originalityDocName?: string;
+  paymentProofUrl?: string;
+  paymentProofName?: string;
   isLocked?: boolean;
   updatedAt?: string;
 }

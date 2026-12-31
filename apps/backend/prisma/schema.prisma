@@ -544,6 +544,7 @@ model FilmSubmission {
   trailerUrl        String?
   gdriveUrl         String
   originalityDocUrl String?
+  paymentProofUrl   String?
   crewData          Json?
   status            SubmissionStatus @default(SUBMITTED)
   revisionNote      String?          @db.Text

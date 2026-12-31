@@ -12,6 +12,7 @@ import {
   Film,
   FolderOpen,
   Phone,
+  Receipt,
   Users,
   X,
 } from "lucide-react";
@@ -22,7 +23,7 @@ import {
   type KontributorFilmReviewItem,
 } from "@/lib/admin-kontributor-store";
 import { api, getMediaUrl } from "@/lib/api";
-import { openProtectedPdf } from "@/lib/pdf-viewer";
+import { openProtectedDocument, openProtectedPdf } from "@/lib/pdf-viewer";
 
 const STATUS_META: Record<
   AdminFilmReviewStatus,
@@ -94,6 +95,7 @@ export default function AdminVerifikasiFilmDetailPage() {
             posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
+            paymentProofUrl: s.paymentProofUrl || undefined,
             agreementAccepted: true,
             submittedAt:
               new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
@@ -479,6 +481,43 @@ export default function AdminVerifikasiFilmDetailPage() {
             ) : (
               <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs text-muted-foreground">
                 Kontributor belum mengunggah surat orisinalitas.
+              </div>
+            )}
+          </section>
+
+          {/* Bukti Pembayaran */}
+          <section className="bg-card border border-border rounded-2xl p-5 shadow-sm space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Receipt className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-foreground">
+                  Bukti Pembayaran
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Bukti transfer pembayaran submission
+                </p>
+              </div>
+            </div>
+
+            {film.paymentProofUrl ? (
+              <button
+                type="button"
+                onClick={() =>
+                  openProtectedDocument(
+                    `/admin/creator/submissions/${film.id}/payment-proof`,
+                    film.paymentProofUrl
+                  )
+                }
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
+              >
+                <span>Buka Bukti Pembayaran</span>
+                <ExternalLink className="w-4 h-4" />
+              </button>
+            ) : (
+              <div className="rounded-xl bg-muted/40 border border-border p-3 text-xs text-muted-foreground">
+                Kontributor belum mengunggah bukti pembayaran.
               </div>
             )}
           </section>
