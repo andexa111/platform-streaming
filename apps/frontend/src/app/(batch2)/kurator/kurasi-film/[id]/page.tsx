@@ -587,9 +587,36 @@ export default function KuratorFilmDetailPage() {
                     Tahap 1: Cek Administrasi Film
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                    Periksa kelengkapan berkas, tautan Google Drive, Surat Originalitas, serta data peserta di sebelah kiri. Cukup <strong>1 kurator</strong> yang mengklik Lolos Administrasi untuk membuka tahap penilaian kurasi.
+                    Periksa kelengkapan berkas, tautan Google Drive, Surat Originalitas, Bukti Pembayaran, serta data peserta di sebelah kiri. Cukup <strong>1 kurator</strong> yang mengklik Lolos Administrasi untuk membuka tahap penilaian kurasi.
                   </p>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Receipt
+                    className={`w-4 h-4 shrink-0 ${film.paymentProofUrl ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"}`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs font-semibold text-foreground truncate">
+                    {film.paymentProofUrl ? "Bukti Pembayaran Terunggah" : "Bukti Pembayaran Belum Diunggah"}
+                  </span>
+                </div>
+                {film.paymentProofUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openProtectedDocument(
+                        `/admin/creator/submissions/${film.id}/payment-proof`,
+                        film.paymentProofUrl
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition-colors"
+                  >
+                    <span>Lihat Bukti</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3.5 text-xs text-muted-foreground leading-relaxed">

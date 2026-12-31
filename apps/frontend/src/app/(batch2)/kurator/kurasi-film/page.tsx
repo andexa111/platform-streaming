@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Eye, Film, Lock, Search, Star } from "lucide-react";
+import { Eye, Film, Lock, Receipt, Search, Star } from "lucide-react";
 import {
   INITIAL_KURATOR_FILMS,
   KURATOR_ACCOUNTS,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/kurator-store";
 import { TablePagination } from "@/components/portal/TablePagination";
 import { api, getMediaUrl } from "@/lib/api";
+import { openProtectedDocument } from "@/lib/pdf-viewer";
 
 type RatingFilter = "all" | "unrated" | "rated" | "complete";
 
@@ -64,6 +65,7 @@ export default function KuratorKurasiFilmPage() {
             posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
             gdriveLink: s.gdriveUrl || "",
             originalityDocUrl: s.originalityDocUrl || undefined,
+            paymentProofUrl: s.paymentProofUrl || undefined,
             submittedAt:
               new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
                 day: "2-digit",
@@ -369,14 +371,32 @@ export default function KuratorKurasiFilmPage() {
                       </td>
 
                       <td className="py-4 px-5 text-right">
-                        <Link
-                          href={`/kurator/kurasi-film/${film.id}`}
-                          title={`Buka dan nilai ${film.title}`}
-                          aria-label={`Buka dan nilai ${film.title}`}
-                          className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-peserta hover:bg-peserta-dark text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
-                        >
-                          <Eye className="w-4 h-4" aria-hidden="true" />
-                        </Link>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {film.paymentProofUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openProtectedDocument(
+                                  `/admin/creator/submissions/${film.id}/payment-proof`,
+                                  film.paymentProofUrl
+                                )
+                              }
+                              title={`Lihat bukti pembayaran ${film.title}`}
+                              aria-label={`Lihat bukti pembayaran ${film.title}`}
+                              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            >
+                              <Receipt className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
+                          <Link
+                            href={`/kurator/kurasi-film/${film.id}`}
+                            title={`Buka dan nilai ${film.title}`}
+                            aria-label={`Buka dan nilai ${film.title}`}
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-peserta hover:bg-peserta-dark text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-peserta"
+                          >
+                            <Eye className="w-4 h-4" aria-hidden="true" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );
