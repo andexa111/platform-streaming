@@ -63,14 +63,34 @@ export class BannerAdController {
     return this.bannerAdService.getPortalTutorials();
   }
 
+  @Get('tutorials/:role/file')
+  async getTutorialPdfFile(
+    @Param('role') role: string,
+    @Query('download') download: string | undefined,
+    @Res() res: express.Response,
+  ) {
+    const normalizedRole = role === 'peserta' ? 'peserta' : 'kontributor';
+    const result = await this.bannerAdService.getTutorialPdfBuffer(normalizedRole);
+    if (!result.buffer) {
+      return res.redirect(result.redirectUrl || '/');
+    }
+    const disposition = download === '1' ? 'attachment' : 'inline';
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${disposition}; filename="${result.fileName}"`,
+      'Cache-Control': 'no-cache, must-revalidate',
+    });
+    return res.send(result.buffer);
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')
   @Post('tutorials')
   savePortalTutorials(
     @Body()
     dto: {
-      kontributor?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
-      peserta?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string };
+      kontributor?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string; r2Key?: string };
+      peserta?: { type?: 'youtube' | 'pdf'; url?: string; fileName?: string; r2Key?: string };
     },
   ) {
     return this.bannerAdService.savePortalTutorials(dto);

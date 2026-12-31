@@ -35,6 +35,7 @@ export interface TutorialConfigItem {
   type: 'youtube' | 'pdf';
   url: string;
   fileName?: string;
+  r2Key?: string;
 }
 
 export interface PortalTutorialsPayload {
@@ -67,11 +68,13 @@ export class BannerAdService {
         type: val.kontributor?.type === 'pdf' ? 'pdf' : 'youtube',
         url: typeof val.kontributor?.url === 'string' ? val.kontributor.url : '',
         fileName: typeof val.kontributor?.fileName === 'string' ? val.kontributor.fileName : undefined,
+        r2Key: typeof val.kontributor?.r2Key === 'string' ? val.kontributor.r2Key : undefined,
       },
       peserta: {
         type: val.peserta?.type === 'pdf' ? 'pdf' : 'youtube',
         url: typeof val.peserta?.url === 'string' ? val.peserta.url : '',
         fileName: typeof val.peserta?.fileName === 'string' ? val.peserta.fileName : undefined,
+        r2Key: typeof val.peserta?.r2Key === 'string' ? val.peserta.r2Key : undefined,
       },
       updatedAt: val.updatedAt,
     };
@@ -87,20 +90,15 @@ export class BannerAdService {
         type: dto.kontributor?.type === 'pdf' ? 'pdf' : 'youtube',
         url: (dto.kontributor?.url ?? current.kontributor.url ?? '').trim(),
         fileName: dto.kontributor?.fileName ?? current.kontributor.fileName,
+        r2Key: dto.kontributor?.r2Key ?? current.kontributor.r2Key,
       },
       peserta: {
         type: dto.peserta?.type === 'pdf' ? 'pdf' : 'youtube',
         url: (dto.peserta?.url ?? current.peserta.url ?? '').trim(),
         fileName: dto.peserta?.fileName ?? current.peserta.fileName,
+        r2Key: dto.peserta?.r2Key ?? current.peserta.r2Key,
       },
-      updatedAt:
-        new Date().toLocaleString('id-ID', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }) + ' WIB',
+      updatedAt: this.formatWibNow(),
     };
 
     const saved = await this.prisma.siteSetting.upsert({
@@ -116,21 +114,72 @@ export class BannerAdService {
     if (!file) {
       throw new BadRequestException('File PDF tutorial wajib dipilih.');
     }
-    if (file.mimetype !== 'application/pdf') {
+    const isPdfMime = file.mimetype === 'application/pdf';
+    const isPdfExt = (file.originalname || '').toLowerCase().endsWith('.pdf');
+    if (!isPdfMime && !isPdfExt) {
       throw new BadRequestException('File tutorial harus berformat PDF (.pdf).');
     }
-    if (file.size > 10 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file PDF tutorial maksimal 10 MB.');
+    if (file.size > 15 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file PDF tutorial maksimal 15 MB.');
     }
 
-    const fileName = `tutorial-${Date.now()}.pdf`;
-    const url = await this.r2.uploadToStorage(
-      'uploads/tutorials',
-      fileName,
-      file.buffer,
-      file.mimetype,
-    );
-    return { url, fileName: file.originalname || fileName };
+    const storedName = `tutorial-${Date.now()}.pdf`;
+    const r2Key = `uploads/tutorials/${storedName}`;
+    let url: string;
+    try {
+      url = await this.r2.uploadToStorage(
+        'uploads/tutorials',
+        storedName,
+        file.buffer,
+        'application/pdf',
+      );
+    } catch {
+      url = this.saveLocalDocFallback('tutorials', storedName, file.buffer);
+    }
+    return { url, r2Key, fileName: file.originalname || storedName };
+  }
+
+  async getTutorialPdfBuffer(role: 'kontributor' | 'peserta'): Promise<{
+    buffer: Buffer | null;
+    fileName: string;
+    redirectUrl?: string;
+  }> {
+    const tutorials = await this.getPortalTutorials();
+    const item = role === 'kontributor' ? tutorials.kontributor : tutorials.peserta;
+    if (!item || item.type !== 'pdf' || !item.url) {
+      throw new NotFoundException('PDF tutorial belum tersedia.');
+    }
+
+    const safeName = (item.fileName || `tutorial-${role}.pdf`).replace(/["\r\n]/g, '');
+    let r2Key = item.r2Key;
+    if (!r2Key && item.url) {
+      const idx = item.url.indexOf('uploads/');
+      if (idx >= 0) {
+        r2Key = item.url.slice(idx);
+      }
+    }
+
+    if (r2Key) {
+      try {
+        const buffer = await this.r2.getFromStorage(r2Key);
+        return { buffer, fileName: safeName };
+      } catch {
+        // Fallback to local disk below
+      }
+    }
+
+    const rel = item.url.replace(/^\/+/, '');
+    const candidates = [
+      path.resolve(process.cwd(), 'apps', 'backend', 'public', rel),
+      path.resolve(process.cwd(), 'public', rel),
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        return { buffer: fs.readFileSync(p), fileName: safeName };
+      }
+    }
+
+    return { buffer: null, fileName: safeName, redirectUrl: item.url };
   }
 
   private saveLocalDocFallback(subFolder: string, fileName: string, buffer: Buffer): string {

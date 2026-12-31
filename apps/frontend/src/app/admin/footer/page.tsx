@@ -33,11 +33,13 @@ interface TutorialItem {
   type: "youtube" | "pdf";
   url: string;
   fileName?: string;
+  r2Key?: string;
 }
 
 interface PortalTutorialsState {
   kontributor: TutorialItem;
   peserta: TutorialItem;
+  updatedAt?: string;
 }
 
 export default function AdminFooterPage() {
@@ -96,6 +98,7 @@ export default function AdminFooterPage() {
           setTutorials({
             kontributor: res.data.kontributor || { type: "youtube", url: "" },
             peserta: res.data.peserta || { type: "youtube", url: "" },
+            updatedAt: res.data.updatedAt,
           });
         }
       })
@@ -189,12 +192,15 @@ export default function AdminFooterPage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (file.type !== "application/pdf") {
+    if (
+      file.type !== "application/pdf" &&
+      !file.name.toLowerCase().endsWith(".pdf")
+    ) {
       setFeedback("Format file tutorial harus PDF (.pdf).");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setFeedback("Ukuran file PDF tutorial maksimal 10 MB.");
+    if (file.size > 15 * 1024 * 1024) {
+      setFeedback("Ukuran file PDF tutorial maksimal 15 MB.");
       return;
     }
     setUploadingTutorialRole(roleKey);
@@ -208,10 +214,14 @@ export default function AdminFooterPage() {
           type: "pdf",
           url: res.data?.url || "",
           fileName: res.data?.fileName || file.name,
+          r2Key: res.data?.r2Key,
         },
       };
-      setTutorials(nextState);
-      await api.post("/banner-ad/tutorials", nextState);
+      const savedRes = await api.post("/banner-ad/tutorials", nextState);
+      setTutorials({
+        ...nextState,
+        updatedAt: savedRes.data?.updatedAt || String(Date.now()),
+      });
       setFeedback(
         `PDF Tutorial ${roleKey === "kontributor" ? "Kontributor" : "Peserta"} berhasil diunggah dan disimpan.`
       );
@@ -473,7 +483,7 @@ export default function AdminFooterPage() {
                         <span>
                           {isUploading
                             ? "Mengunggah PDF..."
-                            : "Pilih / Upload File PDF Tutorial (maks. 10 MB)"}
+                            : "Pilih / Upload File PDF Tutorial (maks. 15 MB)"}
                         </span>
                         <input
                           type="file"
@@ -489,7 +499,7 @@ export default function AdminFooterPage() {
                             {item.fileName || "Tutorial.pdf"}
                           </span>
                           <a
-                            href={item.url}
+                            href={`${String(api.defaults.baseURL || "").replace(/\/$/, "")}/banner-ad/tutorials/${key}/file${tutorials.updatedAt ? `?v=${encodeURIComponent(tutorials.updatedAt)}` : ""}`}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 text-brand font-semibold hover:underline shrink-0"

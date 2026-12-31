@@ -125,6 +125,7 @@ export default function DeskripsiPage() {
   const [tutorials, setTutorials] = useState<{
     kontributor: TutorialConfig;
     peserta: TutorialConfig;
+    updatedAt?: string;
   }>({
     kontributor: { type: "youtube", url: "" },
     peserta: { type: "youtube", url: "" },
@@ -138,6 +139,7 @@ export default function DeskripsiPage() {
           setTutorials({
             kontributor: res.data.kontributor || { type: "youtube", url: "" },
             peserta: res.data.peserta || { type: "youtube", url: "" },
+            updatedAt: res.data.updatedAt,
           });
         }
       })
@@ -296,15 +298,22 @@ export default function DeskripsiPage() {
                       tut?.type === "youtube" && tut.url
                         ? getYoutubeEmbedUrl(tut.url)
                         : null;
+                    const apiBase = String(api.defaults.baseURL || "").replace(/\/$/, "");
+                    const tutorialPdfUrl =
+                      tut?.type === "pdf" && tut.url
+                        ? `${apiBase}/banner-ad/tutorials/${item.id}/file${tutorials.updatedAt ? `?v=${encodeURIComponent(tutorials.updatedAt)}` : ""}`
+                        : null;
+                    const openHref =
+                      tut?.type === "pdf" ? tutorialPdfUrl : tut?.url;
                     return (
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                             Tutorial &amp; Panduan
                           </h3>
-                          {tut?.url && (
+                          {openHref && (
                             <a
-                              href={tut.url}
+                              href={openHref}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
@@ -325,13 +334,13 @@ export default function DeskripsiPage() {
                               allowFullScreen
                             />
                           </div>
-                        ) : tut?.type === "pdf" && tut.url ? (
+                        ) : tut?.type === "pdf" && tutorialPdfUrl ? (
                           <div className="space-y-2">
                             <div className="w-full h-72 overflow-hidden rounded-xl border border-border bg-muted/30">
                               <iframe
-                                src={tut.url}
+                                src={tutorialPdfUrl}
                                 title={`Panduan PDF ${item.title}`}
-                                className="w-full h-full"
+                                className="w-full h-full bg-white"
                               />
                             </div>
                             <div className="flex items-center gap-2 text-xs text-muted-foreground">
