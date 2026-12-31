@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { openProtectedDocument } from "@/lib/pdf-viewer";
+import { BankTransferSummaryBox } from "@/components/portal/BankTransferSummaryBox";
 
 export interface PaymentProofUploadFieldProps {
   variant?: "kontributor" | "peserta";
@@ -170,6 +171,7 @@ export function PaymentProofUploadField({
 
   return (
     <div className="flex flex-col gap-3">
+      <BankTransferSummaryBox variant={variant} />
       <input
         ref={inputRef}
         type="file"
