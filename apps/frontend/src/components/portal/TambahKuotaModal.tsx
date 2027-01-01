@@ -14,9 +14,15 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fetchSineaCompany, SINEA_COMPANY } from "@/lib/legal-docs";
+import {
+  fetchSineaCompany,
+  getSineaCompany,
+  SINEA_COMPANY,
+  SINEA_LEGAL_UPDATED_EVENT,
+} from "@/lib/legal-docs";
 import {
   buildExtraQuotaWaText,
+  formatWhatsappDisplay,
   formatWhatsappNumber,
   MANUAL_PAYMENT_CONFIG,
 } from "@/lib/manual-payment-config";
@@ -64,6 +70,8 @@ export function TambahKuotaModal({
 
   useEffect(() => {
     let active = true;
+    const syncLocal = () => setFallbackPhone(getSineaCompany().phone);
+    syncLocal();
     fetchSineaCompany()
       .then((comp) => {
         if (active && comp?.phone) setFallbackPhone(comp.phone);
@@ -71,8 +79,10 @@ export function TambahKuotaModal({
       .catch(() => {
         // Keep fallback
       });
+    window.addEventListener(SINEA_LEGAL_UPDATED_EVENT, syncLocal);
     return () => {
       active = false;
+      window.removeEventListener(SINEA_LEGAL_UPDATED_EVENT, syncLocal);
     };
   }, []);
 
@@ -109,7 +119,8 @@ export function TambahKuotaModal({
   const waMessage = buildExtraQuotaWaText(
     user?.name || user?.email || "Pengguna",
     addedSlots,
-    totalLabel
+    totalLabel,
+    portal
   );
   const waUrl = waNumber
     ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
@@ -225,9 +236,14 @@ export function TambahKuotaModal({
                   </div>
 
                   <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25 p-3 space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                      Template Pesan WhatsApp Otomatis
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        Template Pesan WhatsApp Otomatis
+                      </p>
+                      <span className="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                        WA: {formatWhatsappDisplay(waNumber)}
+                      </span>
+                    </div>
                     <p className="text-xs text-foreground italic leading-relaxed">
                       &ldquo;{waMessage}&rdquo;
                     </p>

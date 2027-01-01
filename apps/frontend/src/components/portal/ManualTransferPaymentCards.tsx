@@ -13,9 +13,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { fetchSineaCompany, SINEA_COMPANY } from '@/lib/legal-docs';
+import {
+  fetchSineaCompany,
+  getSineaCompany,
+  SINEA_COMPANY,
+  SINEA_LEGAL_UPDATED_EVENT,
+} from '@/lib/legal-docs';
 import {
   buildPaymentConfirmationWaText,
+  formatWhatsappDisplay,
   formatWhatsappNumber,
   MANUAL_PAYMENT_CONFIG,
 } from '@/lib/manual-payment-config';
@@ -53,6 +59,8 @@ export function ManualTransferPaymentCards({
 
   useEffect(() => {
     let active = true;
+    const syncLocal = () => setFallbackPhone(getSineaCompany().phone);
+    syncLocal();
     fetchSineaCompany()
       .then((comp) => {
         if (active && comp?.phone) {
@@ -62,22 +70,21 @@ export function ManualTransferPaymentCards({
       .catch(() => {
         // Keep SINEA_COMPANY fallback
       });
+    window.addEventListener(SINEA_LEGAL_UPDATED_EVENT, syncLocal);
     return () => {
       active = false;
+      window.removeEventListener(SINEA_LEGAL_UPDATED_EVENT, syncLocal);
     };
   }, []);
 
   const isPeserta = variant === 'peserta';
   const accentText = isPeserta ? 'text-peserta' : 'text-brand';
-  const accentBgSoft = isPeserta
-    ? 'bg-sky-50/70 dark:bg-peserta/15 border-sky-200/80 dark:border-peserta/35'
-    : 'bg-[#E6F0FA]/70 dark:bg-brand/15 border-sky-200/80 dark:border-brand/35';
 
   const configuredWa = isPeserta
     ? MANUAL_PAYMENT_CONFIG.pesertaAdminWhatsapp
     : MANUAL_PAYMENT_CONFIG.kontributorAdminWhatsapp;
   const waNumber = formatWhatsappNumber(configuredWa || fallbackPhone);
-  const waMessage = buildPaymentConfirmationWaText(username);
+  const waMessage = buildPaymentConfirmationWaText(username, variant);
   const waUrl = waNumber
     ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`
     : '#';
@@ -185,9 +192,14 @@ export function ManualTransferPaymentCards({
 
         {/* Preview Template Pesan WhatsApp */}
         <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/60 dark:bg-emerald-950/25 p-4 space-y-1.5">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-            Template Pesan WhatsApp Otomatis
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              Template Pesan WhatsApp Otomatis
+            </p>
+            <span className="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+              WA Admin: {formatWhatsappDisplay(waNumber)}
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-foreground italic leading-relaxed">
             &ldquo;{waMessage}&rdquo;
           </p>

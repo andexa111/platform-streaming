@@ -20,17 +20,31 @@ export function formatWhatsappNumber(rawPhone: string): string {
   return digits;
 }
 
-export function buildPaymentConfirmationWaText(username: string): string {
+export function formatWhatsappDisplay(waDigits: string): string {
+  if (!waDigits) return '-';
+  if (waDigits.startsWith('62')) {
+    return `+${waDigits}`;
+  }
+  return waDigits;
+}
+
+export function buildPaymentConfirmationWaText(
+  username: string,
+  variant: 'kontributor' | 'peserta' = 'peserta',
+): string {
   const cleanName = (username || '').trim() || 'Pengguna';
-  return `Halo dengan tim FFAB, disini saya atas nama "${cleanName}" memberi tahu bahwa transaksi sudah berhasil dilakukan dan mohon untuk aktivasi payment nya`;
+  const teamName = variant === 'kontributor' ? 'tim Sinea.id' : 'tim FFAB';
+  return `Halo dengan ${teamName}, disini saya atas nama "${cleanName}" memberi tahu bahwa transaksi sudah berhasil dilakukan dan mohon untuk aktivasi payment nya`;
 }
 
 export function buildExtraQuotaWaText(
   username: string,
   addedSlots: number,
   amountLabel: string,
+  variant: 'kontributor' | 'peserta' = 'peserta',
 ): string {
   const cleanName = (username || '').trim() || 'Pengguna';
-  return `Halo dengan tim FFAB, disini saya atas nama "${cleanName}" telah melakukan transfer tambah kuota ${addedSlots} slot film (${amountLabel}) dan mohon untuk aktivasi kuota nya`;
+  const teamName = variant === 'kontributor' ? 'tim Sinea.id' : 'tim FFAB';
+  return `Halo dengan ${teamName}, disini saya atas nama "${cleanName}" telah melakukan transfer tambah kuota ${addedSlots} slot film (${amountLabel}) dan mohon untuk aktivasi kuota nya`;
 }
 
