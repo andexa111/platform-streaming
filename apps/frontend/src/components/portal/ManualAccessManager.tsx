@@ -172,15 +172,22 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
   }, [fetchUsers]);
 
   const filteredUsers = useMemo(() => {
-    if (roleFilter === "all") return users;
-    return users.filter((u) => {
+    const baseList = isPesertaOnly
+      ? users.filter((u) => {
+          const actualRole = resolveUserPortalRole(u);
+          return actualRole === "peserta_umum" || actualRole === "peserta_pelajar";
+        })
+      : users;
+
+    if (roleFilter === "all") return baseList;
+    return baseList.filter((u) => {
       const actualRole = resolveUserPortalRole(u) || u.role;
       if (roleFilter === "user") {
         return actualRole === "user" || actualRole === "guest";
       }
       return actualRole === roleFilter;
     });
-  }, [users, roleFilter]);
+  }, [users, roleFilter, isPesertaOnly]);
 
   const handleOpenDocs = async (u: ManualAccessUserRow) => {
     if (!u.creatorProfile?.id) {
@@ -451,7 +458,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                       </td>
                       <td className="p-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-2">
-                          {!actualPortalRole && !isUnlocked && (
+                          {!isPesertaOnly && !actualPortalRole && !isUnlocked && (
                             <select
                               value={selectedTarget}
                               onChange={(e) =>
@@ -462,9 +469,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
                               }
                               className="h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-semibold text-foreground focus:outline-none focus:border-brand"
                             >
-                              {!isPesertaOnly && (
-                                <option value="kontributor">Kontributor</option>
-                              )}
+                              <option value="kontributor">Kontributor</option>
                               <option value="peserta_umum">Peserta Umum</option>
                               <option value="peserta_pelajar">Peserta Pelajar</option>
                             </select>

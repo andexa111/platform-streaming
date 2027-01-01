@@ -1134,23 +1134,41 @@ export class CreatorPortalService {
       effectivePortal === 'kontributor'
         ? [Role.user, Role.guest, Role.kontributor]
         : effectivePortal === 'peserta'
-        ? [Role.user, Role.guest, Role.peserta_umum, Role.peserta_pelajar]
+        ? [Role.peserta_umum, Role.peserta_pelajar]
         : [Role.user, Role.guest, Role.kontributor, Role.peserta_umum, Role.peserta_pelajar];
+
+    const roleScope =
+      effectivePortal === 'peserta'
+        ? {
+            OR: [
+              { role: { in: [Role.peserta_umum, Role.peserta_pelajar] } },
+              {
+                creatorProfile: {
+                  roleTarget: { in: [Role.peserta_umum, Role.peserta_pelajar] },
+                },
+              },
+            ],
+          }
+        : { role: { in: allowedRoles } };
 
     const users = await this.prisma.user.findMany({
       where: {
-        role: { in: allowedRoles },
-        ...(q
-          ? {
-              OR: [
-                { name: { contains: q, mode: 'insensitive' } },
-                { email: { contains: q, mode: 'insensitive' } },
-                { creatorProfile: { fullName: { contains: q, mode: 'insensitive' } } },
-                { creatorProfile: { phName: { contains: q, mode: 'insensitive' } } },
-                { creatorProfile: { schoolName: { contains: q, mode: 'insensitive' } } },
-              ],
-            }
-          : {}),
+        AND: [
+          roleScope,
+          ...(q
+            ? [
+                {
+                  OR: [
+                    { name: { contains: q, mode: 'insensitive' as const } },
+                    { email: { contains: q, mode: 'insensitive' as const } },
+                    { creatorProfile: { fullName: { contains: q, mode: 'insensitive' as const } } },
+                    { creatorProfile: { phName: { contains: q, mode: 'insensitive' as const } } },
+                    { creatorProfile: { schoolName: { contains: q, mode: 'insensitive' as const } } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
       select: {
         id: true,
@@ -1187,12 +1205,10 @@ export class CreatorPortalService {
       );
     }
     if (effectivePortal === 'peserta') {
-      return users.filter(
-        (u) =>
-          !u.creatorProfile ||
-          u.creatorProfile.roleTarget === Role.peserta_umum ||
-          u.creatorProfile.roleTarget === Role.peserta_pelajar,
-      );
+      return users.filter((u) => {
+        const target = u.creatorProfile?.roleTarget || u.role;
+        return target === Role.peserta_umum || target === Role.peserta_pelajar;
+      });
     }
     return users;
   }
