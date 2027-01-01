@@ -13,18 +13,12 @@ export interface BankTransferSummaryBoxProps {
 }
 
 export function BankTransferSummaryBox({
-  variant = 'kontributor',
+  variant: _variant = 'kontributor',
   amount,
   amountLabel,
   title = 'Rekening Tujuan Transfer',
 }: BankTransferSummaryBoxProps) {
   const [copiedField, setCopiedField] = useState<'rekening' | 'nominal' | null>(null);
-
-  const isPeserta = variant === 'peserta';
-  const accentText = isPeserta ? 'text-peserta' : 'text-brand';
-  const accentBgSoft = isPeserta
-    ? 'bg-sky-50/70 dark:bg-peserta/15 border-sky-200/80 dark:border-peserta/35'
-    : 'bg-[#E6F0FA]/70 dark:bg-brand/15 border-sky-200/80 dark:border-brand/35';
 
   const hasNumericAccount = /\d{5,}/.test(MANUAL_PAYMENT_CONFIG.accountNumber);
 
@@ -39,33 +33,37 @@ export function BankTransferSummaryBox({
   };
 
   return (
-    <div className={cn('rounded-2xl border p-4 space-y-3', accentBgSoft)}>
-      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground">
-        <Landmark className={cn('w-4 h-4 shrink-0', accentText)} aria-hidden="true" />
+    <div
+      className={cn(
+        'rounded-2xl border border-[#1E4A7A] bg-[#0A2444] p-4 space-y-3 text-white shadow-inner',
+      )}
+    >
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-white">
+        <Landmark className="w-4 h-4 shrink-0 text-sky-300" aria-hidden="true" />
         <span>{title}</span>
       </div>
 
       <div className="space-y-2.5 text-xs sm:text-sm">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-muted-foreground">Nama Bank</span>
-          <span className="font-bold text-foreground">{MANUAL_PAYMENT_CONFIG.bankName}</span>
+          <span className="text-sky-100/75">Nama Bank</span>
+          <span className="font-bold text-white">{MANUAL_PAYMENT_CONFIG.bankName}</span>
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-muted-foreground shrink-0">No. Rekening</span>
+          <span className="text-sky-100/75 shrink-0">No. Rekening</span>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-mono font-bold text-foreground truncate">
+            <span className="font-mono font-bold text-white truncate">
               {MANUAL_PAYMENT_CONFIG.accountNumber}
             </span>
             {hasNumericAccount && (
               <button
                 type="button"
                 onClick={() => handleCopy('rekening', MANUAL_PAYMENT_CONFIG.accountNumber)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-background hover:bg-muted text-[11px] font-semibold text-foreground shrink-0 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/20 bg-[#061830] hover:bg-[#0E315C] text-[11px] font-semibold text-white shrink-0 transition-colors"
               >
                 {copiedField === 'rekening' ? (
                   <>
-                    <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                    <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
                     <span>Disalin</span>
                   </>
                 ) : (
@@ -80,28 +78,28 @@ export function BankTransferSummaryBox({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <span className="text-muted-foreground shrink-0">Atas Nama</span>
-          <span className="font-semibold text-foreground text-right flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+          <span className="text-sky-100/75 shrink-0">Atas Nama</span>
+          <span className="font-semibold text-white text-right flex items-center gap-1.5">
+            <Building2 className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
             <span>{MANUAL_PAYMENT_CONFIG.accountHolder}</span>
           </span>
         </div>
       </div>
 
       {amount !== undefined && amountLabel && (
-        <div className="border-t border-border/70 pt-3 flex items-center justify-between gap-2">
+        <div className="border-t border-white/15 pt-3 flex items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-semibold text-muted-foreground block">Nominal Transfer</span>
-            <span className={cn('text-xl font-bold tabular-nums', accentText)}>{amountLabel}</span>
+            <span className="text-xs font-semibold text-sky-100/75 block">Nominal Transfer</span>
+            <span className="text-xl font-bold tabular-nums text-sky-300">{amountLabel}</span>
           </div>
           <button
             type="button"
             onClick={() => handleCopy('nominal', String(amount))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-background hover:bg-muted text-xs font-semibold text-foreground transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/20 bg-[#061830] hover:bg-[#0E315C] text-xs font-semibold text-white transition-colors"
           >
             {copiedField === 'nominal' ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>Disalin</span>
               </>
             ) : (
