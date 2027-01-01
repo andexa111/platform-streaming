@@ -17,24 +17,29 @@ import {
   Star,
   Users,
   X,
+  XCircle,
 } from "lucide-react";
 import {
   KURATOR_ACCOUNTS,
   KURATOR_STATE_EVENT,
   STAR_LABELS,
+  canKuratorVerifyAdmin,
   getActiveKuratorId,
-  getFilmAverageStars,
   isFilmVotingComplete,
   loadKuratorFilms,
+  mapAssessmentsToRatings,
+  resolveKuratorAccount,
   saveKuratorFilms,
   type KuratorFilmItem,
 } from "@/lib/kurator-store";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { api, getMediaUrl } from "@/lib/api";
 import { openProtectedDocument, openProtectedPdf } from "@/lib/pdf-viewer";
 
 export default function KuratorFilmDetailPage() {
   const params = useParams();
   const filmId = typeof params?.id === "string" ? params.id : "";
+  const { user } = usePortalAuthStore();
 
   const [activeKuratorId, setActiveKuratorId] = useState(KURATOR_ACCOUNTS[0].id);
   const [allFilms, setAllFilms] = useState<KuratorFilmItem[]>([]);
@@ -48,10 +53,14 @@ export default function KuratorFilmDetailPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [posterLightboxOpen, setPosterLightboxOpen] = useState(false);
   const [submittingAction, setSubmittingAction] = useState(false);
+  const [decisionNote, setDecisionNote] = useState("");
 
   useEffect(() => {
+    const resolveCurrentId = () =>
+      resolveKuratorAccount(user?.email, getActiveKuratorId()).id;
+
     const sync = () => {
-      const activeId = getActiveKuratorId();
+      const activeId = resolveCurrentId();
       const list = loadKuratorFilms();
       const found = list.find((item) => item.id === filmId) || null;
       setActiveKuratorId(activeId);
@@ -71,7 +80,7 @@ export default function KuratorFilmDetailPage() {
           sync();
           return;
         }
-        const activeId = getActiveKuratorId();
+        const activeId = resolveCurrentId();
         const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
           const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
           return {
@@ -108,15 +117,14 @@ export default function KuratorFilmDetailPage() {
                 hour: "2-digit",
                 minute: "2-digit",
               }) + " WIB",
-            ratings: assessments.map((a: any, idx: number) => ({
-              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
-              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
-              note: a.notes || "",
-              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
-            })),
+            ratings: mapAssessmentsToRatings(assessments),
             adminPassed: Boolean(s.adminPassed),
             curationPassed: Boolean(s.curationPassed),
-            finalDecision: s.curationPassed ? "lolos" : "pending",
+            finalDecision: s.curationPassed
+              ? "lolos"
+              : s.status === "REJECTED"
+                ? "tidak_lolos"
+                : "pending",
           };
         });
         const foundApi = mapped.find((item) => item.id === filmId);
@@ -142,7 +150,7 @@ export default function KuratorFilmDetailPage() {
       window.removeEventListener(KURATOR_STATE_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
-  }, [filmId]);
+  }, [filmId, user?.email]);
 
   useEffect(() => {
     if (!posterLightboxOpen) return;
@@ -153,9 +161,12 @@ export default function KuratorFilmDetailPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [posterLightboxOpen]);
 
-  const currentKurator =
-    KURATOR_ACCOUNTS.find((k) => k.id === activeKuratorId) ||
-    KURATOR_ACCOUNTS[0];
+  const currentKurator = resolveKuratorAccount(user?.email, activeKuratorId);
+  const canVerifyAdmin = canKuratorVerifyAdmin(
+    user?.email,
+    activeKuratorId,
+    user?.role
+  );
 
   const nowWib = () =>
     new Date().toLocaleString("id-ID", {
@@ -221,7 +232,7 @@ export default function KuratorFilmDetailPage() {
     const completeNow = isFilmVotingComplete(updatedFilm);
     setFeedback(
       completeNow
-        ? `Penilaian ${selectedStars} bintang (${STAR_LABELS[selectedStars]}) disimpan. Seluruh 4/4 kurator telah menilai sehingga hasil rata-rata kini terbuka.`
+        ? `Penilaian ${selectedStars} bintang (${STAR_LABELS[selectedStars]}) disimpan. Seluruh ${KURATOR_ACCOUNTS.length}/${KURATOR_ACCOUNTS.length} kurator telah menilai sehingga keputusan akhir Kurator 1 (Melly) kini terbuka.`
         : `Penilaian ${selectedStars} bintang (${STAR_LABELS[selectedStars]}) berhasil disimpan untuk ${currentKurator.roleLabel}.`
     );
   };
@@ -257,7 +268,7 @@ export default function KuratorFilmDetailPage() {
 
   const handleApproveCuration = async () => {
     if (!film || !film.adminPassed || !isFilmVotingComplete(film)) return;
-    if (film.curationPassed || film.finalDecision === "lolos") return;
+    if (film.curationPassed || film.finalDecision !== "pending") return;
 
     setSubmittingAction(true);
     try {
@@ -276,11 +287,45 @@ export default function KuratorFilmDetailPage() {
       setFilm(updatedList.find((item) => item.id === film.id) || updatedFilm);
       saveKuratorFilms(updatedList);
       setFeedback(
-        `Film "${film.title}" resmi disetujui PIC Kurator sebagai Lolos Kurasi dan dipindahkan ke section Film Lolos Kurasi.`
+        `Film "${film.title}" resmi dipastikan Lolos Kurasi oleh Kurator 1 (Melly).`
       );
     } catch (err: any) {
       setFeedback(
         err?.response?.data?.message || "Gagal menyetujui kelolosan kurasi."
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleRejectCuration = async () => {
+    if (!film || !film.adminPassed || !isFilmVotingComplete(film)) return;
+    if (film.curationPassed || film.finalDecision !== "pending") return;
+
+    setSubmittingAction(true);
+    try {
+      if (/^\d+$/.test(film.id)) {
+        await api.post(`/curator/submissions/${film.id}/reject-curation`, {
+          note: decisionNote.trim() || undefined,
+        });
+      }
+      const updatedFilm: KuratorFilmItem = {
+        ...film,
+        curationPassed: false,
+        finalDecision: "tidak_lolos",
+      };
+      const updatedList = allFilms.map((item) =>
+        item.id === film.id ? updatedFilm : item
+      );
+      setAllFilms(updatedList);
+      setFilm(updatedList.find((item) => item.id === film.id) || updatedFilm);
+      saveKuratorFilms(updatedList);
+      setFeedback(
+        `Film "${film.title}" ditetapkan Tidak Lolos Kurasi oleh Kurator 1 (Melly).`
+      );
+    } catch (err: any) {
+      setFeedback(
+        err?.response?.data?.message || "Gagal menetapkan penolakan kurasi."
       );
     } finally {
       setSubmittingAction(false);
@@ -317,7 +362,6 @@ export default function KuratorFilmDetailPage() {
 
   const myRating = film.ratings.find((r) => r.kuratorId === activeKuratorId);
   const votingComplete = isFilmVotingComplete(film);
-  const averageStars = getFilmAverageStars(film);
   const activeStarDisplay = hoverStars || selectedStars;
 
   return (
@@ -346,6 +390,10 @@ export default function KuratorFilmDetailPage() {
           ) : film.curationPassed || film.finalDecision === "lolos" ? (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60">
               Lolos Kurasi
+            </span>
+          ) : film.finalDecision === "tidak_lolos" ? (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60">
+              Tidak Lolos Kurasi
             </span>
           ) : (
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40">
@@ -576,63 +624,82 @@ export default function KuratorFilmDetailPage() {
         {/* Right Column: Stage 1 (Cek Administrasi) OR Stage 2 (Rating & PIC Kurator Approval) */}
         <div className="lg:col-span-5 flex flex-col gap-5 lg:sticky lg:top-20">
           {!film.adminPassed ? (
-            /* HALAMAN / TAHAP 1: CEK ADMINISTRASI */
-            <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            canVerifyAdmin ? (
+              /* HALAMAN / TAHAP 1: CEK ADMINISTRASI (KHUSUS KURATOR 1 - MELLY) */
+              <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">
+                      Tahap 1: Cek Administrasi Film
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
+                      Periksa kelengkapan berkas, tautan Google Drive, Surat Originalitas, Bukti Pembayaran, serta data peserta di sebelah kiri. Klik <strong>Lolos Administrasi</strong> untuk membuka tahap penilaian kurasi bagi 3 kurator.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-base font-bold text-foreground">
-                    Tahap 1: Cek Administrasi Film
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                    Periksa kelengkapan berkas, tautan Google Drive, Surat Originalitas, Bukti Pembayaran, serta data peserta di sebelah kiri. Cukup <strong>1 kurator</strong> yang mengklik Lolos Administrasi untuk membuka tahap penilaian kurasi.
-                  </p>
+
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Receipt
+                      className={`w-4 h-4 shrink-0 ${film.paymentProofUrl ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"}`}
+                      aria-hidden="true"
+                    />
+                    <span className="text-xs font-semibold text-foreground truncate">
+                      {film.paymentProofUrl ? "Bukti Pembayaran Terunggah" : "Bukti Pembayaran Belum Diunggah"}
+                    </span>
+                  </div>
+                  {film.paymentProofUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openProtectedDocument(
+                          `/admin/creator/submissions/${film.id}/payment-proof`,
+                          film.paymentProofUrl
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition-colors"
+                    >
+                      <span>Lihat Bukti</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
-              </div>
 
-              <div className="rounded-xl border border-border bg-muted/30 p-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Receipt
-                    className={`w-4 h-4 shrink-0 ${film.paymentProofUrl ? "text-emerald-600 dark:text-emerald-400" : "text-amber-500"}`}
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs font-semibold text-foreground truncate">
-                    {film.paymentProofUrl ? "Bukti Pembayaran Terunggah" : "Bukti Pembayaran Belum Diunggah"}
-                  </span>
+                <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3.5 text-xs text-muted-foreground leading-relaxed">
+                  Setelah dinyatakan <strong className="text-foreground">Lolos Administrasi</strong>, Admin Sinea sudah dapat mengunggah film ini ke section <strong className="text-foreground">Film dalam Masa Kurasi</strong> sembari menunggu penilaian {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length} kurator.
                 </div>
-                {film.paymentProofUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openProtectedDocument(
-                        `/admin/creator/submissions/${film.id}/payment-proof`,
-                        film.paymentProofUrl
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0 transition-colors"
-                  >
-                    <span>Lihat Bukti</span>
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
 
-              <div className="rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3.5 text-xs text-muted-foreground leading-relaxed">
-                Setelah dinyatakan <strong className="text-foreground">Lolos Administrasi</strong>, Admin Sinea sudah dapat mengunggah film ini ke section <strong className="text-foreground">Film dalam Masa Kurasi</strong> sembari menunggu penilaian 4/4 kurator.
-              </div>
-
-              <button
-                type="button"
-                onClick={handlePassAdministration}
-                disabled={submittingAction}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                <span>{submittingAction ? "Memproses..." : "Lolos Administrasi"}</span>
-              </button>
-            </section>
+                <button
+                  type="button"
+                  onClick={handlePassAdministration}
+                  disabled={submittingAction}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  <span>{submittingAction ? "Memproses..." : "Lolos Administrasi"}</span>
+                </button>
+              </section>
+            ) : (
+              /* FILM BELUM DIVERIFIKASI OLEH MELLY — TERKUNCI UNTUK KURATOR 2 & 3 */
+              <section className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">
+                      Menunggu Verifikasi Administrasi
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                      Film ini belum lolos verifikasi administrasi dari Kurator 1 (Melly), sehingga belum dapat dinilai oleh kurator lainnya.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )
           ) : (
             /* HALAMAN / TAHAP 2: KURASI & PENILAIAN */
             <>
@@ -726,40 +793,28 @@ export default function KuratorFilmDetailPage() {
 
           {/* Card 2: Blind Voting Progress & Reveal (Per Film) */}
           <section
-            aria-label="Status dan hasil penilaian 4 kurator"
+            aria-label={`Status dan hasil penilaian ${KURATOR_ACCOUNTS.length} kurator`}
             className="bg-card border border-border rounded-2xl p-5 sm:p-6 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-foreground">
-                Rekap 4 Kurator
+                Rekap {KURATOR_ACCOUNTS.length} Kurator
               </h2>
               <span className="text-xs font-semibold text-muted-foreground tabular-nums">
                 {film.ratings.length} / {KURATOR_ACCOUNTS.length} selesai
               </span>
             </div>
 
-            {votingComplete && averageStars !== null ? (
-              /* REVEALED STATE (All 4 curators have rated this film) */
+            {votingComplete ? (
+              /* REVEALED STATE (All 3 curators have rated this film) */
               <div className="space-y-4">
-                <div className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-4 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                      Rata-Rata Penilaian
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {STAR_LABELS[Math.round(averageStars)]}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Star
-                      className="w-6 h-6 fill-amber-500 text-amber-500"
-                      aria-hidden="true"
-                    />
-                    <span className="text-2xl font-bold text-foreground tabular-nums">
-                      {averageStars.toFixed(1)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">/ 5</span>
-                  </div>
+                <div className="rounded-2xl border border-sky-200/80 dark:border-peserta/40 bg-sky-50/70 dark:bg-peserta/15 p-3.5 text-xs text-muted-foreground leading-relaxed">
+                  <p className="font-bold text-foreground">
+                    3/3 Kurator Selesai Menilai
+                  </p>
+                  <p className="mt-0.5">
+                    Penilaian bintang bersifat simbolis sebagai catatan masing-masing kurator. Keputusan kelolosan film ditetapkan langsung oleh Kurator 1 (Melly).
+                  </p>
                 </div>
 
                 <ul className="space-y-2.5">
@@ -798,25 +853,66 @@ export default function KuratorFilmDetailPage() {
                   })}
                 </ul>
 
-                <button
-                  type="button"
-                  onClick={handleApproveCuration}
-                  disabled={submittingAction || film.curationPassed || film.finalDecision === "lolos"}
-                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-                    film.curationPassed || film.finalDecision === "lolos"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 cursor-default"
-                      : "bg-emerald-600 hover:bg-emerald-700 text-white focus-visible:ring-emerald-600 cursor-pointer disabled:opacity-50"
-                  }`}
-                >
-                  {film.curationPassed || film.finalDecision === "lolos"
-                    ? "Sudah Lolos Kurasi"
-                    : submittingAction
-                      ? "Memproses..."
-                      : "Setujui & Loloskan (PIC Kurator)"}
-                </button>
+                {film.curationPassed || film.finalDecision === "lolos" ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 cursor-default flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Dipastikan Lolos Kurasi</span>
+                  </button>
+                ) : film.finalDecision === "tidak_lolos" ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60 cursor-default flex items-center justify-center gap-2"
+                  >
+                    <XCircle className="w-4 h-4" aria-hidden="true" />
+                    <span>Ditetapkan Tidak Lolos Kurasi</span>
+                  </button>
+                ) : canVerifyAdmin ? (
+                  <div className="space-y-3 pt-1">
+                    <textarea
+                      rows={2}
+                      value={decisionNote}
+                      onChange={(e) => setDecisionNote(e.target.value)}
+                      placeholder="Catatan keputusan kurasi (opsional, tampil jika ditolak)..."
+                      className="w-full px-3 py-2 rounded-xl border border-border bg-background text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-peserta/30 focus:border-peserta"
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleApproveCuration}
+                        disabled={submittingAction}
+                        className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 bg-emerald-600 hover:bg-emerald-700 text-white focus-visible:ring-emerald-600 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>{submittingAction ? "Memproses..." : "Lolos Kurasi"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRejectCuration}
+                        disabled={submittingAction}
+                        className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 bg-rose-600 hover:bg-rose-700 text-white focus-visible:ring-rose-600 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                      >
+                        <XCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>{submittingAction ? "Memproses..." : "Tolak Kurasi"}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-muted text-muted-foreground border border-border text-sm font-semibold cursor-not-allowed opacity-80"
+                  >
+                    Menunggu Keputusan Akhir Kurator 1 (Melly)
+                  </button>
+                )}
               </div>
             ) : (
-              /* BLIND STATE (Less than 4/4 curators have rated this film) */
+              /* BLIND STATE (Less than 3/3 curators have rated this film) */
               <div className="space-y-3.5">
                 <div className="rounded-xl border border-border bg-muted/35 p-3.5 flex items-start gap-2.5 text-xs text-muted-foreground">
                   <Lock
@@ -824,8 +920,9 @@ export default function KuratorFilmDetailPage() {
                     aria-hidden="true"
                   />
                   <p className="leading-relaxed">
-                    Nilai bintang dan catatan kurator lain disembunyikan sampai seluruh{" "}
-                    <strong className="text-foreground">4 kurator</strong> selesai menilai film ini. Tombol <strong>Setujui &amp; Loloskan</strong> PIC Kurator baru aktif setelah 4/4 kurator memberi bintang.
+                    Nilai simbolis dan catatan kurator lain disembunyikan sampai seluruh{" "}
+                    <strong className="text-foreground">{KURATOR_ACCOUNTS.length} kurator</strong> selesai menilai film ini. Tombol keputusan{" "}
+                    <strong>Lolos / Tolak Kurasi</strong> milik Kurator 1 baru muncul setelah {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length} kurator selesai menilai.
                   </p>
                 </div>
 
@@ -868,13 +965,9 @@ export default function KuratorFilmDetailPage() {
                   })}
                 </ul>
 
-                <button
-                  type="button"
-                  disabled
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-muted text-muted-foreground border border-border text-sm font-semibold cursor-not-allowed opacity-70"
-                >
-                  Setujui &amp; Loloskan (Menunggu {film.ratings.length}/4 Kurator)
-                </button>
+                <div className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-muted text-muted-foreground border border-border text-xs sm:text-sm font-semibold text-center opacity-80">
+                  Menunggu {film.ratings.length}/{KURATOR_ACCOUNTS.length} Kurator Selesai Menilai
+                </div>
               </div>
             )}
           </section>

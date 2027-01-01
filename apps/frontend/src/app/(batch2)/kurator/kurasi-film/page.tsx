@@ -7,13 +7,16 @@ import {
   INITIAL_KURATOR_FILMS,
   KURATOR_ACCOUNTS,
   KURATOR_STATE_EVENT,
+  canKuratorVerifyAdmin,
   getActiveKuratorId,
-  getFilmAverageStars,
   isFilmVotingComplete,
   loadKuratorFilms,
+  mapAssessmentsToRatings,
+  resolveKuratorAccount,
   type KuratorFilmItem,
   type PesertaTrack,
 } from "@/lib/kurator-store";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import { TablePagination } from "@/components/portal/TablePagination";
 import { api, getMediaUrl } from "@/lib/api";
 import { openProtectedDocument } from "@/lib/pdf-viewer";
@@ -21,6 +24,7 @@ import { openProtectedDocument } from "@/lib/pdf-viewer";
 type RatingFilter = "all" | "unrated" | "rated" | "complete";
 
 export default function KuratorKurasiFilmPage() {
+  const { user } = usePortalAuthStore();
   const [activeKuratorId, setActiveKuratorId] = useState(KURATOR_ACCOUNTS[0].id);
   const [films, setFilms] = useState<KuratorFilmItem[]>(INITIAL_KURATOR_FILMS);
   const [searchQuery, setSearchQuery] = useState("");
@@ -28,21 +32,38 @@ export default function KuratorKurasiFilmPage() {
   const [ratingFilter, setRatingFilter] = useState<RatingFilter>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const canVerifyAdmin = canKuratorVerifyAdmin(
+    user?.email,
+    activeKuratorId,
+    user?.role
+  );
 
   useEffect(() => {
+    const resolveCurrentId = () =>
+      resolveKuratorAccount(user?.email, getActiveKuratorId()).id;
+
     const sync = () => {
-      setActiveKuratorId(getActiveKuratorId());
-      setFilms(loadKuratorFilms());
+      const currentId = resolveCurrentId();
+      setActiveKuratorId(currentId);
+      const localList = loadKuratorFilms();
+      const allowUnpassed = canKuratorVerifyAdmin(
+        user?.email,
+        currentId,
+        user?.role
+      );
+      setFilms(
+        allowUnpassed ? localList : localList.filter((f) => Boolean(f.adminPassed))
+      );
     };
 
     api
       .get("/curator/submissions")
       .then((res) => {
-        if (!Array.isArray(res.data) || res.data.length === 0) {
+        if (!Array.isArray(res.data)) {
           sync();
           return;
         }
-        const activeId = getActiveKuratorId();
+        const activeId = resolveCurrentId();
         setActiveKuratorId(activeId);
         const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
           const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
@@ -74,15 +95,14 @@ export default function KuratorKurasiFilmPage() {
                 hour: "2-digit",
                 minute: "2-digit",
               }) + " WIB",
-            ratings: assessments.map((a: any, idx: number) => ({
-              kuratorId: KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length]?.id || `kurator-${idx + 1}`,
-              stars: Math.max(1, Math.min(5, Math.round((a.score ?? 80) / 20))) as 1 | 2 | 3 | 4 | 5,
-              note: a.notes || "",
-              ratedAt: new Date(a.createdAt || Date.now()).toLocaleDateString("id-ID"),
-            })),
+            ratings: mapAssessmentsToRatings(assessments),
             adminPassed: Boolean(s.adminPassed),
             curationPassed: Boolean(s.curationPassed),
-            finalDecision: s.curationPassed ? "lolos" : "pending",
+            finalDecision: s.curationPassed
+              ? "lolos"
+              : s.status === "REJECTED"
+                ? "tidak_lolos"
+                : "pending",
           };
         });
         setFilms(mapped);
@@ -97,20 +117,25 @@ export default function KuratorKurasiFilmPage() {
       window.removeEventListener(KURATOR_STATE_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
+  }, [user?.email, user?.role]);
+
+  const visibleFilms = useMemo(
+    () => (canVerifyAdmin ? films : films.filter((f) => Boolean(f.adminPassed))),
+    [films, canVerifyAdmin]
+  );
 
   const stats = useMemo(() => {
-    const unrated = films.filter(
+    const unrated = visibleFilms.filter(
       (f) => !f.ratings.some((r) => r.kuratorId === activeKuratorId)
     ).length;
-    const complete = films.filter((f) => isFilmVotingComplete(f)).length;
-    const lolos = films.filter((f) => f.finalDecision === "lolos").length;
-    return { total: films.length, unrated, complete, lolos };
-  }, [films, activeKuratorId]);
+    const complete = visibleFilms.filter((f) => isFilmVotingComplete(f)).length;
+    const lolos = visibleFilms.filter((f) => f.finalDecision === "lolos").length;
+    return { total: visibleFilms.length, unrated, complete, lolos };
+  }, [visibleFilms, activeKuratorId]);
 
   const filteredFilms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return films.filter((film) => {
+    return visibleFilms.filter((film) => {
       const myRating = film.ratings.find(
         (r) => r.kuratorId === activeKuratorId
       );
@@ -131,7 +156,7 @@ export default function KuratorKurasiFilmPage() {
 
       return matchTrack && matchRating && matchQuery;
     });
-  }, [films, activeKuratorId, searchQuery, trackFilter, ratingFilter]);
+  }, [visibleFilms, activeKuratorId, searchQuery, trackFilter, ratingFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredFilms.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -147,7 +172,7 @@ export default function KuratorKurasiFilmPage() {
           Kurasi Film
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Tonton karya peserta dan berikan penilaian bintang 1 sampai 5. Hasil nilai 4 kurator per film baru terbuka setelah seluruh 4 kurator selesai menilai film tersebut.
+          Tonton karya peserta dan berikan penilaian bintang 1 sampai 5. Hasil nilai {KURATOR_ACCOUNTS.length} kurator per film baru terbuka setelah seluruh {KURATOR_ACCOUNTS.length} kurator selesai menilai film tersebut.
         </p>
       </div>
 
@@ -159,7 +184,7 @@ export default function KuratorKurasiFilmPage() {
         {[
           { label: "Total Film", value: stats.total },
           { label: "Belum Saya Nilai", value: stats.unrated },
-          { label: "Selesai 4/4 Kurator", value: stats.complete },
+          { label: `Selesai ${KURATOR_ACCOUNTS.length}/${KURATOR_ACCOUNTS.length} Kurator`, value: stats.complete },
           { label: "Lolos Seleksi", value: stats.lolos },
         ].map((item) => (
           <div key={item.label} className="p-4 sm:p-5">
@@ -225,7 +250,7 @@ export default function KuratorKurasiFilmPage() {
               <option value="all">Semua Penilaian</option>
               <option value="unrated">Belum Saya Nilai</option>
               <option value="rated">Sudah Saya Nilai</option>
-              <option value="complete">Selesai 4/4 Kurator</option>
+              <option value="complete">Selesai {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length} Kurator</option>
             </select>
           </div>
         </div>
@@ -258,7 +283,6 @@ export default function KuratorKurasiFilmPage() {
                     (r) => r.kuratorId === activeKuratorId
                   );
                   const complete = isFilmVotingComplete(film);
-                  const avg = getFilmAverageStars(film);
                   const progressPct = Math.round(
                     (film.ratings.length / KURATOR_ACCOUNTS.length) * 100
                   );
@@ -335,37 +359,21 @@ export default function KuratorKurasiFilmPage() {
                             Cek Administrasi
                           </span>
                         ) : film.curationPassed || film.finalDecision === "lolos" ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {avg !== null && (
-                              <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
-                                <Star
-                                  className="w-3.5 h-3.5 fill-amber-500 text-amber-500"
-                                  aria-hidden="true"
-                                />
-                                <span>{avg.toFixed(1)}</span>
-                              </span>
-                            )}
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 whitespace-nowrap">
-                              Lolos Kurasi
-                            </span>
-                          </div>
-                        ) : complete && avg !== null ? (
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-foreground tabular-nums">
-                              <Star
-                                className="w-3.5 h-3.5 fill-amber-500 text-amber-500"
-                                aria-hidden="true"
-                              />
-                              <span>{avg.toFixed(1)}</span>
-                            </span>
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40 whitespace-nowrap">
-                              Siap Disetujui PIC
-                            </span>
-                          </div>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60 whitespace-nowrap">
+                            Lolos Kurasi
+                          </span>
+                        ) : film.finalDecision === "tidak_lolos" ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60 whitespace-nowrap">
+                            Tidak Lolos Kurasi
+                          </span>
+                        ) : complete ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-peserta border border-sky-200 dark:bg-peserta/20 dark:text-sky-200 dark:border-peserta/40 whitespace-nowrap">
+                            Menunggu Keputusan Melly
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
                             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>Lolos Adm · Menunggu 4/4</span>
+                            <span>Lolos Adm · Menunggu {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length}</span>
                           </span>
                         )}
                       </td>

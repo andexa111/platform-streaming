@@ -19,6 +19,7 @@ import {
   KURATOR_ACCOUNTS,
   KURATOR_STATE_EVENT,
   getActiveKuratorId,
+  resolveKuratorAccount,
 } from "@/lib/kurator-store";
 
 interface KuratorHeaderProps {
@@ -35,7 +36,7 @@ export function KuratorHeader({
   onToggleMobileMenu,
 }: KuratorHeaderProps) {
   const router = useRouter();
-  const { logoutPortal } = usePortalAuthStore();
+  const { user, logoutPortal } = usePortalAuthStore();
   const [activeKuratorId, setActiveId] = useState<string>(KURATOR_ACCOUNTS[0].id);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -71,9 +72,7 @@ export function KuratorHeader({
     };
   }, []);
 
-  const currentKurator =
-    KURATOR_ACCOUNTS.find((k) => k.id === activeKuratorId) ||
-    KURATOR_ACCOUNTS[0];
+  const currentKurator = resolveKuratorAccount(user?.email, activeKuratorId);
 
   const handleLogout = () => {
     setDropdownOpen(false);

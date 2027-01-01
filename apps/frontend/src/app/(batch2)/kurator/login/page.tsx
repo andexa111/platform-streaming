@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
 import { api } from '@/lib/api';
-import { KURATOR_ACCOUNTS, setActiveKuratorId } from '@/lib/kurator-store';
+import { resolveKuratorAccount, setActiveKuratorId } from '@/lib/kurator-store';
 import { usePortalAuthStore } from '@/lib/portal-auth-store';
 
 export default function KuratorLoginPage() {
@@ -48,10 +48,7 @@ export default function KuratorLoginPage() {
         return;
       }
 
-      const matched =
-        KURATOR_ACCOUNTS.find((k) =>
-          trimmedEmail.toLowerCase().includes(k.id.replace('-', ''))
-        ) || KURATOR_ACCOUNTS[0];
+      const matched = resolveKuratorAccount(userData?.email || trimmedEmail);
 
       setActiveKuratorId(matched.id);
       const portalUser = {
@@ -80,7 +77,7 @@ export default function KuratorLoginPage() {
       }
 
       // Fallback preview mode jika backend belum terhubung
-      const matched = KURATOR_ACCOUNTS.find((k) => trimmedEmail.toLowerCase().includes(k.id.replace('-', ''))) || KURATOR_ACCOUNTS[0];
+      const matched = resolveKuratorAccount(trimmedEmail);
 
       setActiveKuratorId(matched.id);
       updatePortalUser({

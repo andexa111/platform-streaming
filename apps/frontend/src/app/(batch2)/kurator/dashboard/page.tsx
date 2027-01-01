@@ -8,16 +8,19 @@ import {
   INITIAL_PESERTA_REGISTRATIONS,
   KURATOR_ACCOUNTS,
   KURATOR_STATE_EVENT,
+  canKuratorVerifyAdmin,
   getActiveKuratorId,
-  getFilmAverageStars,
   isFilmVotingComplete,
   loadKuratorFilms,
   loadPesertaRegistrations,
+  resolveKuratorAccount,
   type KuratorFilmItem,
   type PesertaRegistrationItem,
 } from "@/lib/kurator-store";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
 
 export default function KuratorDashboardPage() {
+  const { user } = usePortalAuthStore();
   const [activeKuratorId, setActiveKuratorId] = useState(KURATOR_ACCOUNTS[0].id);
   const [films, setFilms] = useState<KuratorFilmItem[]>(INITIAL_KURATOR_FILMS);
   const [registrations, setRegistrations] = useState<PesertaRegistrationItem[]>(
@@ -26,8 +29,20 @@ export default function KuratorDashboardPage() {
 
   useEffect(() => {
     const sync = () => {
-      setActiveKuratorId(getActiveKuratorId());
-      setFilms(loadKuratorFilms());
+      const currentId = resolveKuratorAccount(
+        user?.email,
+        getActiveKuratorId()
+      ).id;
+      setActiveKuratorId(currentId);
+      const localFilms = loadKuratorFilms();
+      const allowUnpassed = canKuratorVerifyAdmin(
+        user?.email,
+        currentId,
+        user?.role
+      );
+      setFilms(
+        allowUnpassed ? localFilms : localFilms.filter((f) => Boolean(f.adminPassed))
+      );
       setRegistrations(loadPesertaRegistrations());
     };
     sync();
@@ -37,7 +52,7 @@ export default function KuratorDashboardPage() {
       window.removeEventListener(KURATOR_STATE_EVENT, sync);
       window.removeEventListener("storage", sync);
     };
-  }, []);
+  }, [user?.email, user?.role]);
 
   const unratedByMe = useMemo(
     () =>
@@ -92,7 +107,7 @@ export default function KuratorDashboardPage() {
         <div className="p-5 flex items-center justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-muted-foreground">
-              Selesai 4/4 kurator
+              Selesai {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length} kurator
             </p>
             <p className="text-2xl font-bold text-foreground mt-1 tabular-nums">
               {completedFilms.length}
@@ -138,7 +153,7 @@ export default function KuratorDashboardPage() {
                 Antrean Penilaian Saya
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Nilai kurator lain tetap tersembunyi sampai 4/4 kurator menilai film.
+                Nilai kurator lain tetap tersembunyi sampai {KURATOR_ACCOUNTS.length}/{KURATOR_ACCOUNTS.length} kurator menilai film.
               </p>
             </div>
             <Link
@@ -158,13 +173,12 @@ export default function KuratorDashboardPage() {
                 Semua film sudah Anda nilai
               </p>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Anda telah memberikan rating untuk seluruh film yang masuk. Pantau hasil rata-rata bintang di halaman Kurasi Film.
+                Anda telah memberikan rating untuk seluruh film yang masuk. Pantau status keputusan kurasi di halaman Kurasi Film.
               </p>
             </div>
           ) : (
             <ul className="divide-y divide-border">
               {unratedByMe.map((film) => {
-                const avg = getFilmAverageStars(film);
                 return (
                   <li
                     key={film.id}
@@ -190,8 +204,7 @@ export default function KuratorDashboardPage() {
                           {film.track === "pelajar" ? "Pelajar" : "Umum"}
                         </p>
                         <p className="text-xs text-muted-foreground mt-1 tabular-nums">
-                          Progres: {film.ratings.length}/4 kurator
-                          {avg !== null ? ` · Rata-rata ${avg}` : ""}
+                          Progres: {film.ratings.length}/{KURATOR_ACCOUNTS.length} kurator
                         </p>
                       </div>
                     </div>

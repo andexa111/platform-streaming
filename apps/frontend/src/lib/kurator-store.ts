@@ -1,16 +1,87 @@
 export interface KuratorAccount {
   id: string;
+  email: string;
   name: string;
   roleLabel: string;
   initials: string;
+  canVerifyAdmin: boolean;
 }
 
 export const KURATOR_ACCOUNTS: KuratorAccount[] = [
-  { id: "kurator-1", name: "Rizky Mahendra", roleLabel: "Kurator 1", initials: "RM" },
-  { id: "kurator-2", name: "Larasati Putri", roleLabel: "Kurator 2", initials: "LP" },
-  { id: "kurator-3", name: "Bagus Prakoso", roleLabel: "Kurator 3", initials: "BP" },
-  { id: "kurator-4", name: "Sinta Dewi", roleLabel: "Kurator 4", initials: "SD" },
+  {
+    id: "kurator-1",
+    email: "melly@sinea.id",
+    name: "Melly",
+    roleLabel: "Kurator 1 (Verifikator Adm.)",
+    initials: "ML",
+    canVerifyAdmin: true,
+  },
+  {
+    id: "kurator-2",
+    email: "elang@sinea.id",
+    name: "Elang",
+    roleLabel: "Kurator 2",
+    initials: "EL",
+    canVerifyAdmin: false,
+  },
+  {
+    id: "kurator-3",
+    email: "agam@sinea.id",
+    name: "Agam",
+    roleLabel: "Kurator 3",
+    initials: "AG",
+    canVerifyAdmin: false,
+  },
 ];
+
+export function resolveKuratorAccount(
+  email?: string | null,
+  fallbackId?: string | null
+): KuratorAccount {
+  const normalized = (email || "").trim().toLowerCase();
+  if (normalized) {
+    const byEmail = KURATOR_ACCOUNTS.find((k) => k.email === normalized);
+    if (byEmail) return byEmail;
+  }
+  if (fallbackId) {
+    const byId = KURATOR_ACCOUNTS.find((k) => k.id === fallbackId);
+    if (byId) return byId;
+  }
+  return KURATOR_ACCOUNTS[0];
+}
+
+export function canKuratorVerifyAdmin(
+  email?: string | null,
+  activeKuratorId?: string | null,
+  role?: string | null
+): boolean {
+  if (role === "admin" || role === "superadmin") return true;
+  if ((email || "").trim().toLowerCase() === "melly@sinea.id") return true;
+  return resolveKuratorAccount(email, activeKuratorId).canVerifyAdmin;
+}
+
+export function mapAssessmentsToRatings(assessments: any[]): KuratorFilmRating[] {
+  const usedIds = new Set<string>();
+  return (Array.isArray(assessments) ? assessments : []).map((a: any, idx: number) => {
+    const email = (a?.curator?.email || "").trim().toLowerCase();
+    let account = KURATOR_ACCOUNTS.find((k) => k.email === email);
+    if (!account) {
+      account =
+        KURATOR_ACCOUNTS.find((k) => !usedIds.has(k.id)) ||
+        KURATOR_ACCOUNTS[idx % KURATOR_ACCOUNTS.length];
+    }
+    usedIds.add(account.id);
+    return {
+      kuratorId: account.id,
+      stars: Math.max(
+        1,
+        Math.min(5, Math.round((a?.score ?? 80) / 20))
+      ) as 1 | 2 | 3 | 4 | 5,
+      note: a?.notes || "",
+      ratedAt: new Date(a?.createdAt || Date.now()).toLocaleDateString("id-ID"),
+    };
+  });
+}
 
 export const STAR_LABELS: Record<number, string> = {
   1: "Sangat Kurang",
@@ -52,7 +123,7 @@ export interface KuratorFilmActor {
   role: string;
 }
 
-export type KurasiDecisionStatus = "pending" | "lolos";
+export type KurasiDecisionStatus = "pending" | "lolos" | "tidak_lolos";
 
 export interface KuratorFilmItem {
   id: string;
@@ -156,7 +227,7 @@ export function saveKuratorFilms(items: KuratorFilmItem[]) {
 }
 
 /**
- * Menghitung rata-rata bintang film. Hanya dikembalikan ketika seluruh 4 kurator telah menilai (blind voting per film).
+ * Menghitung rata-rata bintang film. Hanya dikembalikan ketika seluruh kurator telah menilai (blind voting per film).
  */
 export function getFilmAverageStars(film: KuratorFilmItem): number | null {
   if (film.ratings.length < KURATOR_ACCOUNTS.length) return null;

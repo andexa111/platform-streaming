@@ -15,14 +15,30 @@ const DEFAULT_PREDICATE_SCORE: Record<CuratorPredicate, number> = {
   baik_sekali: 100,
 };
 
+const LEAD_CURATOR_EMAIL = 'melly@sinea.id';
+const TOTAL_CURATORS = 3;
+const MAX_CURATOR_SCORE = 300;
+
 @Injectable()
 export class CuratorService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listPesertaSubmissions(curatorId: number) {
+  private canVerifyAdministration(email?: string, role?: string): boolean {
+    if (role === Role.admin || role === Role.superadmin) return true;
+    return (email || '').trim().toLowerCase() === LEAD_CURATOR_EMAIL;
+  }
+
+  async listPesertaSubmissions(
+    curatorId: number,
+    curatorEmail?: string,
+    callerRole?: string,
+  ) {
+    const canVerifyAdmin = this.canVerifyAdministration(curatorEmail, callerRole);
     const submissions = await this.prisma.filmSubmission.findMany({
       where: {
         ownerRole: { in: [Role.peserta_umum, Role.peserta_pelajar] },
+        // Film yang belum diverifikasi administrasi oleh Kurator 1 (Melly) disembunyikan dari Kurator 2 & 3
+        ...(canVerifyAdmin ? {} : { adminPassed: true }),
       },
       include: {
         creator: {
@@ -48,14 +64,26 @@ export class CuratorService {
       const myAssessment = sub.assessments.find((a) => a.curatorId === curatorId) || null;
       return {
         ...sub,
-        maxPossibleScore: 400,
-        maxCurators: 4,
+        maxPossibleScore: MAX_CURATOR_SCORE,
+        maxCurators: TOTAL_CURATORS,
+        canVerifyAdmin,
         myAssessment,
       };
     });
   }
 
-  async passAdministration(submissionId: number, curatorId: number) {
+  async passAdministration(
+    submissionId: number,
+    curatorId: number,
+    curatorEmail?: string,
+    callerRole?: string,
+  ) {
+    if (!this.canVerifyAdministration(curatorEmail, callerRole)) {
+      throw new ForbiddenException(
+        'Hanya Kurator 1 (melly@sinea.id) yang memiliki akses cek dan verifikasi administrasi film.',
+      );
+    }
+
     const sub = await this.prisma.filmSubmission.findUnique({
       where: { id: submissionId },
     });
@@ -135,8 +163,10 @@ export class CuratorService {
     }
 
     const existingOwn = sub.assessments.find((a) => a.curatorId === curatorId);
-    if (!existingOwn && sub.assessments.length >= 4) {
-      throw new BadRequestException('Kuota penilaian 4 kurator untuk film ini sudah penuh.');
+    if (!existingOwn && sub.assessments.length >= TOTAL_CURATORS) {
+      throw new BadRequestException(
+        `Kuota penilaian ${TOTAL_CURATORS} kurator untuk film ini sudah penuh.`,
+      );
     }
 
     const resolvedScore =
@@ -189,7 +219,7 @@ export class CuratorService {
         data: {
           submissionId,
           status: nextStatus,
-          note: `Penilaian kurator (${curatorCount}/4): ${dto.predicate} (Skor: ${resolvedScore}/100). Total sementara: ${totalCuratorScore}/400.`,
+          note: `Penilaian kurator (${curatorCount}/${TOTAL_CURATORS}): ${dto.predicate} (Skor: ${resolvedScore}/100). Total sementara: ${totalCuratorScore}/${MAX_CURATOR_SCORE}.`,
           actorId: curatorId,
         },
       });
@@ -197,7 +227,7 @@ export class CuratorService {
       return {
         assessment,
         totalCuratorScore,
-        maxPossibleScore: 400,
+        maxPossibleScore: MAX_CURATOR_SCORE,
         curatorCount,
         status: updatedSub.status,
       };
@@ -209,7 +239,18 @@ export class CuratorService {
     };
   }
 
-  async approveCuration(submissionId: number, curatorId: number) {
+  async approveCuration(
+    submissionId: number,
+    curatorId: number,
+    curatorEmail?: string,
+    callerRole?: string,
+  ) {
+    if (!this.canVerifyAdministration(curatorEmail, callerRole)) {
+      throw new ForbiddenException(
+        'Hanya Kurator 1 (melly@sinea.id) yang dapat menetapkan kelolosan akhir kurasi.',
+      );
+    }
+
     const sub = await this.prisma.filmSubmission.findUnique({
       where: { id: submissionId },
       include: { assessments: true },
@@ -225,9 +266,9 @@ export class CuratorService {
       );
     }
 
-    if (sub.assessments.length < 4) {
+    if (sub.assessments.length < TOTAL_CURATORS) {
       throw new BadRequestException(
-        `Seluruh 4 kurator harus memberi bintang terlebih dahulu (${sub.assessments.length}/4 selesai).`,
+        `Seluruh ${TOTAL_CURATORS} kurator harus memberi bintang terlebih dahulu (${sub.assessments.length}/${TOTAL_CURATORS} selesai).`,
       );
     }
 
@@ -236,6 +277,12 @@ export class CuratorService {
         message: 'Film sudah berstatus Lolos Kurasi.',
         submission: sub,
       };
+    }
+
+    if (sub.status === SubmissionStatus.REJECTED) {
+      throw new BadRequestException(
+        'Film ini sudah ditetapkan Tidak Lolos Kurasi.',
+      );
     }
 
     const nextStatus = sub.publishedFilmId
@@ -295,7 +342,7 @@ export class CuratorService {
         data: {
           submissionId,
           status: nextStatus,
-          note: 'PIC Kurator menyetujui & meloloskan film menjadi Lolos Kurasi.',
+          note: 'Kurator 1 (Melly) menyetujui & menetapkan film Lolos Kurasi.',
           actorId: curatorId,
         },
       });
@@ -304,7 +351,94 @@ export class CuratorService {
     });
 
     return {
-      message: 'Film berhasil disetujui dan dinyatakan Lolos Kurasi.',
+      message: 'Film berhasil dipastikan Lolos Kurasi.',
+      submission: updated,
+    };
+  }
+
+  async rejectCuration(
+    submissionId: number,
+    curatorId: number,
+    curatorEmail?: string,
+    callerRole?: string,
+    note?: string,
+  ) {
+    if (!this.canVerifyAdministration(curatorEmail, callerRole)) {
+      throw new ForbiddenException(
+        'Hanya Kurator 1 (melly@sinea.id) yang dapat menetapkan keputusan kurasi.',
+      );
+    }
+
+    const sub = await this.prisma.filmSubmission.findUnique({
+      where: { id: submissionId },
+      include: { assessments: true },
+    });
+
+    if (!sub) {
+      throw new NotFoundException('Pengajuan film peserta tidak ditemukan.');
+    }
+
+    if (!sub.adminPassed) {
+      throw new BadRequestException(
+        'Film belum dinyatakan Lolos Administrasi.',
+      );
+    }
+
+    if (sub.assessments.length < TOTAL_CURATORS) {
+      throw new BadRequestException(
+        `Seluruh ${TOTAL_CURATORS} kurator harus memberi penilaian terlebih dahulu (${sub.assessments.length}/${TOTAL_CURATORS} selesai).`,
+      );
+    }
+
+    if (sub.curationPassed) {
+      throw new BadRequestException(
+        'Film ini sudah ditetapkan Lolos Kurasi.',
+      );
+    }
+
+    if (sub.status === SubmissionStatus.REJECTED) {
+      return {
+        message: 'Film sudah berstatus Tidak Lolos Kurasi.',
+        submission: sub,
+      };
+    }
+
+    const cleanNote =
+      note?.trim() || 'Kurator 1 (Melly) menetapkan film Tidak Lolos Kurasi.';
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.filmSubmission.update({
+        where: { id: submissionId },
+        data: {
+          curationPassed: false,
+          status: SubmissionStatus.REJECTED,
+          revisionNote: cleanNote,
+          reviewedBy: curatorId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (sub.publishedFilmId) {
+        await tx.film.update({
+          where: { id: sub.publishedFilmId },
+          data: { is_published: false },
+        });
+      }
+
+      await tx.submissionHistory.create({
+        data: {
+          submissionId,
+          status: SubmissionStatus.REJECTED,
+          note: cleanNote,
+          actorId: curatorId,
+        },
+      });
+
+      return saved;
+    });
+
+    return {
+      message: 'Film ditetapkan Tidak Lolos Kurasi.',
       submission: updated,
     };
   }

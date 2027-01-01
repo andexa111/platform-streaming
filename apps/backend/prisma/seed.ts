@@ -270,21 +270,37 @@ async function seedCoinPackages() {
 }
 
 async function seedKurators() {
-  console.log('🎬 Seeding kurator1 s/d kurator4...');
+  console.log('🎬 Seeding 3 kurator resmi...');
 
-  const password = 'Kurator@2026';
-  const hashedPassword = await bcrypt.hash(password, 10);
+  await prisma.user.deleteMany({
+    where: {
+      email: {
+        in: [
+          'kurator1@sinea.id',
+          'kurator2@sinea.id',
+          'kurator3@sinea.id',
+          'kurator4@sinea.id',
+        ],
+      },
+    },
+  });
+
   const kurators = [
-    { email: 'kurator1@sinea.id', name: 'Kurator 1' },
-    { email: 'kurator2@sinea.id', name: 'Kurator 2' },
-    { email: 'kurator3@sinea.id', name: 'Kurator 3' },
-    { email: 'kurator4@sinea.id', name: 'Kurator 4' },
+    { email: 'melly@sinea.id', name: 'Melly', password: process.env.KURATOR1_PASSWORD || 'melly2027' },
+    { email: 'elang@sinea.id', name: 'Elang', password: process.env.KURATOR2_PASSWORD || 'elang2027' },
+    { email: 'agam@sinea.id', name: 'Agam', password: process.env.KURATOR3_PASSWORD || 'agam2027' },
   ];
 
   for (const k of kurators) {
+    const hashedPassword = await bcrypt.hash(k.password, 10);
     await prisma.user.upsert({
       where: { email: k.email },
-      update: { role: 'kurator' },
+      update: {
+        name: k.name,
+        password: hashedPassword,
+        role: 'kurator',
+        email_verified_at: new Date(),
+      },
       create: {
         name: k.name,
         email: k.email,
@@ -295,7 +311,7 @@ async function seedKurators() {
     });
   }
 
-  console.log('   ✅ Kurator 1-4 seeded (kurator1@sinea.id s/d kurator4@sinea.id)');
+  console.log('   ✅ Kurator seeded (melly@sinea.id, elang@sinea.id, agam@sinea.id)');
 }
 
 // ==================== MAIN ====================
@@ -317,7 +333,7 @@ async function main() {
   console.log('📋 Akun yang tersedia:');
   console.log('   Super Admin : superadmin@sinea.id / SuperAdmin@2026');
   console.log('   Admin Biasa : admin@sinea.id / Admin@2026');
-  console.log('   Kurator 1-4 : kurator1@sinea.id s/d kurator4@sinea.id / Kurator@2026');
+  console.log('   Kurator 1-3 : melly@sinea.id / elang@sinea.id / agam@sinea.id');
   console.log('   Dummy Users : dummy.sinea1@gmail.com (dummysinea1) s/d dummy.sinea10@gmail.com (dummysinea10)');
 }
 

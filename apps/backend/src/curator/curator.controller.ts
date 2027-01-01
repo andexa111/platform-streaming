@@ -14,7 +14,11 @@ export class CuratorController {
   @Get('submissions')
   listSubmissions(@Req() req: any) {
     const curatorId = req.user.id || req.user.sub;
-    return this.curatorService.listPesertaSubmissions(curatorId);
+    return this.curatorService.listPesertaSubmissions(
+      curatorId,
+      req.user.email,
+      req.user.role,
+    );
   }
 
   @Post('submissions/:id/pass-admin')
@@ -23,7 +27,12 @@ export class CuratorController {
     @Req() req: any,
   ) {
     const curatorId = req.user.id || req.user.sub;
-    return this.curatorService.passAdministration(id, curatorId);
+    return this.curatorService.passAdministration(
+      id,
+      curatorId,
+      req.user.email,
+      req.user.role,
+    );
   }
 
   @Post('submissions/:id/assess')
@@ -42,7 +51,28 @@ export class CuratorController {
     @Req() req: any,
   ) {
     const curatorId = req.user.id || req.user.sub;
-    return this.curatorService.approveCuration(id, curatorId);
+    return this.curatorService.approveCuration(
+      id,
+      curatorId,
+      req.user.email,
+      req.user.role,
+    );
+  }
+
+  @Post('submissions/:id/reject-curation')
+  rejectCuration(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Body() body?: { note?: string },
+  ) {
+    const curatorId = req.user.id || req.user.sub;
+    return this.curatorService.rejectCuration(
+      id,
+      curatorId,
+      req.user.email,
+      req.user.role,
+      body?.note,
+    );
   }
 }
 

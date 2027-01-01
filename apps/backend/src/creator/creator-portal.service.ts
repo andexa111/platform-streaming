@@ -1407,6 +1407,7 @@ export class CreatorPortalService {
     return this.prisma.filmSubmission.findMany({
       where: {
         ownerRole: { in: [Role.peserta_umum, Role.peserta_pelajar] },
+        status: { not: SubmissionStatus.REJECTED },
         OR: [{ adminPassed: true }, { curationPassed: true }],
       },
       include: {
@@ -1440,7 +1441,8 @@ export class CreatorPortalService {
     const isKontributor = sub.ownerRole === Role.kontributor;
     const canPublish = isKontributor
       ? sub.status === SubmissionStatus.ACCEPTED
-      : sub.status === SubmissionStatus.ACCEPTED || sub.adminPassed;
+      : sub.status !== SubmissionStatus.REJECTED &&
+        (sub.status === SubmissionStatus.ACCEPTED || sub.adminPassed);
 
     if (!canPublish) {
       throw new BadRequestException(
