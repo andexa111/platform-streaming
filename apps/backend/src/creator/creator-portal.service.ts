@@ -318,8 +318,8 @@ export class CreatorPortalService {
     if (!isPdfMime && !isPdfExt) {
       throw new BadRequestException('Surat originalitas harus berformat PDF.');
     }
-    if (file.size > 10 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file surat originalitas maksimal 10 MB.');
+    if (file.size > 20 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file surat originalitas maksimal 20 MB.');
     }
 
     const fileName = `creator-${creatorId}-${Date.now()}.pdf`;
@@ -363,8 +363,8 @@ export class CreatorPortalService {
     if (!allowedMimes.has(file.mimetype) && !allowedExts.has(extLower)) {
       throw new BadRequestException('Bukti pembayaran harus berformat JPG, PNG, WebP, atau PDF.');
     }
-    if (file.size > 10 * 1024 * 1024) {
-      throw new BadRequestException('Ukuran file bukti pembayaran maksimal 10 MB.');
+    if (file.size > 20 * 1024 * 1024) {
+      throw new BadRequestException('Ukuran file bukti pembayaran maksimal 20 MB.');
     }
 
     const isPdf = file.mimetype === 'application/pdf' || extLower === 'pdf';

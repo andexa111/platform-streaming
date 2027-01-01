@@ -50,10 +50,15 @@ export class CreatorOnboardingController {
 
   @Post('upload-documents')
   @UseInterceptors(
-    FileFieldsInterceptor([
-      { name: 'ktp', maxCount: 1 },
-      { name: 'supporting', maxCount: 1 },
-    ]),
+    FileFieldsInterceptor(
+      [
+        { name: 'ktp', maxCount: 1 },
+        { name: 'supporting', maxCount: 1 },
+      ],
+      {
+        limits: { fileSize: 22 * 1024 * 1024 },
+      },
+    ),
   )
   uploadDocuments(
     @Req() req: any,

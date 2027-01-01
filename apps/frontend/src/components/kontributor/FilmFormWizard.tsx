@@ -645,8 +645,8 @@ export function FilmFormWizard({
       e.target.value = "";
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setValidationError("Ukuran file Surat Originalitas maksimal 10 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      setValidationError("Ukuran file Surat Originalitas maksimal 20 MB.");
       e.target.value = "";
       return;
     }
@@ -1790,7 +1790,7 @@ export function FilmFormWizard({
                     Surat Originalitas Karya (PDF) <span className="text-rose-500">*</span>
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Unggah surat pernyataan orisinalitas karya yang telah ditandatangani dalam format PDF (maks. 10 MB).
+                    Unggah surat pernyataan orisinalitas karya yang telah ditandatangani dalam format PDF (maks. 20 MB).
                   </p>
                 </div>
               </div>
@@ -1813,7 +1813,7 @@ export function FilmFormWizard({
                     <UploadCloud className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-semibold text-foreground">Unggah Surat Originalitas (PDF)</p>
-                  <p className="text-xs text-muted-foreground mt-1">Format PDF • Maksimal 10 MB</p>
+                  <p className="text-xs text-muted-foreground mt-1">Format PDF • Maksimal 20 MB</p>
                 </button>
               ) : (
                 <div className="border border-border rounded-2xl p-4 bg-muted/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1944,7 +1944,7 @@ export function FilmFormWizard({
                 </p>
                 <p>
                   Lampirkan foto struk/screenshot mutasi transfer atau bukti pembayaran dalam format{" "}
-                  <strong className="text-foreground">JPG, PNG, WebP, atau PDF</strong> (maks. 10 MB).
+                  <strong className="text-foreground">JPG, PNG, WebP, atau PDF</strong> (maks. 20 MB).
                   Pastikan nominal, tanggal transaksi, dan nama pengirim terlihat jelas agar mudah diverifikasi oleh admin.
                 </p>
               </div>

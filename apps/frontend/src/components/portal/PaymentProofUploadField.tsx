@@ -114,8 +114,8 @@ export function PaymentProofUploadField({
       e.target.value = "";
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      reportError("Ukuran file bukti pembayaran maksimal 10 MB.");
+    if (file.size > 20 * 1024 * 1024) {
+      reportError("Ukuran file bukti pembayaran maksimal 20 MB.");
       e.target.value = "";
       return;
     }
@@ -194,7 +194,7 @@ export function PaymentProofUploadField({
             Unggah Bukti Pembayaran (Transfer / QRIS)
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            JPG, PNG, WebP, atau PDF • Maksimal 10 MB
+            JPG, PNG, WebP, atau PDF • Maksimal 20 MB
           </p>
         </button>
       ) : (

@@ -50,12 +50,12 @@ interface FeedbackState {
 }
 
 function getErrorMessage(err: any, fallback: string): string {
-  if (err?.response?.status === 413) {
-    return "Ukuran file PDF terlalu besar untuk server (maks. 20 MB).";
-  }
   const msg = err?.response?.data?.message;
   if (Array.isArray(msg) && msg.length > 0) return String(msg[0]);
   if (typeof msg === "string" && msg.trim()) return msg;
+  if (err?.response?.status === 413) {
+    return "Ukuran file ditolak server (HTTP 413). Pastikan batas Nginx client_max_body_size sudah dinaikkan dan file maksimal 20 MB.";
+  }
   if (typeof err?.message === "string" && err.message.trim()) {
     return `${fallback} (${err.message})`;
   }

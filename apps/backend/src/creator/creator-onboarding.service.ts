@@ -8,11 +8,13 @@ import { OnboardingProfileDto } from './dto/creator.dto';
 const ALLOWED_DOC_MIMES = new Set([
   'image/jpeg',
   'image/jpg',
+  'image/pjpeg',
   'image/png',
   'image/webp',
   'application/pdf',
 ]);
-const MAX_DOC_BYTES = 1 * 1024 * 1024; // 1 MB
+const ALLOWED_DOC_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'pdf']);
+const MAX_DOC_BYTES = 20 * 1024 * 1024; // 20 MB
 
 @Injectable()
 export class CreatorOnboardingService {
@@ -491,11 +493,12 @@ export class CreatorOnboardingService {
   }
 
   private validateUploadedDoc(file: Express.Multer.File, label: string) {
-    if (!ALLOWED_DOC_MIMES.has(file.mimetype)) {
+    const extLower = (file.originalname?.split('.').pop() || '').toLowerCase();
+    if (!ALLOWED_DOC_MIMES.has(file.mimetype) && !ALLOWED_DOC_EXTS.has(extLower)) {
       throw new BadRequestException(`${label} harus berformat JPG, PNG, WebP, atau PDF.`);
     }
     if (file.size > MAX_DOC_BYTES) {
-      throw new BadRequestException(`Ukuran ${label} maksimal 1 MB.`);
+      throw new BadRequestException(`Ukuran ${label} maksimal 20 MB.`);
     }
   }
 }

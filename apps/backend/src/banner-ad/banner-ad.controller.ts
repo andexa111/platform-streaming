@@ -100,7 +100,7 @@ export class BannerAdController {
   @Roles('admin', 'superadmin')
   @Post('tutorials/upload')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }),
+    FileInterceptor('file', { limits: { fileSize: 22 * 1024 * 1024 } }),
   )
   uploadTutorialPdf(@UploadedFile() file?: Express.Multer.File) {
     return this.bannerAdService.uploadTutorialPdf(file);
@@ -141,7 +141,7 @@ export class BannerAdController {
   @Roles('admin', 'superadmin')
   @Post('tor/upload')
   @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }),
+    FileInterceptor('file', { limits: { fileSize: 22 * 1024 * 1024 } }),
   )
   uploadTorDocument(@UploadedFile() file?: Express.Multer.File) {
     return this.bannerAdService.uploadTorDocument(file);

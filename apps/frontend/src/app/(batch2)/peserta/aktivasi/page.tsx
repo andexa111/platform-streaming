@@ -220,10 +220,10 @@ export default function PesertaAktivasiPage() {
   const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1 * 1024 * 1024) {
+    if (file.size > 20 * 1024 * 1024) {
       setFieldErrors((prev) => ({
         ...prev,
-        doc: 'Ukuran file maksimal 1 MB. Silakan kompres file terlebih dahulu.',
+        doc: 'Ukuran file maksimal 20 MB. Silakan pilih file yang lebih kecil.',
       }));
       e.target.value = '';
       return;
@@ -602,7 +602,7 @@ export default function PesertaAktivasiPage() {
                       <UploadCloud className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <p className="text-sm font-semibold text-foreground">{jalur === 'umum' ? 'Seret & lepas foto KTP di sini, atau pilih berkas' : 'Seret & lepas surat keterangan di sini, atau pilih berkas'}</p>
-                    <p className="text-xs text-muted-foreground">{jalur === 'umum' ? 'Format JPG atau PNG, maksimal 5 MB' : 'Format PDF atau JPG, maksimal 5 MB'}</p>
+                    <p className="text-xs text-muted-foreground">{jalur === 'umum' ? 'Format JPG, PNG, WebP, atau PDF, maksimal 20 MB' : 'Format PDF, JPG, PNG, atau WebP, maksimal 20 MB'}</p>
                   </button>
                 )}
 

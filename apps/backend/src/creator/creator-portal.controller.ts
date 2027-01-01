@@ -52,7 +52,11 @@ export class CreatorPortalController {
   }
 
   @Post('upload-originality-doc')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 22 * 1024 * 1024 },
+    }),
+  )
   uploadOriginalityDoc(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
     return this.portalService.uploadOriginalityDoc(req.creatorProfile.id, file);
   }
@@ -60,7 +64,7 @@ export class CreatorPortalController {
   @Post('upload-payment-proof')
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: 12 * 1024 * 1024 },
+      limits: { fileSize: 22 * 1024 * 1024 },
     }),
   )
   uploadPaymentProof(@Req() req: any, @UploadedFile() file?: Express.Multer.File) {
