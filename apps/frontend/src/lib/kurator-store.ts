@@ -83,6 +83,58 @@ export function mapAssessmentsToRatings(assessments: any[]): KuratorFilmRating[]
   });
 }
 
+export function mapApiSubmissionToKuratorFilm(
+  s: any,
+  resolvePosterUrl: (raw: string) => string
+): KuratorFilmItem {
+  const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
+  return {
+    id: String(s.id),
+    code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
+    title: s.title,
+    genre: s.genre || "Fiksi",
+    year: s.releaseYear || 2026,
+    durationMinutes: s.durationMinutes || 15,
+    language: "Bahasa Indonesia",
+    track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
+    synopsis: s.synopsis || "",
+    director:
+      Array.isArray(s.crewData?.directors) && s.crewData.directors.length > 0
+        ? s.crewData.directors.map((d: any) => d.name).filter(Boolean).join(", ")
+        : s.director || s.creator?.fullName || "-",
+    productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
+    actors: [
+      ...(Array.isArray(s.crewData?.actors) ? s.crewData.actors : []),
+      ...(Array.isArray(s.crewData?.others) ? s.crewData.others : []),
+    ],
+    pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
+    pesertaWhatsapp: s.creator?.phone || "-",
+    posterUrl: s.posterUrl ? resolvePosterUrl(s.posterUrl) : "",
+    posterFileName: s.posterUrl
+      ? String(s.posterUrl).split("/").pop() || "Poster"
+      : "Belum diunggah",
+    gdriveLink: s.gdriveUrl || "",
+    originalityDocUrl: s.originalityDocUrl || undefined,
+    paymentProofUrl: s.paymentProofUrl || undefined,
+    submittedAt:
+      new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) + " WIB",
+    ratings: mapAssessmentsToRatings(assessments),
+    adminPassed: Boolean(s.adminPassed),
+    curationPassed: Boolean(s.curationPassed),
+    finalDecision: s.curationPassed
+      ? "lolos"
+      : s.status === "REJECTED"
+        ? "tidak_lolos"
+        : "pending",
+  };
+}
+
 export const STAR_LABELS: Record<number, string> = {
   1: "Sangat Kurang",
   2: "Kurang",

@@ -21,7 +21,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "npx prisma db seed",
     "seed:kurators": "ts-node prisma/seed-kurators.ts",
-    "seed:midtrans": "ts-node prisma/seed-midtrans-accounts.ts"
+    "seed:midtrans": "ts-node prisma/seed-midtrans-accounts.ts",
+    "cleanup:test-films": "ts-node prisma/cleanup-test-films.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

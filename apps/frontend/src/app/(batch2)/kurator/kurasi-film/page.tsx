@@ -6,12 +6,13 @@ import { Eye, Film, Lock, Receipt, Search, Star } from "lucide-react";
 import {
   INITIAL_KURATOR_FILMS,
   KURATOR_ACCOUNTS,
+  KURATOR_FILMS_STORAGE_KEY,
   KURATOR_STATE_EVENT,
   canKuratorVerifyAdmin,
   getActiveKuratorId,
   isFilmVotingComplete,
   loadKuratorFilms,
-  mapAssessmentsToRatings,
+  mapApiSubmissionToKuratorFilm,
   resolveKuratorAccount,
   type KuratorFilmItem,
   type PesertaTrack,
@@ -65,46 +66,17 @@ export default function KuratorKurasiFilmPage() {
         }
         const activeId = resolveCurrentId();
         setActiveKuratorId(activeId);
-        const mapped: KuratorFilmItem[] = res.data.map((s: any) => {
-          const assessments: any[] = Array.isArray(s.assessments) ? s.assessments : [];
-          return {
-            id: String(s.id),
-            code: `PST-${new Date(s.submittedAt || Date.now()).getFullYear()}-${String(s.id).padStart(3, "0")}`,
-            title: s.title,
-            genre: s.genre || "Fiksi",
-            year: s.releaseYear || 2026,
-            durationMinutes: s.durationMinutes || 15,
-            language: "Bahasa Indonesia",
-            track: s.ownerRole === "peserta_pelajar" ? "pelajar" : "umum",
-            synopsis: s.synopsis || "",
-            director: s.director || s.creator?.fullName || "-",
-            productionHouse: s.creator?.phName || s.creator?.schoolName || "-",
-            actors: [],
-            pesertaName: s.creator?.fullName || s.creator?.user?.name || "-",
-            pesertaWhatsapp: s.creator?.phone || "-",
-            posterUrl: s.posterUrl ? getMediaUrl(s.posterUrl) : "",
-            posterFileName: s.posterUrl ? String(s.posterUrl).split("/").pop() || "Poster" : "Belum diunggah",
-            gdriveLink: s.gdriveUrl || "",
-            originalityDocUrl: s.originalityDocUrl || undefined,
-            paymentProofUrl: s.paymentProofUrl || undefined,
-            submittedAt:
-              new Date(s.submittedAt || Date.now()).toLocaleString("id-ID", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              }) + " WIB",
-            ratings: mapAssessmentsToRatings(assessments),
-            adminPassed: Boolean(s.adminPassed),
-            curationPassed: Boolean(s.curationPassed),
-            finalDecision: s.curationPassed
-              ? "lolos"
-              : s.status === "REJECTED"
-                ? "tidak_lolos"
-                : "pending",
-          };
-        });
+        const mapped: KuratorFilmItem[] = res.data.map((s: any) =>
+          mapApiSubmissionToKuratorFilm(s, getMediaUrl)
+        );
+        try {
+          window.localStorage.setItem(
+            KURATOR_FILMS_STORAGE_KEY,
+            JSON.stringify(mapped)
+          );
+        } catch {
+          // ignore storage errors
+        }
         setFilms(mapped);
       })
       .catch(() => {

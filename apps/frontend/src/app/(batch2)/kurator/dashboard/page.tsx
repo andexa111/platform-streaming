@@ -7,17 +7,22 @@ import {
   INITIAL_KURATOR_FILMS,
   INITIAL_PESERTA_REGISTRATIONS,
   KURATOR_ACCOUNTS,
+  KURATOR_FILMS_STORAGE_KEY,
   KURATOR_STATE_EVENT,
   canKuratorVerifyAdmin,
   getActiveKuratorId,
   isFilmVotingComplete,
   loadKuratorFilms,
   loadPesertaRegistrations,
+  mapApiSubmissionToKuratorFilm,
   resolveKuratorAccount,
   type KuratorFilmItem,
   type PesertaRegistrationItem,
+  type PesertaTrack,
+  type PesertaVerifyStatus,
 } from "@/lib/kurator-store";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
+import { api, getMediaUrl } from "@/lib/api";
 
 export default function KuratorDashboardPage() {
   const { user } = usePortalAuthStore();
@@ -28,11 +33,13 @@ export default function KuratorDashboardPage() {
   );
 
   useEffect(() => {
-    const sync = () => {
-      const currentId = resolveKuratorAccount(
-        user?.email,
-        getActiveKuratorId()
-      ).id;
+    let active = true;
+    const resolveCurrentId = () =>
+      resolveKuratorAccount(user?.email, getActiveKuratorId()).id;
+
+    const syncLocal = () => {
+      if (!active) return;
+      const currentId = resolveCurrentId();
       setActiveKuratorId(currentId);
       const localFilms = loadKuratorFilms();
       const allowUnpassed = canKuratorVerifyAdmin(
@@ -45,12 +52,101 @@ export default function KuratorDashboardPage() {
       );
       setRegistrations(loadPesertaRegistrations());
     };
-    sync();
-    window.addEventListener(KURATOR_STATE_EVENT, sync);
-    window.addEventListener("storage", sync);
+
+    const currentId = resolveCurrentId();
+    setActiveKuratorId(currentId);
+
+    api
+      .get("/curator/submissions")
+      .then((res) => {
+        if (!active) return;
+        if (!Array.isArray(res.data)) {
+          syncLocal();
+          return;
+        }
+        const mapped = res.data.map((s: any) =>
+          mapApiSubmissionToKuratorFilm(s, getMediaUrl)
+        );
+        try {
+          window.localStorage.setItem(
+            KURATOR_FILMS_STORAGE_KEY,
+            JSON.stringify(mapped)
+          );
+        } catch {
+          // ignore storage errors
+        }
+        const allowUnpassed = canKuratorVerifyAdmin(
+          user?.email,
+          resolveCurrentId(),
+          user?.role
+        );
+        setFilms(
+          allowUnpassed ? mapped : mapped.filter((f) => Boolean(f.adminPassed))
+        );
+      })
+      .catch(() => {
+        syncLocal();
+      });
+
+    api
+      .get("/admin/creator/registrations")
+      .then((res) => {
+        if (!active) return;
+        if (!Array.isArray(res.data)) return;
+        const pesertaRows: PesertaRegistrationItem[] = res.data
+          .filter(
+            (r: any) =>
+              r.roleTarget === "peserta_umum" || r.roleTarget === "peserta_pelajar"
+          )
+          .map((r: any) => {
+            const track: PesertaTrack =
+              r.roleTarget === "peserta_pelajar" ? "pelajar" : "umum";
+            const status: PesertaVerifyStatus =
+              r.onboardingStatus === "REJECTED"
+                ? "rejected"
+                : r.onboardingStatus === "APPROVED_FOR_PAYMENT" ||
+                  r.onboardingStatus === "PAID_FILLING_FORM" ||
+                  r.onboardingStatus === "PENDING_FINAL_ACC" ||
+                  r.onboardingStatus === "ACTIVE_UNLOCKED"
+                ? "approved"
+                : "pending";
+            return {
+              id: String(r.id),
+              code: `PST-${new Date(r.createdAt || Date.now()).getFullYear()}-${String(r.id).padStart(3, "0")}`,
+              fullName: r.fullName || r.user?.name || "Peserta",
+              email: r.user?.email || "-",
+              whatsapp: r.phone || "-",
+              track,
+              institution: r.schoolName || undefined,
+              documentLabel: track === "pelajar" ? "Surat Kepala Sekolah" : "KTP",
+              documentFileName: r.supportingDocKey || r.ktpDocKey || "Belum diunggah",
+              documentPreviewUrl: "/banners/desktop.png",
+              submittedAt:
+                new Date(r.updatedAt || r.createdAt || Date.now()).toLocaleString(
+                  "id-ID",
+                  {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }
+                ) + " WIB",
+              status,
+            };
+          });
+        setRegistrations(pesertaRows);
+      })
+      .catch(() => {
+        if (active) setRegistrations(loadPesertaRegistrations());
+      });
+
+    window.addEventListener(KURATOR_STATE_EVENT, syncLocal);
+    window.addEventListener("storage", syncLocal);
     return () => {
-      window.removeEventListener(KURATOR_STATE_EVENT, sync);
-      window.removeEventListener("storage", sync);
+      active = false;
+      window.removeEventListener(KURATOR_STATE_EVENT, syncLocal);
+      window.removeEventListener("storage", syncLocal);
     };
   }, [user?.email, user?.role]);
 
