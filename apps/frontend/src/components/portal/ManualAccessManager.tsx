@@ -364,6 +364,7 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th className="p-4 w-12 text-center">No</th>
                 <th className="p-4">User / Email</th>
                 <th className="p-4">Status Saat Ini</th>
                 <th className="p-4">Dokumen &amp; Surat</th>
@@ -374,12 +375,12 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
             <tbody className="divide-y divide-border/60">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={6} className="p-8 text-center text-muted-foreground">
                     {loading ? "Memuat data user..." : "Tidak ada user ditemukan."}
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((u) => {
+                filteredUsers.map((u, idx) => {
                   const cp = u.creatorProfile;
                   const isUnlocked = cp?.onboardingStatus === "ACTIVE_UNLOCKED";
                   const actualPortalRole = resolveUserPortalRole(u);
@@ -400,6 +401,9 @@ export function ManualAccessManager({ portal }: ManualAccessManagerProps) {
 
                   return (
                     <tr key={u.id} className="hover:bg-muted/20">
+                      <td className="p-4 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+                        {idx + 1}
+                      </td>
                       <td className="p-4">
                         <p className="font-bold text-foreground">
                           {cp?.fullName || u.name}

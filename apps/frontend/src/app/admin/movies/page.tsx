@@ -390,6 +390,7 @@ export default function AdminMoviesPage() {
                       className="w-4 h-4 rounded border-neutral-300 text-brand focus:ring-brand accent-brand cursor-pointer"
                     />
                   </th>
+                  <th className="px-4 py-4 text-[10px] font-black uppercase tracking-widest text-center w-14">No</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest">Film</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Genre</th>
                   <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-center">Video</th>
@@ -398,7 +399,7 @@ export default function AdminMoviesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {filteredMovies.map((film) => {
+                {filteredMovies.map((film, idx) => {
                   const status = getStatusBadge(film);
                   return (
                     <tr key={film.id} className="hover:bg-secondary/20 transition-colors group">
@@ -409,6 +410,9 @@ export default function AdminMoviesPage() {
                           onChange={() => toggleSelectMovie(film.id)}
                           className="w-4 h-4 rounded border-neutral-300 text-brand focus:ring-brand accent-brand cursor-pointer"
                         />
+                      </td>
+                      <td className="px-4 py-4 text-center text-xs font-bold text-muted-foreground tabular-nums">
+                        {idx + 1}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-4">

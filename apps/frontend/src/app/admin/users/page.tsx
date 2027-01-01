@@ -596,6 +596,9 @@ export default function UsersManagementPage() {
           <table className="w-full text-left">
             <thead>
               <tr className="bg-brand text-white">
+                <th className="px-5 py-4 text-[10px] font-black uppercase tracking-widest text-center w-14">
+                  No
+                </th>
                 <th className="px-8 py-4 text-[10px] font-black uppercase tracking-widest">
                   User
                 </th>
@@ -619,7 +622,7 @@ export default function UsersManagementPage() {
               {filteredUsers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isSuperAdmin ? 5 : 4}
+                    colSpan={isSuperAdmin ? 6 : 5}
                     className="px-8 py-16 text-center"
                   >
                     <div className="flex flex-col items-center gap-3">
@@ -640,7 +643,7 @@ export default function UsersManagementPage() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user) => {
+                filteredUsers.map((user, idx) => {
                   const cp = user.creatorProfile;
                   const entityLabel = cp?.phName || cp?.schoolName;
                   const showPortalRoleBadge =
@@ -651,6 +654,9 @@ export default function UsersManagementPage() {
                       key={user.id}
                       className="hover:bg-secondary/50 transition-colors group"
                     >
+                      <td className="px-5 py-5 text-center text-xs font-bold text-muted-foreground tabular-nums">
+                        {idx + 1}
+                      </td>
                       <td className="px-8 py-5">
                         <div className="flex items-center gap-4">
                           {user.avatar_url ? (

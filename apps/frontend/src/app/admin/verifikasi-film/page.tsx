@@ -236,6 +236,7 @@ export default function AdminVerifikasiFilmPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="py-3.5 pl-5 pr-2 w-12 text-center">No</th>
                 <th className="py-3.5 px-5">Film</th>
                 <th className="py-3.5 px-4">Kontributor</th>
                 <th className="py-3.5 px-4">Tanggal Submit</th>
@@ -247,20 +248,23 @@ export default function AdminVerifikasiFilmPage() {
               {paginatedItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="py-10 px-5 text-center text-sm text-muted-foreground"
                   >
                     Tidak ada film kontributor yang cocok dengan pencarian.
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((item) => {
+                paginatedItems.map((item, idx) => {
                   const meta = STATUS_META[item.status];
                   return (
                     <tr
                       key={item.id}
                       className="hover:bg-muted/30 transition-colors"
                     >
+                      <td className="py-4 pl-5 pr-2 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+                        {(safePage - 1) * pageSize + idx + 1}
+                      </td>
                       <td className="py-4 px-5">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-14 rounded-lg overflow-hidden border border-border bg-muted shrink-0 flex items-center justify-center">

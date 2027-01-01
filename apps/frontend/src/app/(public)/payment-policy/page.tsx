@@ -10,7 +10,7 @@ export default function PaymentPolicyPage() {
   return (
     <LegalDocumentView
       title="Payment Policy"
-      subtitle="Ketentuan biaya pendaftaran, metode pembayaran Midtrans, status tagihan, invoice, dan keamanan transaksi di Sinea.id."
+      subtitle="Ketentuan biaya pendaftaran, metode pembayaran resmi (payment gateway), status tagihan, invoice, dan keamanan transaksi di Sinea.id."
       intro={PAYMENT_INTRO}
       sections={PAYMENT_SECTIONS}
       tables={[
@@ -22,7 +22,7 @@ export default function PaymentPolicyPage() {
         {
           afterSectionIndex: 3,
           data: PAYMENT_STATUS_TABLE,
-          caption: "Arti status pembayaran transaksi Midtrans",
+          caption: "Arti status pembayaran transaksi",
         },
       ]}
     />

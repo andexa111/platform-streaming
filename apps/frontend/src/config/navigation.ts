@@ -41,7 +41,6 @@ export const NAV_LINKS = {
     { name: "Verifikasi Kontributor", href: "/admin/verifikasi-kontributor", icon: "shield-check", group: "Users" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag", group: "Users" },
     { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check", group: "Users" },
-    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ] as AdminNavLink[],
 
   // Menu tambahan untuk superadmin (semua + management)
@@ -59,7 +58,6 @@ export const NAV_LINKS = {
     { name: "Verifikasi Kontributor", href: "/admin/verifikasi-kontributor", icon: "shield-check", group: "Users" },
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag", group: "Users" },
     { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check", group: "Users" },
-    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ] as AdminNavLink[],
 
   // Legacy alias — backward compatibility
@@ -74,6 +72,5 @@ export const NAV_LINKS = {
     { name: "Laporan Bug", href: "/admin/reports", icon: "flag" },
     { name: "Users", href: "/admin/users", icon: "users" },
     { name: "Akses Manual (Temp)", href: "/admin/akses-manual", icon: "shield-check" },
-    { name: "Batch 2 (Testing)", href: "/admin/batch2", icon: "film" },
   ],
 };

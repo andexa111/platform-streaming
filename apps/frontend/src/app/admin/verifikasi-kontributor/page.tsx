@@ -364,6 +364,7 @@ export default function AdminVerifikasiKontributorPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/35 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="py-3.5 pl-5 pr-2 w-12 text-center">No</th>
                 <th className="py-3.5 px-5">Nama</th>
                 <th className="py-3.5 px-4">Email</th>
                 <th className="py-3.5 px-4">No HP</th>
@@ -376,20 +377,23 @@ export default function AdminVerifikasiKontributorPage() {
               {paginatedItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="py-10 px-5 text-center text-sm text-muted-foreground"
                   >
                     Tidak ada data pendaftar kontributor yang cocok.
                   </td>
                 </tr>
               ) : (
-                paginatedItems.map((item) => {
+                paginatedItems.map((item, idx) => {
                   const meta = STATUS_META[item.status];
                   return (
                     <tr
                       key={item.id}
                       className="hover:bg-muted/30 transition-colors"
                     >
+                      <td className="py-4 pl-5 pr-2 text-center text-xs font-semibold text-muted-foreground tabular-nums">
+                        {(safePage - 1) * pageSize + idx + 1}
+                      </td>
                       <td className="py-4 px-5">
                         <p className="font-bold text-foreground">
                           {item.fullName}

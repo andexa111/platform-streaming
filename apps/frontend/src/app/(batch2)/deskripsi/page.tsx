@@ -396,8 +396,8 @@ export default function DeskripsiPage() {
                 <strong className="text-foreground">Catatan Penting:</strong> Biaya
                 Kontributor adalah biaya pendaftaran dan layanan penayangan, bukan
                 investasi. Biaya pendaftaran tidak menjamin film lolos seleksi atau
-                penjurian. Pembayaran diproses aman melalui{" "}
-                <strong className="text-foreground">Midtrans</strong>, dan pembuat
+                penjurian. Pembayaran diproses aman melalui penyedia layanan
+                pembayaran resmi (<strong className="text-foreground">payment gateway</strong>), dan pembuat
                 film tetap memegang penuh hak cipta atas karyanya.
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs font-semibold">

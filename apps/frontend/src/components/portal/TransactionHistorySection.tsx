@@ -175,7 +175,7 @@ export function TransactionHistorySection({
       setProcessingTx(false);
     } catch (err: any) {
       const msg = err?.response?.data?.message;
-      setTxError(typeof msg === "string" ? msg : "Gagal membuka Midtrans payment gateway.");
+      setTxError(typeof msg === "string" ? msg : "Gagal membuka halaman pembayaran (payment gateway).");
       setProcessingTx(false);
     }
   };

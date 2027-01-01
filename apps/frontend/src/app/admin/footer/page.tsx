@@ -50,6 +50,9 @@ interface FeedbackState {
 }
 
 function getErrorMessage(err: any, fallback: string): string {
+  if (err?.response?.status === 413) {
+    return "Ukuran file PDF terlalu besar untuk server (maks. 20 MB).";
+  }
   const msg = err?.response?.data?.message;
   if (Array.isArray(msg) && msg.length > 0) return String(msg[0]);
   if (typeof msg === "string" && msg.trim()) return msg;
