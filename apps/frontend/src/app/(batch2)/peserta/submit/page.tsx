@@ -15,6 +15,8 @@ import { FilmFormWizard } from "@/components/kontributor/FilmFormWizard";
 import { PaymentProofUploadField } from "@/components/portal/PaymentProofUploadField";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 import { api } from "@/lib/api";
+import { usePortalAuthStore } from "@/lib/portal-auth-store";
+import { isMidtransTestAccount } from "@/lib/midtrans-snap";
 
 type SubmitPageViewMode = "available" | "full";
 type SubmitSourceTab = "myfilm" | "manual";
@@ -37,6 +39,8 @@ function getSlotStatusBadgeClass(_status: SubmittedSlotFilm["statusLabel"]): str
 }
 
 export default function PesertaSubmitPage() {
+  const { user } = usePortalAuthStore();
+  const isMidtransTester = isMidtransTestAccount(user?.email);
   const [viewMode, setViewMode] = useState<SubmitPageViewMode>("available");
   const [sourceTab, setSourceTab] = useState<SubmitSourceTab>("myfilm");
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -165,20 +169,26 @@ export default function PesertaSubmitPage() {
       setFeedbackError("Pilih film dari bank data My Film terlebih dahulu.");
       return;
     }
-    if (uploadingMyFilmPaymentProof) {
-      setFeedbackError("Tunggu hingga unggahan bukti pembayaran selesai terlebih dahulu.");
-      return;
-    }
-    if (!myFilmPaymentProofUrl || myFilmPaymentProofUrl.startsWith("blob:")) {
-      setFeedbackError("Harap unggah bukti pembayaran terlebih dahulu sebelum mengirim submission.");
-      return;
+    if (!isMidtransTester) {
+      if (uploadingMyFilmPaymentProof) {
+        setFeedbackError("Tunggu hingga unggahan bukti pembayaran selesai terlebih dahulu.");
+        return;
+      }
+      if (!myFilmPaymentProofUrl || myFilmPaymentProofUrl.startsWith("blob:")) {
+        setFeedbackError("Harap unggah bukti pembayaran terlebih dahulu sebelum mengirim submission.");
+        return;
+      }
     }
 
     const numericId = Number(selectedFilm.id);
+    const resolvedProofUrl =
+      myFilmPaymentProofUrl && !myFilmPaymentProofUrl.startsWith("blob:")
+        ? myFilmPaymentProofUrl
+        : undefined;
     const payload = Number.isFinite(numericId)
       ? {
           myFilmId: numericId,
-          paymentProofUrl: myFilmPaymentProofUrl,
+          ...(resolvedProofUrl ? { paymentProofUrl: resolvedProofUrl } : {}),
         }
       : {
           title: selectedFilm.title,
@@ -192,7 +202,7 @@ export default function PesertaSubmitPage() {
           gdriveUrl: selectedFilm.driveUrl || (selectedFilm as any).gdriveUrl || "",
           posterUrl: selectedFilm.posterUrl || undefined,
           originalityDocUrl: selectedFilm.originalityDocUrl || undefined,
-          paymentProofUrl: myFilmPaymentProofUrl,
+          ...(resolvedProofUrl ? { paymentProofUrl: resolvedProofUrl } : {}),
           crewData: {
             directors: selectedFilm.directors || [],
             producers: selectedFilm.producers || [],
@@ -613,28 +623,30 @@ export default function PesertaSubmitPage() {
                     </div>
                   )}
 
-                  <div className="rounded-xl border border-border bg-background/60 p-4 flex flex-col gap-3">
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground">
-                        Upload Bukti Pembayaran <span className="text-rose-500">*</span>
-                      </h4>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Unggah bukti transfer pembayaran (JPG, PNG, WebP, atau PDF) sebelum mengirim submission.
-                      </p>
+                  {!isMidtransTester && (
+                    <div className="rounded-xl border border-border bg-background/60 p-4 flex flex-col gap-3">
+                      <div>
+                        <h4 className="text-sm font-bold text-foreground">
+                          Upload Bukti Pembayaran <span className="text-rose-500">*</span>
+                        </h4>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Unggah bukti transfer pembayaran (JPG, PNG, WebP, atau PDF) sebelum mengirim submission.
+                        </p>
+                      </div>
+                      <PaymentProofUploadField
+                        variant="peserta"
+                        fileName={myFilmPaymentProofName}
+                        fileUrl={myFilmPaymentProofUrl}
+                        uploading={uploadingMyFilmPaymentProof}
+                        onUploadingChange={setUploadingMyFilmPaymentProof}
+                        onChange={({ fileName, fileUrl }) => {
+                          setMyFilmPaymentProofName(fileName);
+                          setMyFilmPaymentProofUrl(fileUrl);
+                        }}
+                        onError={(msg) => setFeedbackError(msg)}
+                      />
                     </div>
-                    <PaymentProofUploadField
-                      variant="peserta"
-                      fileName={myFilmPaymentProofName}
-                      fileUrl={myFilmPaymentProofUrl}
-                      uploading={uploadingMyFilmPaymentProof}
-                      onUploadingChange={setUploadingMyFilmPaymentProof}
-                      onChange={({ fileName, fileUrl }) => {
-                        setMyFilmPaymentProofName(fileName);
-                        setMyFilmPaymentProofUrl(fileUrl);
-                      }}
-                      onError={(msg) => setFeedbackError(msg)}
-                    />
-                  </div>
+                  )}
                 </div>
               ) : (
                 /* Tab Panel 2: Isi Manual - 4-step form identik dengan My Film -> Tambah Film */

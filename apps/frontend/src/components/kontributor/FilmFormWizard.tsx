@@ -11,6 +11,7 @@ import { GENRES as SINEA_GENRES } from "@/constants/video-data";
 import type { MyFilmItem } from "@/app/(batch2)/kontributor/my-film/page";
 import { TorPdfModal } from "@/components/legal/TorPdfModal";
 import { PaymentProofUploadField } from "@/components/portal/PaymentProofUploadField";
+import { isMidtransTestAccount } from "@/lib/midtrans-snap";
 
 const STORAGE_KEY = "sinea_kontributor_my_films_v1";
 const CUSTOM_GENRES_KEY = "sinea_kontributor_custom_genres_v1";
@@ -150,7 +151,8 @@ export function FilmFormWizard({
   const [savedBackendId, setSavedBackendId] = useState<string | null>(
     editId && /^\d+$/.test(String(editId)) ? String(editId) : null
   );
-  const activeSteps = mode === "submit" ? SUBMIT_STEPS : BASE_STEPS;
+  const requirePaymentProof = mode === "submit" && !isMidtransTestAccount(user?.email);
+  const activeSteps = requirePaymentProof ? SUBMIT_STEPS : BASE_STEPS;
   const totalSteps = activeSteps.length;
 
   const posterInputRef = useRef<HTMLInputElement | null>(null);
@@ -495,7 +497,7 @@ export function FilmFormWizard({
 
   const completeness = useMemo(() => {
     let score = 0;
-    const total = mode === "submit" ? 12 : 11;
+    const total = requirePaymentProof ? 12 : 11;
     if (form.title.trim()) score += 1;
     if (!isKontributor || form.genres.length > 0) score += 1;
     if (form.synopsis.trim()) score += 1;
@@ -508,11 +510,11 @@ export function FilmFormWizard({
     if (form.posterFileName) score += 1;
     if (form.originalityDocName || form.originalityDocUrl) score += 1;
     if (form.checks.every(Boolean) && form.agreementAccepted) score += 1;
-    if (mode === "submit" && form.paymentProofUrl && !form.paymentProofUrl.startsWith("blob:")) {
+    if (requirePaymentProof && form.paymentProofUrl && !form.paymentProofUrl.startsWith("blob:")) {
       score += 1;
     }
     return Math.round((score / total) * 100);
-  }, [form, durationMinutesNum, isKontributor, mode]);
+  }, [form, durationMinutesNum, isKontributor, requirePaymentProof]);
 
   const filteredGenreOptions = useMemo(() => {
     const q = genreQuery.trim().toLowerCase();
@@ -924,7 +926,7 @@ export function FilmFormWizard({
         setValidationError(`Harap setujui ${agreementTitle} terlebih dahulu.`);
         return;
       }
-      if (mode === "submit") {
+      if (requirePaymentProof) {
         setStep(5);
         scrollToTop();
         return;
@@ -964,7 +966,7 @@ export function FilmFormWizard({
       setValidationError(`Harap setujui ${agreementTitle} terlebih dahulu.`);
       return;
     }
-    if (!form.paymentProofUrl || form.paymentProofUrl.startsWith("blob:")) {
+    if (requirePaymentProof && (!form.paymentProofUrl || form.paymentProofUrl.startsWith("blob:"))) {
       setValidationError("Harap unggah bukti pembayaran terlebih dahulu sebelum mengirim submission.");
       return;
     }
@@ -977,7 +979,7 @@ export function FilmFormWizard({
       <div className="bg-card border border-border rounded-2xl p-3.5 sm:p-4 shadow-sm">
         <div
           className={
-            mode === "submit"
+            requirePaymentProof
               ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5"
               : "grid grid-cols-2 md:grid-cols-4 gap-2.5"
           }
@@ -1912,8 +1914,8 @@ export function FilmFormWizard({
           </div>
         )}
 
-        {/* STEP 5: BUKTI PEMBAYARAN (ONLY IN SUBMIT MODE) */}
-        {mode === "submit" && step === 5 && (
+        {/* STEP 5: BUKTI PEMBAYARAN (ONLY IN SUBMIT MODE FOR NON-MIDTRANS USERS) */}
+        {requirePaymentProof && step === 5 && (
           <div className="flex flex-col gap-5">
             <div className="border-b border-border pb-3.5">
               <h2 className="text-base sm:text-lg font-bold text-foreground">5. Bukti Pembayaran</h2>

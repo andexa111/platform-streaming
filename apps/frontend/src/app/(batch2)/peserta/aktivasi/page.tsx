@@ -29,6 +29,8 @@ import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModa
 import { TorPdfModal } from '@/components/legal/TorPdfModal';
 import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
 import { ManualTransferPaymentCards } from '@/components/portal/ManualTransferPaymentCards';
+import { MidtransAktivasiPaymentCards } from '@/components/portal/MidtransAktivasiPaymentCards';
+import { isMidtransTestAccount } from '@/lib/midtrans-snap';
 import { printPortalInvoice } from '@/lib/official-docs';
 
 type JalurPeserta = 'umum' | 'pelajar';
@@ -144,6 +146,8 @@ export default function PesertaAktivasiPage() {
 
   // Payment step state
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusState>('pending');
+  const [midtransResultModalOpen, setMidtransResultModalOpen] = useState(false);
+  const isMidtransTester = isMidtransTestAccount(user?.email);
 
   // Shared legal & ToR modals
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
@@ -305,7 +309,7 @@ export default function PesertaAktivasiPage() {
     updatePortalUser({ status: 'locked' });
   };
 
-  if (user?.status === 'unlocked') {
+  if (user?.status === 'unlocked' && !midtransResultModalOpen) {
     return (
       <div className="max-w-xl mx-auto py-10">
         <section className="bg-card border border-border rounded-3xl p-8 shadow-sm flex flex-col items-center text-center gap-4">
@@ -350,7 +354,9 @@ export default function PesertaAktivasiPage() {
                 ? 'Pilih kategori kepesertaan Anda sebelum melakukan verifikasi data.'
                 : step === 2
                   ? `Jalur ${jalurTitle} • ${jalur === 'umum' ? 'Lengkapi data diri dan unggah foto KTP Anda.' : 'Lengkapi data sekolah dan surat keterangan resmi.'}`
-                  : 'Lakukan transfer sesuai rincian pembayaran dan konfirmasi ke WhatsApp Admin untuk mengaktifkan akun Peserta Anda.'}
+                  : isMidtransTester
+                    ? 'Selesaikan pembayaran melalui Midtrans Payment Gateway (Sandbox) untuk mengaktifkan akun Peserta Anda.'
+                    : 'Lakukan transfer sesuai rincian pembayaran dan konfirmasi ke WhatsApp Admin untuk mengaktifkan akun Peserta Anda.'}
             </p>
           </div>
         </div>
@@ -793,46 +799,69 @@ export default function PesertaAktivasiPage() {
       )}
 
       {/* STEP 3: PEMBAYARAN PESERTA */}
-      {step === 3 && (
-        <ManualTransferPaymentCards
-          variant="peserta"
-          invoiceNo={INVOICE_NO}
-          categoryLabel={jalurTitle}
-          quotaLabel="1 Film"
-          amount={priceAmount}
-          amountLabel={priceLabel}
-          username={nama || user?.name || user?.email || 'Peserta FFAB'}
-          paymentStatus={paymentStatus}
-          dashboardHref="/peserta/dashboard"
-          onOpenLegalDoc={(doc) => setActiveLegalDoc(doc)}
-          onDownloadInvoice={() =>
-            printPortalInvoice({
-              invoiceNumber: INVOICE_NO,
-              status: 'paid',
-              statusLabel: 'PAID (LUNAS)',
-              issuedDate: new Date().toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              }),
-              paidDate: new Date().toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              }),
-              customerName: nama || user?.name || 'Peserta FFAB',
-              customerEmail: user?.email || '-',
-              customerPhone: whatsapp || user?.phone || undefined,
-              schoolName: jalur === 'pelajar' ? sekolah : undefined,
-              packageName:
-                jalur === 'pelajar'
-                  ? 'Paket Pendaftaran Peserta Pelajar Festival Film FFAB (Kuota 1 Slot Film)'
-                  : 'Paket Pendaftaran Peserta Umum Festival Film FFAB (Kuota 1 Slot Film)',
-              amount: priceAmount,
-            })
-          }
-        />
-      )}
+      {step === 3 &&
+        (isMidtransTester ? (
+          <MidtransAktivasiPaymentCards
+            variant="peserta"
+            invoiceNo={INVOICE_NO}
+            categoryLabel={jalurTitle}
+            quotaLabel="1 Film"
+            quotaCount={1}
+            amount={priceAmount}
+            amountLabel={priceLabel}
+            customerName={nama || user?.name || 'Peserta FFAB'}
+            customerEmail={user?.email || '-'}
+            customerPhone={whatsapp || user?.phone || undefined}
+            invoicePackageName={
+              jalur === 'pelajar'
+                ? 'Paket Pendaftaran Peserta Pelajar Festival Film FFAB (Kuota 1 Slot Film)'
+                : 'Paket Pendaftaran Peserta Umum Festival Film FFAB (Kuota 1 Slot Film)'
+            }
+            dashboardHref="/peserta/dashboard"
+            paymentStatus={paymentStatus}
+            onPaymentStatusChange={setPaymentStatus}
+            onResultModalChange={setMidtransResultModalOpen}
+          />
+        ) : (
+          <ManualTransferPaymentCards
+            variant="peserta"
+            invoiceNo={INVOICE_NO}
+            categoryLabel={jalurTitle}
+            quotaLabel="1 Film"
+            amount={priceAmount}
+            amountLabel={priceLabel}
+            username={nama || user?.name || user?.email || 'Peserta FFAB'}
+            paymentStatus={paymentStatus}
+            dashboardHref="/peserta/dashboard"
+            onOpenLegalDoc={(doc) => setActiveLegalDoc(doc)}
+            onDownloadInvoice={() =>
+              printPortalInvoice({
+                invoiceNumber: INVOICE_NO,
+                status: 'paid',
+                statusLabel: 'PAID (LUNAS)',
+                issuedDate: new Date().toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                }),
+                paidDate: new Date().toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                }),
+                customerName: nama || user?.name || 'Peserta FFAB',
+                customerEmail: user?.email || '-',
+                customerPhone: whatsapp || user?.phone || undefined,
+                schoolName: jalur === 'pelajar' ? sekolah : undefined,
+                packageName:
+                  jalur === 'pelajar'
+                    ? 'Paket Pendaftaran Peserta Pelajar Festival Film FFAB (Kuota 1 Slot Film)'
+                    : 'Paket Pendaftaran Peserta Umum Festival Film FFAB (Kuota 1 Slot Film)',
+                amount: priceAmount,
+              })
+            }
+          />
+        ))}
 
       {/* Modal Tinjau Data (Read-Only / Terkunci) */}
       {reviewDataModalOpen && (

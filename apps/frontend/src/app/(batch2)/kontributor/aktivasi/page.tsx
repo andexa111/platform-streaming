@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 import { LegalDocModal, type LegalDocKey } from '@/components/legal/LegalDocModal';
 import { GoogleFullNamePopup } from '@/components/portal/GoogleFullNamePopup';
 import { ManualTransferPaymentCards } from '@/components/portal/ManualTransferPaymentCards';
+import { MidtransAktivasiPaymentCards } from '@/components/portal/MidtransAktivasiPaymentCards';
+import { isMidtransTestAccount } from '@/lib/midtrans-snap';
 import { printPortalInvoice } from '@/lib/official-docs';
 
 type FormPreviewState = 'default' | 'filled' | 'error' | 'uploading';
@@ -109,6 +111,8 @@ export default function KontributorAktivasiPage() {
 
   // Payment step state
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatusState>('pending');
+  const [midtransResultModalOpen, setMidtransResultModalOpen] = useState(false);
+  const isMidtransTester = isMidtransTestAccount(user?.email);
 
   // Shared legal modal
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
@@ -259,7 +263,7 @@ export default function KontributorAktivasiPage() {
     updatePortalUser({ status: 'locked' });
   };
 
-  if (user?.status === 'unlocked') {
+  if (user?.status === 'unlocked' && !midtransResultModalOpen) {
     return (
       <div className="max-w-xl mx-auto py-10">
         <section className="bg-card border border-border rounded-3xl p-8 shadow-sm flex flex-col items-center text-center gap-4">
@@ -298,7 +302,11 @@ export default function KontributorAktivasiPage() {
           <div>
             <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-foreground">{step === 2 ? 'Pembayaran Pendaftaran' : 'Aktivasi Akun Kontributor'}</h1>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              {step === 1 ? 'Lengkapi data diri dan unggah foto KTP Anda untuk verifikasi kontributor.' : 'Lakukan transfer sesuai rincian pembayaran dan konfirmasi ke WhatsApp Admin untuk mengaktifkan akun Kontributor Anda.'}
+              {step === 1
+                ? 'Lengkapi data diri dan unggah foto KTP Anda untuk verifikasi kontributor.'
+                : isMidtransTester
+                  ? 'Selesaikan pembayaran melalui Midtrans Payment Gateway (Sandbox) untuk mengaktifkan akun Kontributor Anda.'
+                  : 'Lakukan transfer sesuai rincian pembayaran dan konfirmasi ke WhatsApp Admin untuk mengaktifkan akun Kontributor Anda.'}
             </p>
           </div>
         </div>
@@ -327,10 +335,10 @@ export default function KontributorAktivasiPage() {
                   isLockedStep
                     ? 'bg-muted/25 text-muted-foreground/60 cursor-not-allowed'
                     : isActive
-                    ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-brand text-brand'
-                    : isDone
-                    ? 'bg-muted/50 text-foreground'
-                    : 'bg-muted/35 text-muted-foreground hover:text-foreground',
+                      ? 'bg-sky-50/80 dark:bg-sky-950/40 ring-1 ring-brand text-brand'
+                      : isDone
+                        ? 'bg-muted/50 text-foreground'
+                        : 'bg-muted/35 text-muted-foreground hover:text-foreground',
                 )}
               >
                 <span className="flex items-center gap-3">
@@ -624,43 +632,62 @@ export default function KontributorAktivasiPage() {
       )}
 
       {/* STEP 2: PEMBAYARAN KONTRIBUTOR */}
-      {step === 2 && (
-        <ManualTransferPaymentCards
-          variant="kontributor"
-          invoiceNo={INVOICE_NO}
-          categoryLabel="Kontributor Sinea.id"
-          quotaLabel="2 Film"
-          amount={PRICE_AMOUNT}
-          amountLabel={PRICE_LABEL}
-          username={nama || user?.name || user?.email || 'Kontributor Sinea'}
-          paymentStatus={paymentStatus}
-          dashboardHref="/kontributor/dashboard"
-          onOpenLegalDoc={(doc) => setActiveLegalDoc(doc)}
-          onDownloadInvoice={() =>
-            printPortalInvoice({
-              invoiceNumber: INVOICE_NO,
-              status: 'paid',
-              statusLabel: 'PAID (LUNAS)',
-              issuedDate: new Date().toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              }),
-              paidDate: new Date().toLocaleDateString('id-ID', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              }),
-              customerName: nama || user?.name || 'Kontributor Sinea',
-              customerEmail: user?.email || '-',
-              customerPhone: whatsapp || user?.phone || undefined,
-              packageName:
-                'Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)',
-              amount: PRICE_AMOUNT,
-            })
-          }
-        />
-      )}
+      {step === 2 &&
+        (isMidtransTester ? (
+          <MidtransAktivasiPaymentCards
+            variant="kontributor"
+            invoiceNo={INVOICE_NO}
+            categoryLabel="Kontributor Sinea.id"
+            quotaLabel="2 Film"
+            quotaCount={2}
+            amount={PRICE_AMOUNT}
+            amountLabel={PRICE_LABEL}
+            customerName={nama || user?.name || 'Kontributor Sinea'}
+            customerEmail={user?.email || '-'}
+            customerPhone={whatsapp || user?.phone || undefined}
+            invoicePackageName="Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)"
+            dashboardHref="/kontributor/dashboard"
+            paymentStatus={paymentStatus}
+            onPaymentStatusChange={setPaymentStatus}
+            onResultModalChange={setMidtransResultModalOpen}
+          />
+        ) : (
+          <ManualTransferPaymentCards
+            variant="kontributor"
+            invoiceNo={INVOICE_NO}
+            categoryLabel="Kontributor Sinea.id"
+            quotaLabel="2 Film"
+            amount={PRICE_AMOUNT}
+            amountLabel={PRICE_LABEL}
+            username={nama || user?.name || user?.email || 'Kontributor Sinea'}
+            paymentStatus={paymentStatus}
+            dashboardHref="/kontributor/dashboard"
+            onOpenLegalDoc={(doc) => setActiveLegalDoc(doc)}
+            onDownloadInvoice={() =>
+              printPortalInvoice({
+                invoiceNumber: INVOICE_NO,
+                status: 'paid',
+                statusLabel: 'PAID (LUNAS)',
+                issuedDate: new Date().toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                }),
+                paidDate: new Date().toLocaleDateString('id-ID', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                }),
+                customerName: nama || user?.name || 'Kontributor Sinea',
+                customerEmail: user?.email || '-',
+                customerPhone: whatsapp || user?.phone || undefined,
+                packageName:
+                  'Paket Pendaftaran Kontributor Sinea.id (Kuota 2 Slot Film)',
+                amount: PRICE_AMOUNT,
+              })
+            }
+          />
+        ))}
 
       {/* Modal Tinjau Data (Read-Only / Terkunci) */}
       {reviewDataModalOpen && (
@@ -740,14 +767,14 @@ export default function KontributorAktivasiPage() {
         onConfirmRead={
           activeLegalDoc === 'terms'
             ? () => {
-                setReadDocs((prev) => ({ ...prev, terms: true }));
-                setTimeout(() => setActiveLegalDoc('privacy'), 160);
-              }
+              setReadDocs((prev) => ({ ...prev, terms: true }));
+              setTimeout(() => setActiveLegalDoc('privacy'), 160);
+            }
             : activeLegalDoc === 'privacy'
               ? () => {
-                  setReadDocs((prev) => ({ ...prev, privacy: true }));
-                  setAgreeVerifikasi(true);
-                }
+                setReadDocs((prev) => ({ ...prev, privacy: true }));
+                setAgreeVerifikasi(true);
+              }
               : undefined
         }
       />

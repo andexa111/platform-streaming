@@ -27,6 +27,8 @@ import {
   MANUAL_PAYMENT_CONFIG,
 } from "@/lib/manual-payment-config";
 import { BankTransferSummaryBox } from "@/components/portal/BankTransferSummaryBox";
+import { MidtransTambahKuotaModal } from "@/components/portal/MidtransTambahKuotaModal";
+import { isMidtransTestAccount } from "@/lib/midtrans-snap";
 import { usePortalAuthStore } from "@/lib/portal-auth-store";
 import {
   LegalDocModal,
@@ -55,7 +57,15 @@ interface TambahKuotaModalProps {
   onSuccessAddQuota?: (addedCount: number) => void;
 }
 
-export function TambahKuotaModal({
+export function TambahKuotaModal(props: TambahKuotaModalProps) {
+  const { user } = usePortalAuthStore();
+  if (isMidtransTestAccount(user?.email)) {
+    return <MidtransTambahKuotaModal {...props} />;
+  }
+  return <ManualTambahKuotaModal {...props} />;
+}
+
+function ManualTambahKuotaModal({
   isOpen,
   onClose,
   portal,

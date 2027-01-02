@@ -1,5 +1,23 @@
 import { api } from "./api";
 
+/**
+ * Daftar akun khusus pengujian integrasi Midtrans Sandbox (kontributor1-3 & peserta1-3).
+ * User di luar daftar ini tetap menggunakan alur pembayaran transfer bank manual.
+ */
+export const MIDTRANS_TEST_EMAILS: ReadonlySet<string> = new Set([
+  "midtrans.kontributor1@sinea.id",
+  "midtrans.kontributor2@sinea.id",
+  "midtrans.kontributor3@sinea.id",
+  "midtrans.peserta1@sinea.id",
+  "midtrans.peserta2@sinea.id",
+  "midtrans.peserta3@sinea.id",
+]);
+
+export function isMidtransTestAccount(email?: string | null): boolean {
+  if (!email) return false;
+  return MIDTRANS_TEST_EMAILS.has(email.trim().toLowerCase());
+}
+
 export const MIDTRANS_CLIENT_KEY =
   process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || "Mid-client-zl4NzNDbY417dkML";
 
