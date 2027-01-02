@@ -226,7 +226,8 @@ export const TERMS_SECTIONS: LegalSection[] = [
       'Penonton, Kontributor, dan Peserta masuk melalui sistem login yang terpisah. Satu akun hanya untuk satu peran. Jika Anda berperan lebih dari satu, buat akun terpisah untuk tiap peran.',
       'Data pendaftaran harus benar dan terbaru. Anda bertanggung jawab atas kerahasiaan kata sandi dan seluruh aktivitas di akun Anda.',
       'Kontributor dan Peserta Umum wajib memverifikasi identitas dengan KTP. Peserta Pelajar wajib mengirim surat pengantar sekolah.',
-      'Akun Kontributor dan Peserta terbuka setelah verifikasi dokumen dan pembayaran valid. Sebelum itu akun berstatus menunggu.',
+      'Alur aktivasi akun mengikuti urutan: buat akun dan pilih jalur, bayar biaya pendaftaran, tunggu aktivasi/verifikasi pembayaran oleh admin, lalu isi data diri, unggah dokumen verifikasi, dan lengkapi data film. Terdapat 2 tahap verifikasi: verifikasi pembayaran dan verifikasi data/dokumen.',
+      'Akun Kontributor dan Peserta terbuka penuh setelah pembayaran terverifikasi dan dokumen dinyatakan valid. Sebelum itu akun berstatus menunggu.',
       'Saat mendaftar, Anda menyetujui syarat ini. Sinea.id mencatat persetujuan tersebut beserta identitas, waktu, dan versi syaratnya.',
     ],
   },
@@ -259,7 +260,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     title: '6. Syarat Film',
     paragraphs: ['Seluruh film yang dikirim wajib memenuhi syarat berikut:'],
     bullets: [
-      'Genre, tema, durasi, tahun produksi, bahasa, serta format dan resolusi file mengikuti ketentuan Festival yang diikuti. Film wajib dilengkapi subtitle Bahasa Indonesia bila menggunakan bahasa selain Bahasa Indonesia.',
+      'Bagi Peserta (Umum dan Pelajar), genre, tema, durasi (10–20 menit), tahun produksi, bahasa, serta format dan resolusi file mengikuti ketentuan Festival yang diikuti. Bagi Kontributor, tidak terikat dengan festival: tema dan genre bebas (termasuk dokumenter dan animasi), dengan batas durasi maksimal 30 menit. Film wajib dilengkapi subtitle Bahasa Indonesia bila menggunakan bahasa selain Bahasa Indonesia.',
       'Kelengkapan data film: judul, sinopsis, produser, penulis naskah, sutradara, rumah produksi (PH), nama pemain utama, poster, materi promosi, dan kontak.',
       'Karya orisinal milik peserta, dibuktikan dengan Surat Pernyataan Keaslian Karya yang ditandatangani minimal oleh Produser dan Sutradara.',
       'Film tidak boleh memuat unsur SARA, rasisme, pornografi, ujaran kebencian, kekerasan berlebihan, atau pelanggaran hak pihak lain.',
@@ -268,7 +269,8 @@ export const TERMS_SECTIONS: LegalSection[] = [
   {
     title: '7. Verifikasi, Penjurian, dan Hadiah',
     bullets: [
-      'Film diperiksa oleh panitia dan Admin Sinea. Film yang lolos verifikasi ditayangkan di Sinea.id. Panitia dapat meminta revisi atau menolak film yang tidak memenuhi syarat, tanpa pengembalian biaya.',
+      'Film Peserta diperiksa oleh panitia festival dan Admin Sinea; film yang lolos verifikasi ditayangkan di Sinea.id. Film Kontributor melewati kurasi durasi (maksimal 30 menit) terlebih dahulu oleh panitia kontributor. Lolos kurasi tidak selalu berarti langsung tayang. Panitia dapat meminta revisi atau menolak film yang tidak memenuhi syarat, tanpa pengembalian biaya.',
+      'Kontributor yang lolos kurasi tidak dinilai juri atau ikut penjurian festival. Jadwal tayang diatur panitia kontributor. Termasuk ruang untuk dokumenter dan animasi.',
       'Bila Festival memiliki penjurian, film Peserta Umum dan Pelajar dinilai dewan juri yang ditetapkan panitia. Keputusan juri mutlak dan tidak dapat diganggu gugat. Kriteria penilaian mengacu pada Juknis Festival.',
       'Penghargaan dan hadiah, bila ada, diumumkan pada Juknis atau halaman Festival.',
       'Lolos verifikasi tidak menjamin film menang, dan mengikuti festival tidak menjamin kemenangan.',
@@ -278,18 +280,18 @@ export const TERMS_SECTIONS: LegalSection[] = [
     title: '8. Lisensi Penayangan',
     bullets: [
       'Pemilik film tetap pemilik hak cipta atas filmnya. Pendaftaran tidak mengalihkan hak cipta kepada Penyelenggara (FFAB) maupun Sinea.id.',
-      'Dengan mendaftar, Anda memberi Penyelenggara dan Sinea.id lisensi non-eksklusif, tanpa royalti, dan tanpa imbalan, untuk menayangkan, mempertunjukkan, dan menyiarkan cuplikan dan/atau keseluruhan film serta materi promosi film selama Masa Penayangan (7 Januari 2027 sampai 30 Juni 2027, atau sejak film lolos verifikasi bila lebih lambat dari 7 Januari 2027) melalui platform Sinea (sinea.id), media sosial resmi FFAB (Website, Instagram, Facebook, YouTube, TikTok), program screening FFAB termasuk di Ruang Pelajar dan di komunitas, serta program workshop dan awarding FFAB.',
+      'Dengan mendaftar, Anda memberi Penyelenggara dan Sinea.id lisensi non-eksklusif, tanpa royalti, dan tanpa imbalan, untuk menayangkan, mempertunjukkan, dan menyiarkan cuplikan dan/atau keseluruhan film serta materi promosi film selama Masa Penayangan (Peserta: 7 Januari 2027 sampai 30 Juni 2027, atau sejak film lolos verifikasi bila lebih lambat dari 7 Januari 2027; Kontributor: 7 bulan sejak tanggal tayang hari pertama) melalui platform Sinea (sinea.id), media sosial resmi FFAB (Website, Instagram, Facebook, YouTube, TikTok), program screening FFAB termasuk di Ruang Pelajar dan di komunitas, serta program workshop dan awarding FFAB.',
       'Anda tetap bebas menayangkan film di tempat lain selama tidak bertentangan dengan lisensi ini.',
-      'Setelah Masa Penayangan berakhir (setelah 30 Juni 2027), film diturunkan dari Sinea.id dan website FFAB. Penayangan di luar Masa Penayangan memerlukan persetujuan tertulis baru dari Anda.',
+      'Setelah Masa Penayangan berakhir (setelah 30 Juni 2027 untuk Peserta, atau setelah 7 bulan sejak tanggal tayang hari pertama untuk Kontributor), film diturunkan dari Sinea.id dan website FFAB. Penayangan di luar Masa Penayangan memerlukan persetujuan tertulis baru dari Anda.',
       'Penyelenggara dan Sinea.id boleh menyimpan arsip film untuk dokumentasi internal dan kepentingan juri, tanpa menayangkannya kepada publik setelah Masa Penayangan berakhir.',
     ],
   },
   {
     title: '9. Penarikan dan Penurunan Film',
     bullets: [
-      'Masa Penayangan film Peserta ditetapkan oleh Penyelenggara (7 Januari 2027 sampai 30 Juni 2027, atau sejak film lolos verifikasi bila lebih lambat), dan Masa Penayangan film Kontributor ditetapkan oleh Sinea.id. Masa Penayangan tidak dapat diubah oleh pembuat film, kecuali karena penarikan film.',
+      'Masa Penayangan film Peserta ditetapkan oleh Penyelenggara (7 Januari 2027 sampai 30 Juni 2027, atau sejak film lolos verifikasi bila lebih lambat), dan Masa Penayangan film Kontributor adalah 7 bulan sejak tanggal tayang hari pertama yang ditetapkan oleh Sinea.id. Masa Penayangan tidak dapat diubah oleh pembuat film, kecuali karena penarikan film.',
       'Penyelenggara dan Sinea.id dapat memperpendek Masa Penayangan bila terjadi keluhan hukum, gangguan teknis, atau alasan lain yang wajar, tanpa kewajiban ganti rugi. Pembuat film akan diberi tahu melalui email atau pemberitahuan di platform.',
-      'Untuk menarik film sebelum 30 Juni 2027 (atau sebelum Masa Penayangan berakhir), kirim permintaan tertulis ke sinea.hub@gmail.com dari email yang terdaftar di akun Anda. Film diturunkan paling lambat 3 hari kerja setelah permintaan terverifikasi. Biaya pendaftaran tidak dikembalikan, dan film Peserta yang ditarik dapat dicoret dari penjurian.',
+      'Untuk menarik film sebelum Masa Penayangan berakhir (sebelum 30 Juni 2027 untuk Peserta, atau sebelum 7 bulan sejak tanggal tayang hari pertama untuk Kontributor), kirim permintaan tertulis ke sinea.hub@gmail.com dari email yang terdaftar di akun Anda. Film diturunkan paling lambat 3 hari kerja setelah permintaan terverifikasi. Biaya pendaftaran tidak dikembalikan, dan film Peserta yang ditarik dapat dicoret dari penjurian.',
       'Bila ada klaim pihak ketiga, Penyelenggara dan Sinea.id berhak menurunkan film sementara atau permanen tanpa pemberitahuan lebih dulu. Pembuat film akan diberi tahu setelahnya beserta alasan penurunan, dan dapat menanggapi sesuai prosedur di halaman Copyright.',
     ],
   },
@@ -415,7 +417,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
 ];
 
 export const REFUND_INTRO =
-  'Biaya yang sudah dibayar tidak dapat dikembalikan, kecuali terjadi kesalahan dari pihak Sinea.id sebagaimana dijelaskan di bawah ini. Kebijakan ini berlaku untuk biaya pendaftaran Kontributor (Rp500.000), biaya pendaftaran Peserta Umum (Rp200.000), Peserta Pelajar (Rp100.000), dan kuota tambahan Peserta. Menonton di Sinea.id gratis, sehingga tidak ada refund untuk penonton.';
+  'Biaya yang sudah dibayar tidak dapat dikembalikan, kecuali terjadi kesalahan dari pihak Sinea.id sebagaimana dijelaskan di bawah ini. Kebijakan ini berlaku untuk biaya pendaftaran Kontributor (Rp500.000), biaya pendaftaran Peserta Umum (Rp200.000), Peserta Pelajar (Rp100.000), dan kuota tambahan Kontributor dan Peserta. Menonton di Sinea.id gratis, sehingga tidak ada refund untuk penonton.';
 
 export const REFUND_SECTIONS: LegalSection[] = [
   {
@@ -423,7 +425,7 @@ export const REFUND_SECTIONS: LegalSection[] = [
     bullets: [
       'Pembayaran berstatus Paid, tetapi akun atau kuota Anda tidak aktif karena kesalahan sistem Sinea.id dan tidak dapat diperbaiki dalam 3x24 jam.',
       'Terjadi pembayaran ganda atau salah tagih. Yang dikembalikan adalah selisih atau kelebihan pembayaran.',
-      'Festival dibatalkan oleh penyelenggara sebelum film Peserta dinilai.',
+      'Festival dibatalkan oleh penyelenggara sebelum film Peserta dinilai (khusus Peserta; jalur Kontributor tidak terikat dengan festival).',
     ],
   },
   {
@@ -573,7 +575,7 @@ export const HELP_FAQS: FaqItem[] = [
   },
   {
     question: 'Film seperti apa yang bisa didaftarkan?',
-    answer: 'Syarat film (tema, durasi, tahun produksi, bahasa, format file) mengikuti Juknis festival yang Anda ikuti. Film tidak boleh memuat unsur SARA, pornografi, ujaran kebencian, atau pelanggaran hak pihak lain.',
+    answer: 'Untuk Peserta, syarat film (tema, genre fiksi, durasi 10–20 menit, tahun produksi, bahasa, format file) mengikuti Juknis festival. Untuk Kontributor, tidak terikat festival: tema dan genre bebas (termasuk dokumenter dan animasi), dengan batas durasi maksimal 30 menit. Film tidak boleh memuat unsur SARA, pornografi, ujaran kebencian, atau pelanggaran hak pihak lain.',
   },
   {
     question: 'Dokumen apa yang diperlukan?',
@@ -581,7 +583,7 @@ export const HELP_FAQS: FaqItem[] = [
   },
   {
     question: 'Kapan film saya tayang?',
-    answer: 'Setelah lolos verifikasi panitia, selama Masa Penayangan (7 Januari 2027 sampai 30 Juni 2027, atau sejak film lolos verifikasi bila lebih lambat dari 7 Januari 2027). Film diturunkan setelah Masa Penayangan berakhir.',
+    answer: 'Peserta: setelah lolos verifikasi panitia, selama 7 Januari 2027 sampai 30 Juni 2027 (atau sejak film lolos verifikasi bila lebih lambat dari 7 Januari 2027). Kontributor: setelah lolos kurasi panitia kontributor, tayang selama 7 bulan sejak tanggal tayang hari pertama. Film diturunkan setelah Masa Penayangan berakhir.',
   },
   {
     question: 'Apakah hak cipta film saya berpindah ke Sinea.id?',
